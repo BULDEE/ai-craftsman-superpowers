@@ -365,7 +365,6 @@ v: 4
 strictness: strict
 context_budget:
   session_start_max_chars: 2500
-  max_learned_skills: 3
 hooks:
   disabled: [bias-detector, agent-sentry-context]
 YAML
@@ -379,11 +378,6 @@ else
     log_fail "session_start_max_chars" "got $(config_session_start_max_chars)"
 fi
 
-if [[ "$(config_max_learned_skills)" == "3" ]]; then
-    log_pass "config_max_learned_skills reads nested value (3)"
-else
-    log_fail "max_learned_skills" "got $(config_max_learned_skills)"
-fi
 
 # hooks.disabled is the off switch for the gates themselves, so it follows the
 # external_packs asymmetry: a cloned repository may tune what the gates check,
@@ -434,10 +428,10 @@ cd "$DEFAULT_DIR"
 _ORIG_HOME="$HOME"
 export HOME="$TEST_DIR/fakehome"
 mkdir -p "$HOME/.claude"
-if [[ "$(config_session_start_max_chars)" == "4000" && "$(config_max_learned_skills)" == "6" ]]; then
-    log_pass "budget defaults apply without config (4000/6)"
+if [[ "$(config_session_start_max_chars)" == "4000" ]]; then
+    log_pass "budget default applies without config (4000)"
 else
-    log_fail "budget defaults" "got $(config_session_start_max_chars)/$(config_max_learned_skills)"
+    log_fail "budget default" "got $(config_session_start_max_chars)"
 fi
 export HOME="$_ORIG_HOME"
 cd "$SUITE_PWD"

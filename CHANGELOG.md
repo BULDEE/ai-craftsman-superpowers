@@ -18,6 +18,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   transcript: its budget is 1.5 s, and a 310 MB transcript took 5.8 s.
 
 ### Removed
+- Plugin settings that nothing ever read (red team D2, D3): `sentry_token`
+  (stored in the keychain, used nowhere: clear it if you set one),
+  `sentry_project`, and `packs` (pack selection follows `stack`, and the
+  same packs loaded whatever it held). `packs.external` in
+  `.craft-config.yml` is unchanged. `context_budget.max_learned_skills` is
+  gone too: no code enforced it.
+- The Sentry circuit breaker, channel cache and channels library (red team
+  D1): nothing recorded a failure since March, so the breaker could never
+  open, and the hook it guarded makes no network call.
 - `hooks/file-changed.sh` and its `FileChanged` handler (CR-339). It never
   ran: the event matches the changed file's basename, and only letters,
   digits, `_` and `|` take the exact-match path (code.claude.com/docs/en/hooks,

@@ -239,26 +239,8 @@ config_guided() {
     [[ "$value" == "true" ]]
 }
 
-config_stop_review_enabled() {
-    local strictness
-    strictness=$(config_strictness)
-    [[ "$strictness" == "strict" ]]
-}
-
 config_sentry_org() {
     _config_resolve "sentry_org" ""
-}
-
-config_sentry_project() {
-    _config_resolve "sentry_project" ""
-}
-
-config_sentry_enabled() {
-    [[ -n "$(config_sentry_org)" ]] && [[ -n "$(config_sentry_project)" ]]
-}
-
-config_packs_dir() {
-    echo "${CLAUDE_PLUGIN_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}/packs"
 }
 
 # Parse external pack paths from the USER'S OWN global config.
@@ -393,13 +375,6 @@ config_session_start_max_chars() {
     v=$(_config_resolve_nested "context_budget" "session_start_max_chars" "4000")
     [[ "$v" =~ ^[0-9]+$ ]] && echo "$v" || echo "4000"
 }
-
-config_max_learned_skills() {
-    local v
-    v=$(_config_resolve_nested "context_budget" "max_learned_skills" "6")
-    [[ "$v" =~ ^[0-9]+$ ]] && echo "$v" || echo "6"
-}
-
 
 # Comma-separated list of disabled hook ids from hooks.disabled (inline form:
 # disabled: [a, b]). Merged with CRAFTSMAN_DISABLED_HOOKS by hook-profile.sh.
