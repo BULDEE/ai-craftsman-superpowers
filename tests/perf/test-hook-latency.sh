@@ -360,6 +360,13 @@ STOP_PAYLOAD='{"session_id":"latency","hook_event_name":"Stop","stop_hook_active
 measure_hook "end-of-turn-gate.sh" "$C_BIAS" \
     "cd '$PROJECT' && printf '%s' '$STOP_PAYLOAD' | bash '$ROOT_DIR/hooks/end-of-turn-gate.sh' >/dev/null 2>&1"
 
+# config-protection runs before every write, and an ordinary source file is
+# the common case. It took 1.6 to 2 times the baseline while it loaded every
+# pack to learn which file names are protected (CR-325). Bounded like the
+# end-of-turn gate, by the cheapest ceiling already set.
+measure_hook "config-protection.sh" "$C_BIAS" \
+    "cd '$PROJECT' && printf '%s' '$PRE_PAYLOAD' | bash '$ROOT_DIR/hooks/config-protection.sh' >/dev/null 2>&1"
+
 # A file that violates nothing measures the floor, and the floor is not what a
 # user pays. Every recorded violation starts its own python3 for the metrics
 # insert, so the cost of a real write scales with the findings in it: this is

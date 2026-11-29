@@ -174,7 +174,31 @@ _ask_if_pending() {
 # that ships the analyser is the one that knows what configures it. The literal
 # list this replaces protected PHP and TypeScript only, so a pack could ship a
 # blocking Level 2 gate and leave its config freely relaxable.
+# Fast path (CR-325): loading the packs for the project's stack cost about
+# 240 ms of the 320 this hook took on an ordinary source file. A protected
+# config is named literally in some pack.yml, installed or external, so a
+# file name that no manifest contains is protected under no stack: one grep,
+# no interpreter. Anything a manifest mentions takes the full path below,
+# which also refuses when the registry cannot be built.
 source "${SCRIPT_DIR}/lib/config.sh"
+_manifests_mention() {
+    local manifests=() external
+    for external in "${SCRIPT_DIR}/../packs"/*/pack.yml; do
+        [[ -f "$external" ]] && manifests+=("$external")
+    done
+    while IFS= read -r external; do
+        [[ -n "$external" && -f "$external/pack.yml" ]] && manifests+=("$external/pack.yml")
+    done <<< "$(config_external_packs 2>/dev/null)"
+    [[ ${#manifests[@]} -gt 0 ]] || return 0
+    grep -qiF -- "$1" "${manifests[@]}" 2>/dev/null
+}
+MAY_BE_PROTECTED=false
+while IFS= read -r FILE_PATH; do
+    [[ -z "$FILE_PATH" ]] && continue
+    _manifests_mention "${FILE_PATH##*/}" && { MAY_BE_PROTECTED=true; break; }
+done <<< "$FILE_PATHS"
+$MAY_BE_PROTECTED || { _ask_if_pending; exit 0; }
+
 source "${SCRIPT_DIR}/lib/pack-loader.sh"
 pack_loader_init
 
