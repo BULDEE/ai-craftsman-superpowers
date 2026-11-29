@@ -181,23 +181,29 @@ _ask_if_pending() {
 # no interpreter. Anything a manifest mentions takes the full path below,
 # which also refuses when the registry cannot be built.
 source "${SCRIPT_DIR}/lib/config.sh"
-_manifests_mention() {
-    local manifests=() external
-    for external in "${SCRIPT_DIR}/../packs"/*/pack.yml; do
-        [[ -f "$external" ]] && manifests+=("$external")
-    done
+_pack_manifests() {
+    local external
+    printf '%s\n' "${SCRIPT_DIR}/../packs"/*/pack.yml
     while IFS= read -r external; do
-        [[ -n "$external" && -f "$external/pack.yml" ]] && manifests+=("$external/pack.yml")
+        [[ -n "$external" ]] && printf '%s\n' "$external/pack.yml"
     done <<< "$(config_external_packs 2>/dev/null)"
+}
+_manifests_mention() {
+    local manifests=() manifest
+    while IFS= read -r manifest; do
+        [[ -f "$manifest" ]] && manifests+=("$manifest")
+    done <<< "$(_pack_manifests)"
     [[ ${#manifests[@]} -gt 0 ]] || return 0
     grep -qiF -- "$1" "${manifests[@]}" 2>/dev/null
 }
-MAY_BE_PROTECTED=false
-while IFS= read -r FILE_PATH; do
-    [[ -z "$FILE_PATH" ]] && continue
-    _manifests_mention "${FILE_PATH##*/}" && { MAY_BE_PROTECTED=true; break; }
-done <<< "$FILE_PATHS"
-$MAY_BE_PROTECTED || { _ask_if_pending; exit 0; }
+_any_manifest_mentions() {
+    local path
+    while IFS= read -r path; do
+        [[ -n "$path" ]] && _manifests_mention "${path##*/}" && return 0
+    done <<< "$FILE_PATHS"
+    return 1
+}
+_any_manifest_mentions || { _ask_if_pending; exit 0; }
 
 source "${SCRIPT_DIR}/lib/pack-loader.sh"
 pack_loader_init
