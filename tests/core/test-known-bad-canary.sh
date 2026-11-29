@@ -23,14 +23,16 @@ export CLAUDE_PLUGIN_DATA="$WORK/data"
 export CLAUDE_PLUGIN_ROOT="$ROOT_DIR"
 export CLAUDE_PLUGIN_OPTION_strictness="strict"
 
-# CR-343: the LAYER rules read App\Domain, not App\<Context>\Domain.
-KNOWN_GAPS=" ${CANARY_KNOWN_GAPS-context-domain-infra context-application-presentation} "
+# CR-343: the LAYER rules read App\Domain, not App\<Context>\Domain, and they
+# read `use` lines only, so a fully qualified name written inline passes.
+KNOWN_GAPS=" ${CANARY_KNOWN_GAPS-context-domain-infra context-application-presentation flat-domain-inline-fqcn} "
 
 PROJECT="$WORK/shop"
 mkdir -p "$PROJECT/src"
 ( command git -C "$PROJECT" init -q ) >/dev/null 2>&1
 printf '{"autoload":{"psr-4":{"App\\\\":"src/"}}}' > "$PROJECT/composer.json"
 [[ -n "${CANARY_RULES-}" ]] && printf '%b' "$CANARY_RULES" > "$PROJECT/.craft-rules.yml"
+[[ -n "${CANARY_CONFIG-}" ]] && printf '%b' "$CANARY_CONFIG" > "$PROJECT/.craft-config.yml"
 
 run_pre() {
     local rel="$1" content="$2"
@@ -114,6 +116,82 @@ declare(strict_types=1);
 namespace App\Billing\Application;
 use App\Billing\Presentation\Controller\InvoiceController;
 final class IssueInvoice {}'
+
+check_bad flat-domain-grouped-use LAYER001 src/Domain/Shipment.php '<?php
+declare(strict_types=1);
+namespace App\Domain;
+use App\Infrastructure\{Carrier, Tracker};
+final class Shipment {}'
+
+check_bad flat-domain-aliased-use LAYER001 src/Domain/Return.php '<?php
+declare(strict_types=1);
+namespace App\Domain;
+use App\Infrastructure\Doctrine\ReturnRepository as Store;
+final class ReturnRequest {}'
+
+check_bad flat-domain-inline-fqcn LAYER001 src/Domain/Refund.php '<?php
+declare(strict_types=1);
+namespace App\Domain;
+final class Refund
+{
+    public function repository(): \App\Infrastructure\Doctrine\RefundRepository
+    {
+        return new \App\Infrastructure\Doctrine\RefundRepository();
+    }
+}'
+
+# Clean controls where the LAYER rules do look: a control inside a bounded
+# context proves nothing while CR-343 leaves those namespaces unread.
+check_good flat-domain-clean src/Domain/Wallet.php '<?php
+declare(strict_types=1);
+namespace App\Domain;
+use App\Domain\Money;
+final class Wallet
+{
+    private function __construct(private readonly Money $balance) {}
+
+    public static function create(Money $balance): self
+    {
+        return new self($balance);
+    }
+}'
+
+check_good flat-infrastructure-clean src/Infrastructure/Doctrine/OrderStore.php '<?php
+declare(strict_types=1);
+namespace App\Infrastructure\Doctrine;
+use App\Domain\Order;
+use App\Application\PlaceOrder;
+final class OrderStore
+{
+    private function __construct(private readonly PlaceOrder $placeOrder) {}
+
+    public static function create(PlaceOrder $placeOrder): self
+    {
+        return new self($placeOrder);
+    }
+
+    public function save(Order $order): void
+    {
+    }
+}'
+
+check_good flat-application-clean src/Application/CancelOrder.php '<?php
+declare(strict_types=1);
+namespace App\Application;
+use App\Domain\Order;
+final class CancelOrder
+{
+    private function __construct() {}
+
+    public static function create(): self
+    {
+        return new self();
+    }
+
+    public function handle(Order $order): void
+    {
+    }
+}'
 
 check_good context-domain-clean src/Billing/Domain/Payment.php '<?php
 declare(strict_types=1);
