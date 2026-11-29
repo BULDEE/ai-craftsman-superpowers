@@ -190,4 +190,53 @@ else
 fi
 unset CRAFTSMAN_DISABLED_HOOKS
 
+# CR-325 fast path: a file name no manifest mentions skips the pack load. An
+# EXTERNAL pack's protected config is still refused, since the fast path reads
+# the external manifests too (a superset check, never a narrower one).
+EXT_SANDBOX=$(mktemp -d "${TMPDIR:-/tmp}/cp-ext.XXXXXX")
+mkdir -p "$EXT_SANDBOX/home/.claude" "$EXT_SANDBOX/ext-zig"
+cat > "$EXT_SANDBOX/ext-zig/pack.yml" <<'YAML'
+name: zig
+version: "1.0.0"
+description: "external pack fixture"
+compatibility:
+  core: ">=2.6.0"
+  stack: ["*"]
+languages:
+  - id: zig
+    extensions: [zig]
+    protected_configs: ["zig-gate.zon"]
+rules:
+  builtin: []
+hooks:
+  validators: []
+YAML
+printf 'stack: fullstack\npacks:\n  external:\n    - path: "%s"\n' "$EXT_SANDBOX/ext-zig" > "$EXT_SANDBOX/home/.claude/.craft-config.yml"
+ext_code=$(jq -n --arg fp "/tmp/project/zig-gate.zon" '{"tool_name":"Write","tool_input":{"file_path":$fp}}' \
+    | HOME="$EXT_SANDBOX/home" CLAUDE_PLUGIN_DATA="$EXT_SANDBOX/data" bash "$ROOT_DIR/hooks/config-protection.sh" >/dev/null 2>&1; echo $?)
+if [[ "$ext_code" == "2" ]]; then
+    log_pass "an external pack's protected config is still refused through the fast path"
+else
+    log_fail "external protected config" "expected exit 2, got $ext_code"
+fi
+rm -rf "$EXT_SANDBOX"
+
+# CR-341: under bypassPermissions every write of .craft-rules.yml is denied
+# above, so the post-write message must not send the agent into that refusal.
+BP_DIR=$(cd "$(mktemp -d "${TMPDIR:-/tmp}/cp-bp.XXXXXX")" && pwd -P)
+mkdir -p "$BP_DIR/src/Domain"; ( command git -C "$BP_DIR" init -q ) >/dev/null 2>&1
+printf '<?php\nfinal class Order {}\n' > "$BP_DIR/src/Domain/Order.php"
+bp_msg() {
+    ( cd "$BP_DIR" && jq -n --arg fp "$BP_DIR/src/Domain/Order.php" --arg m "$1" \
+        '{"session_id":"bp","tool_name":"Write","permission_mode":$m,"tool_input":{"file_path":$fp}}' \
+        | CLAUDE_PLUGIN_DATA="$BP_DIR/data" CLAUDE_PLUGIN_OPTION_strictness=strict bash "$ROOT_DIR/hooks/post-write-check.sh" 2>&1 >/dev/null )
+}
+BYPASS=$(bp_msg bypassPermissions); DEFAULT=$(bp_msg default)
+if [[ "$BYPASS" != *"scope the rule in"* && "$BYPASS" == *"ask the user to add to"* && "$DEFAULT" == *"scope the rule in"* ]]; then
+    log_pass "under bypassPermissions the scoping advice is addressed to the user, elsewhere to the agent"
+else
+    log_fail "scoping advice per permission mode" "bypass: ${BYPASS:0:160}"
+fi
+rm -rf "$BP_DIR"
+
 test_summary
