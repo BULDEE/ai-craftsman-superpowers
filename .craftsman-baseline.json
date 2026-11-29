@@ -32,7 +32,7 @@
 {"complexity":1,"ignores":0,"instrument":3,"max_fn_lines":15,"path":"examples/legacy/fixture/step3/pricing.py"},
 {"complexity":0,"ignores":0,"instrument":3,"max_fn_lines":8,"path":"examples/legacy/fixture/step3/test_pricing.py"},
 {"complexity":0,"ignores":0,"instrument":3,"max_fn_lines":3,"path":"hooks/agent-ddd-verifier.sh","reason":"CR-167: bind payload host and session before persistence; share the native store across lifecycle and caches; refuse foreign host aliases and empty cache roots. Consumer lifecycle tests and parent-store mutation witnesses cover isolation."},
-{"complexity":1,"ignores":0,"instrument":3,"max_fn_lines":10,"path":"hooks/agent-final-review.sh","reason":"CR-174: untracked new files join the final review scope"},
+{"complexity":4,"ignores":0,"instrument":3,"max_fn_lines":10,"path":"hooks/agent-final-review.sh","reason":"CR-338: scope from the session's writes, charset checked inside the checkout"},
 {"complexity":11,"ignores":0,"instrument":3,"max_fn_lines":59,"path":"hooks/agent-sentry-context.sh","reason":"CR-310: one line, every hook script first sources lib/exported-gate.sh (one gate per write on Grok)"},
 {"complexity":4,"ignores":0,"instrument":3,"max_fn_lines":14,"path":"hooks/bias-detector.sh","reason":"CR-167 latency: avoid launching the state reader when the session file is absent; existing pending context remains delivered and cleared."},
 {"complexity":5,"ignores":3,"instrument":3,"max_fn_lines":16,"path":"hooks/config-protection.sh","reason":"4.12.0: self-validated rewrite of the CR-204 changes (multi-line helpers, registry rebuild extracted), and the permission_mode reader pinned to hardening only"},

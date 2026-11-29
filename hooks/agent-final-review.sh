@@ -54,8 +54,20 @@ REVIEW_FILTER=$(_final_review_extension_filter) || exit 0
 # whose prompt looks for exactly that: new classes without a test (review of
 # main eb54d13, CR-174). Both lists are relative to the repository root, as
 # `git diff` prints them, and .gitignore still applies to the new ones.
-CHANGED_FILES=$( { git diff --name-only HEAD 2>/dev/null; git ls-files --others --exclude-standard --full-name -- ':/' 2>/dev/null; } \
-    | sort -u | grep -E "$REVIEW_FILTER" || true)
+#
+# The files THIS SESSION wrote come first (CR-338): the diff of the session's
+# own checkout reviewed one stale file in 1,627 runs of 1,683, and never saw
+# work done in a sibling worktree. post-write-check.sh logs every write to
+# session-writes. The diff stays the fallback for a host that logs none.
+WRITES_FILE=$(session_file session-writes)
+if [[ -s "$WRITES_FILE" ]]; then
+    CHANGED_FILES=$(grep -v '^1$' "$WRITES_FILE" | awk 'NF' | sort -u | while IFS= read -r written; do
+        [[ -f "$written" ]] && printf '%s\n' "$written"
+    done | grep -E "$REVIEW_FILTER" || true)
+else
+    CHANGED_FILES=$( { git diff --name-only HEAD 2>/dev/null; git ls-files --others --exclude-standard --full-name -- ':/' 2>/dev/null; } \
+        | sort -u | grep -E "$REVIEW_FILTER" || true)
+fi
 [[ -z "$CHANGED_FILES" ]] && exit 0
 
 # Rewake budget: at most 2 wake-ups per session
@@ -75,7 +87,22 @@ FILE_COUNT=$(echo "$CHANGED_FILES" | wc -l | tr -d ' ')
 # outside a conservative path charset is dropped instead of sent, and the drop
 # is announced: a silently unreviewed file is the failure this hook exists to
 # prevent.
-SAFE_FILES=$(echo "$CHANGED_FILES" | grep -E '^[A-Za-z0-9_./-]+$' || true)
+# A logged write is absolute, and its checkout may sit under a directory with
+# a space in its name: the charset applies to the part the session chose, the
+# path inside its checkout, never to where the user keeps the checkout.
+_inside_checkout() {
+    local path="$1" directory top
+    [[ "$path" == /* ]] || { printf '%s' "$path"; return; }
+    # git answers with the physical path, so the file's side is made physical
+    # too, or /var/... never matches /private/var/... on macOS.
+    directory=$(cd "${path%/*}" 2>/dev/null && pwd -P) || { printf '%s' "$path"; return; }
+    top=$(git -C "$directory" rev-parse --show-toplevel 2>/dev/null) || top="$directory"
+    path="${directory}/${path##*/}"
+    printf '%s' "${path#"$top"/}"
+}
+SAFE_FILES=$(printf '%s\n' "$CHANGED_FILES" | while IFS= read -r candidate; do
+    [[ -n "$candidate" && "$(_inside_checkout "$candidate")" =~ ^[A-Za-z0-9_./-]+$ ]] && printf '%s\n' "$candidate"
+done)
 UNSAFE_COUNT=$(( FILE_COUNT - $(echo "$SAFE_FILES" | grep -c . || true) ))
 if [[ "$UNSAFE_COUNT" -gt 0 ]]; then
     echo "Final review skipped ${UNSAFE_COUNT} file(s) whose name is not a plain path." >&2
