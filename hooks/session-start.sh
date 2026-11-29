@@ -106,17 +106,13 @@ session_files_sweep 7
 # counting over any other window was incoherent regardless of the crash.
 $_session_goes_on || rm -f "$(session_file session-violations)" "$(session_file session-writes)" "$(session_file skills-used)" 2>/dev/null || true
 
-# Generate a self-contained verify wrapper at a well-known path.
-# Skills run via the Bash tool without CLAUDE_PLUGIN_ROOT, so they cannot
-# locate session_state.py directly. This wrapper bakes in the resolved path
-# at session start, making the verify skill a one-liner call.
+# Bridges at well-known paths, for skills run through the Bash tool without
+# CLAUDE_PLUGIN_ROOT. Four more (set-verified, knowledge, dashboard,
+# conventions) duplicated `craftsman-helper` subcommands and had no reader
+# (red team D9): the copies an earlier version wrote are removed once.
 if _writes_claude_bridge; then
-cat > "${HOME}/.claude/craftsman-set-verified.sh" <<WRAPPER
-#!/usr/bin/env bash
-set -uo pipefail
-exec python3 "${SCRIPT_DIR}/lib/session_state.py" set-verified
-WRAPPER
-chmod +x "${HOME}/.claude/craftsman-set-verified.sh" 2>/dev/null || true
+rm -f "${HOME}/.claude/craftsman-set-verified.sh" "${HOME}/.claude/craftsman-knowledge.sh" \
+    "${HOME}/.claude/craftsman-dashboard.sh" "${HOME}/.claude/craftsman-conventions.sh" 2>/dev/null || true
 
 # Same bridge pattern for the instinct pipeline (ADR-0020): /craftsman:metrics
 # runs via the Bash tool without CLAUDE_PLUGIN_ROOT, so bake resolved paths in.
@@ -164,30 +160,6 @@ printf '%s' "\$CURRENT_HASH" > "\$HASH_FILE" 2>/dev/null || true
 WRAPPER
 chmod +x "${HOME}/.claude/craftsman-codemap.sh" 2>/dev/null || true
 
-# Knowledge bridge (ADR-0024): deterministic OKF lookup for skills.
-cat > "${HOME}/.claude/craftsman-knowledge.sh" <<WRAPPER
-#!/usr/bin/env bash
-set -uo pipefail
-exec python3 "${SCRIPT_DIR}/lib/knowledge_lookup.py" "${SCRIPT_DIR}/../knowledge" "\$@"
-WRAPPER
-chmod +x "${HOME}/.claude/craftsman-knowledge.sh" 2>/dev/null || true
-
-# Dashboard bridge: aggregates the metrics database into a local HTML report.
-cat > "${HOME}/.claude/craftsman-dashboard.sh" <<WRAPPER
-#!/usr/bin/env bash
-set -uo pipefail
-DB="$METRICS_DB"
-exec python3 "${SCRIPT_DIR}/lib/dashboard.py" "\$DB" "\$@"
-WRAPPER
-chmod +x "${HOME}/.claude/craftsman-dashboard.sh" 2>/dev/null || true
-
-# Conventions bridge (ADR-0022): used by /craftsman:setup
-cat > "${HOME}/.claude/craftsman-conventions.sh" <<WRAPPER
-#!/usr/bin/env bash
-set -uo pipefail
-exec python3 "${SCRIPT_DIR}/lib/conventions.py" "\${1:-analyze}" "\$PWD" "\${@:2}"
-WRAPPER
-chmod +x "${HOME}/.claude/craftsman-conventions.sh" 2>/dev/null || true
 fi
 
 # The languages present in the working directory, one per line, from the
