@@ -724,7 +724,15 @@ if [[ $CRITICAL_COUNT -gt 0 ]]; then
     # wrong for a whole directory got suppressed once per file instead of
     # scoped once: 151 of PHP002's 153 recorded suppressions came from entity
     # directories that one .craft-rules.yml line would have covered.
-    echo "Fix these, or scope the rule in $(dirname "$FILE_PATH")/.craft-rules.yml:" >&2
+    # Under bypassPermissions config-protection denies every write of
+    # .craft-rules.yml (an ask proceeds unseen there), so offering the agent
+    # that write sent it into a refusal: 19 of 22 such writes (CR-341). The
+    # scope is then the user's to set, and the message says so.
+    if [[ "$(printf '%s' "$INPUT" | jq -r '.permission_mode // empty' 2>/dev/null)" == "bypassPermissions" ]]; then
+        echo "Fix these. If the rule is wrong for this whole directory, ask the user to add to $(dirname "$FILE_PATH")/.craft-rules.yml:" >&2
+    else
+        echo "Fix these, or scope the rule in $(dirname "$FILE_PATH")/.craft-rules.yml:" >&2
+    fi
     echo "  rules:" >&2
     echo "    <RULE_ID>: warn" >&2
     MARKER_ADVICE=$(rule_marker_advice "$(echo -e "$CRITICAL_VIOLATIONS")")
