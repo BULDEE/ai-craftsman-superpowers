@@ -4,8 +4,9 @@
 # hook-profile.sh documents the switch with "bias-detector" as its example,
 # and bias-detector never read it: a user who listed it kept paying for it.
 # The list is read from hooks/hooks.json, so a hook added later is covered.
-# The gate core is exempt on purpose: a session switch must not disarm the
-# write gate or the session bookkeeping it depends on.
+# The gate core and the session bookkeeping are exempt on purpose, as
+# docs/reference/hooks.md (Hook Profiles) states: a session switch must not
+# disarm the write gate, nor lose the state compaction carries over.
 # =============================================================================
 set -uo pipefail
 
@@ -20,7 +21,7 @@ export CLAUDE_PLUGIN_ROOT="$ROOT_DIR"
 export HOME="$WORK/home"
 mkdir -p "$HOME/.claude" "$WORK/repo"
 
-GATE_CORE=" pre-write-check post-write-check session-start session-metrics "
+GATE_CORE=" pre-write-check post-write-check session-start session-metrics pre-compact-save post-compact-verify "
 
 HOOKS=$(jq -r '.. | .command? // empty' "$ROOT_DIR/hooks/hooks.json" \
     | grep -oE 'hooks/[a-z0-9-]+\.sh' | sed -E 's|hooks/||; s|\.sh$||' | sort -u)

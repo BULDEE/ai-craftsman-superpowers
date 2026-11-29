@@ -136,7 +136,7 @@ export CRAFTSMAN_DISABLED_HOOKS=bias-detector,tool-failure-tracker
 export CRAFTSMAN_HOOK_DRY_RUN=true
 ```
 
-`CRAFTSMAN_HOOK_PROFILE` defaults to `standard` (current full behavior, no change from prior versions). `strict` currently behaves like `standard` - reserved for future stricter tiers. The core quality gate (`pre-write-check.sh`, `post-write-check.sh`), bias detection, and session bookkeeping (`session-start.sh`, `session-metrics.sh`, `pre-compact-save.sh`, `post-compact-verify.sh`) intentionally do not support `CRAFTSMAN_HOOK_PROFILE`/`CRAFTSMAN_DISABLED_HOOKS` at all - disabling them would silently turn off the plugin's core value or lose session state, so that's a deliberate boundary, not a gap. Disable them via the `agent_hooks`/`strictness` plugin config instead, or the `/plugin` hooks toggle.
+`CRAFTSMAN_HOOK_PROFILE` defaults to `standard` (current full behavior, no change from prior versions). `strict` currently behaves like `standard` - reserved for future stricter tiers. The core quality gate (`pre-write-check.sh`, `post-write-check.sh`) and session bookkeeping (`session-start.sh`, `session-metrics.sh`, `pre-compact-save.sh`, `post-compact-verify.sh`) intentionally do not support `CRAFTSMAN_HOOK_PROFILE`/`CRAFTSMAN_DISABLED_HOOKS` at all - disabling them would silently turn off the plugin's core value or lose session state, so that's a deliberate boundary, not a gap. Disable them via the `agent_hooks`/`strictness` plugin config instead, or the `/plugin` hooks toggle.
 
 ## Code Rules
 
