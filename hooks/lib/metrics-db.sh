@@ -457,17 +457,29 @@ metrics_project_resolve() {
 # repository means the same git common directory, so a foreign checkout is
 # still refused and its path never reaches a database meant to be shared.
 _metrics_checkout_for() {
-    local file="$1" project_root directory top common
+    local file="$1" project_root directory rest="" answer top common
     project_root=$(_metrics_project_root)
     if [[ "$file" == "$project_root"/* ]]; then
         printf '%s' "$project_root"
         return 0
     fi
-    [[ -n "${_METRICS_PROJECT_COMMON:-}" ]] || return 0
+    [[ -n "${_METRICS_PROJECT_COMMON:-}" && "$file" == /* ]] || return 0
+    # A refusal before write names a file whose directory may not exist yet:
+    # resolve from the nearest existing ancestor, then put the rest back.
     directory="${file%/*}"
-    [[ -d "$directory" ]] || return 0
-    top=$(git -C "$directory" rev-parse --show-toplevel 2>/dev/null) || return 0
-    common=$(git -C "$directory" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || return 0
+    rest="${file##*/}"
+    while [[ -n "$directory" && ! -d "$directory" ]]; do
+        rest="${directory##*/}/${rest}"
+        directory="${directory%/*}"
+    done
+    [[ -n "$directory" ]] || return 0
+    directory=$(cd "$directory" 2>/dev/null && pwd -P) || return 0
+    file="${directory}/${rest}"
+    # One process for both answers: this runs for the pattern and the path of
+    # every finding outside the session's own checkout.
+    answer=$(git -C "$directory" rev-parse --show-toplevel --path-format=absolute --git-common-dir 2>/dev/null) || return 0
+    top="${answer%%$'\n'*}"
+    common="${answer#*$'\n'}"
     [[ "$common" == "$_METRICS_PROJECT_COMMON" && "$file" == "$top"/* ]] || return 0
     printf '%s' "$top"
 }

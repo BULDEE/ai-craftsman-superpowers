@@ -97,4 +97,19 @@ else
     log_fail "violation tags" "expected 'sess-42|claude-code|cli', got '$tags'"
 fi
 
+# A new file in a directory that does not exist yet: the case of a refusal
+# before write, the component whose effect is proven. Resolved from the
+# nearest existing ancestor.
+( cd "$MAIN" && jq -n --arg fp "$SIBLING/src/Domain/Fresh/Cart.php" \
+    --arg c $'<?php\ndeclare(strict_types=1);\nnamespace App\\Domain\\Fresh;\nuse App\\Infrastructure\\Doctrine\\CartRepository;\nfinal class Cart {}' \
+    '{"session_id":"wt","hook_event_name":"PreToolUse","tool_name":"Write","tool_input":{"file_path":$fp,"content":$c}}' \
+    | bash "$ROOT_DIR/hooks/pre-write-check.sh" >/dev/null 2>&1 )
+fresh=$(python3 "$ROOT_DIR/hooks/lib/metrics-query.py" --raw "$CLAUDE_PLUGIN_DATA/metrics.db" \
+    "SELECT file_pattern || '|' || coalesce(file_path,'') FROM violations WHERE rule = 'LAYER001' ORDER BY id DESC LIMIT 1;" 2>/dev/null | tail -1)
+if [[ "$fresh" == "src/Domain/Fresh/**/*.php|src/Domain/Fresh/Cart.php" ]]; then
+    log_pass "a refused write into a directory not yet created keeps its file"
+else
+    log_fail "refusal in a new directory" "expected 'src/Domain/Fresh/**/*.php|src/Domain/Fresh/Cart.php', got '${fresh:-no row}'"
+fi
+
 test_summary
