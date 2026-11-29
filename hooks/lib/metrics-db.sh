@@ -451,7 +451,7 @@ metrics_project_resolve() {
 }
 
 # The checkout a file belongs to, when it is the project's or another worktree
-# of the same repository; empty otherwise. Sessions that edit in a sibling
+# of the same repository, empty otherwise. Sessions that edit in a sibling
 # worktree (`git worktree add ../shop-wt-x`) filed every row under
 # <outside-project> with no file: 93.2% of a month of rows (CR-342). Same
 # repository means the same git common directory, so a foreign checkout is

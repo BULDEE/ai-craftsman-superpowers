@@ -4,7 +4,7 @@
 # A session started in one checkout edits files in another worktree of the
 # same repository. The project was keyed on $PWD alone, so 93.2% of a month of
 # violation rows carried <outside-project> and no file. A worktree of the same
-# repository is the same project; a foreign repository still is not.
+# repository is the same project. A foreign repository still is not.
 # =============================================================================
 set -uo pipefail
 
@@ -75,7 +75,7 @@ else
 fi
 
 # The audit could not filter a session or an interactive run: no row carried
-# either (CR-342). An interactive Claude Code session says `cli`; the plugin's
+# either (CR-342). An interactive Claude Code session says `cli`, the plugin's
 # own headless reviewers say `sdk-cli`, and are 98% of the transcripts.
 printf '%s\n' "$BAD" > "$SIBLING/src/Domain/Tagged.php"
 ( cd "$MAIN" && jq -n --arg fp "$SIBLING/src/Domain/Tagged.php" \
