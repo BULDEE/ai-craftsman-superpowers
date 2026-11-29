@@ -21,6 +21,8 @@ INPUT=$(cat 2>/dev/null) || true
 
 source "${SCRIPT_DIR}/lib/session-files.sh"
 session_files_bind "$INPUT"
+source "${SCRIPT_DIR}/lib/hook-profile.sh"
+hook_profile_should_run "post-compact-verify" "always" || exit 0
 SESSION_STATE=$(session_file session-state.json)
 
 if $HAS_PYTHON3 && [[ -f "$SESSION_STATE" ]]; then

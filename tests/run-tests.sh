@@ -446,6 +446,7 @@ test_hook_behavior() {
     run_subtest "Hook behavior tests pass" "$SCRIPT_DIR/core/test-hooks.sh" || true
     run_subtest "Known-bad canary: every layer rule refuses its own bad file" "$SCRIPT_DIR/core/test-known-bad-canary.sh" || true
     run_subtest "Metrics keep the file of a sibling worktree write and its session tags" "$SCRIPT_DIR/core/test-metrics-worktree-path.sh" || true
+    run_subtest "Every wired hook honours CRAFTSMAN_DISABLED_HOOKS" "$SCRIPT_DIR/core/test-hook-switch.sh" || true
     run_subtest "Shared assertions hold on large texts" "$SCRIPT_DIR/core/test-assert-helpers.sh" || true
 }
 
