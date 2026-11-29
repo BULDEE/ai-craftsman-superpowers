@@ -456,32 +456,40 @@ metrics_project_resolve() {
 # <outside-project> with no file: 93.2% of a month of rows (CR-342). Same
 # repository means the same git common directory, so a foreign checkout is
 # still refused and its path never reaches a database meant to be shared.
-_metrics_checkout_for() {
-    local file="$1" project_root directory rest="" answer top common
-    project_root=$(_metrics_project_root)
-    if [[ "$file" == "$project_root"/* ]]; then
-        printf '%s' "$project_root"
-        return 0
-    fi
-    [[ -n "${_METRICS_PROJECT_COMMON:-}" && "$file" == /* ]] || return 0
-    # A refusal before write names a file whose directory may not exist yet:
-    # resolve from the nearest existing ancestor, then put the rest back.
-    directory="${file%/*}"
-    rest="${file##*/}"
+# The physical form of a path whose last directories may not exist yet: a
+# refusal before write names a file in a directory not created yet. Resolved
+# from the nearest existing ancestor, the rest put back.
+_metrics_physical_path() {
+    local directory="${1%/*}" rest="${1##*/}"
     while [[ -n "$directory" && ! -d "$directory" ]]; do
         rest="${directory##*/}/${rest}"
         directory="${directory%/*}"
     done
-    [[ -n "$directory" ]] || return 0
-    directory=$(cd "$directory" 2>/dev/null && pwd -P) || return 0
-    file="${directory}/${rest}"
+    [[ -n "$directory" ]] || return 1
+    directory=$(cd "$directory" 2>/dev/null && pwd -P) || return 1
+    printf '%s/%s' "$directory" "$rest"
+}
+
+_metrics_checkout_for() {
+    local file="$1" project_root answer top
+    project_root=$(_metrics_project_root)
+    [[ "$file" == "$project_root"/* ]] && { printf '%s' "$project_root"; return 0; }
+    [[ -n "${_METRICS_PROJECT_COMMON:-}" && "$file" == /* ]] || return 0
+    file=$(_metrics_physical_path "$file") || return 0
     # One process for both answers: this runs for the pattern and the path of
     # every finding outside the session's own checkout.
-    answer=$(git -C "$directory" rev-parse --show-toplevel --path-format=absolute --git-common-dir 2>/dev/null) || return 0
+    answer=$(git -C "${file%/*}" rev-parse --show-toplevel --path-format=absolute --git-common-dir 2>/dev/null) \
+        || answer=$(_metrics_git_from_ancestor "$file") || return 0
     top="${answer%%$'\n'*}"
-    common="${answer#*$'\n'}"
-    [[ "$common" == "$_METRICS_PROJECT_COMMON" && "$file" == "$top"/* ]] || return 0
+    [[ "${answer#*$'\n'}" == "$_METRICS_PROJECT_COMMON" && "$file" == "$top"/* ]] || return 0
     printf '%s' "$top"
+}
+
+_metrics_git_from_ancestor() {
+    local directory="${1%/*}"
+    while [[ -n "$directory" && ! -d "$directory" ]]; do directory="${directory%/*}"; done
+    [[ -n "$directory" ]] || return 1
+    git -C "$directory" rev-parse --show-toplevel --path-format=absolute --git-common-dir 2>/dev/null
 }
 
 _metrics_project_root() {

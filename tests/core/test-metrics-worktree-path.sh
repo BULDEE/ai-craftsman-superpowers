@@ -80,7 +80,7 @@ fi
 printf '%s\n' "$BAD" > "$SIBLING/src/Domain/Tagged.php"
 ( cd "$MAIN" && jq -n --arg fp "$SIBLING/src/Domain/Tagged.php" \
     '{"session_id":"sess-42","hook_event_name":"PostToolUse","tool_name":"Write","tool_input":{"file_path":$fp}}' \
-    | CLAUDE_CODE_ENTRYPOINT=cli bash "$ROOT_DIR/hooks/post-write-check.sh" >/dev/null 2>&1 )
+    | CLAUDECODE=1 CLAUDE_CODE_ENTRYPOINT=cli bash "$ROOT_DIR/hooks/post-write-check.sh" >/dev/null 2>&1 )
 tags=$(python3 - "$CLAUDE_PLUGIN_DATA/metrics.db" <<'PY'
 import sqlite3, sys
 db = sqlite3.connect(f"file:{sys.argv[1]}?mode=ro", uri=True)
