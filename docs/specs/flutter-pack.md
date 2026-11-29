@@ -220,7 +220,6 @@ Inventaire des touchpoints (références de ligne au commit `9e894d5`, **à rev�
 | Fichier | Lignes |
 |---|---|
 | `hooks/post-write-check.sh` | 264, 298 |
-| `hooks/file-changed.sh` | 31, 61 |
 | `hooks/pre-write-check.sh` | 27 |
 | `hooks/subagent-quality-gate.sh` | 133 |
 | `hooks/agent-ddd-verifier.sh` | 29 |

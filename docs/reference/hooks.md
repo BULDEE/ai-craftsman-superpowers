@@ -2,7 +2,7 @@
 
 The plugin uses Claude Code hooks to automatically enforce code quality rules. Hooks run as shell scripts and agent prompts triggered by Claude Code events.
 
-**12 hook events wired** on Claude Code, every handler with its own `statusMessage` (the spinner text on Claude Code, the details and running text in the Codex hooks UI, whose row titles stay "Hook N" by that UI's own choice); a host loads what it loads, and `hooks/host-capabilities.json` records it per host from the host's own schema (Codex 0.154.0 loads none of `TaskCompleted`, `PostToolUseFailure`, `FileChanged`, so the evidence gate at task completion, failure tracking with test-failure revocation, and external edit tracking are not active there, which `/craftsman:healthcheck` states rather than counts). Documented below as two groups by what the hook checks: deterministic quality-gate scripts, and headless-Haiku semantic checks ([ADR-0018](../adr/0018-native-prompt-agent-hooks.md)).
+**11 hook events wired** on Claude Code, every handler with its own `statusMessage` (the spinner text on Claude Code, the details and running text in the Codex hooks UI, whose row titles stay "Hook N" by that UI's own choice); a host loads what it loads, and `hooks/host-capabilities.json` records it per host from the host's own schema (Codex 0.154.0 loads neither `TaskCompleted` nor `PostToolUseFailure`, so the evidence gate at task completion and failure tracking with test-failure revocation are not active there, which `/craftsman:healthcheck` states rather than counts). Documented below as two groups by what the hook checks: deterministic quality-gate scripts, and headless-Haiku semantic checks ([ADR-0018](../adr/0018-native-prompt-agent-hooks.md)).
 
 ## Hook Events
 
@@ -21,7 +21,6 @@ The plugin uses Claude Code hooks to automatically enforce code quality rules. H
 | PostToolUseFailure | `post-bash-test-verify.sh` | A failing test run is this event on Claude Code (`error: "Exit code N"`); it stays outstanding until a run that adds no argument to it passes (`lib/test_scope.py`): the failing test passing alone, or another suite passing, grants nothing, because a filter, a path or a test name may have narrowed the run (CR-289). It revokes the evidence whenever the failing command ENDS on a test runner, because after such a failure "the suite passed in this session" is no longer a claim this layer can make, and doubt must revoke what gates a push. The session is woken (exit 2, "REGRESSED") only when the runner is the whole command: which command failed in `cd api && pytest` is not knowable from here, so that one revokes quietly and says how to grant the evidence again |
 | TaskCompleted | `task-completed-verify.sh` | Evidence gate: block a task from being marked complete without verification ([ADR-0023](../adr/0023-deterministic-verification-loop.md)) |
 | UserPromptSubmit | `bias-detector.sh` | Detect cognitive biases in prompts |
-| FileChanged | `file-changed.sh` | Track file modifications for correction learning |
 | Stop | `end-of-turn-gate.sh` | Synchronous (CR-259). While a blocking finding that a write of this session left on disk is still there, the turn gets `decision: "block"` with each file and rule named: strict blocks, moderate warns (`systemMessage`), relaxed is silent, and `stop_hook_active` turns a second block into a warning. It reads `landed_violations` in the session state, which only post-write fills (replaced on every write of the file), so a pre-write refusal that never landed, a file deleted since and a finding the file held before the session (CR-306) never hold the turn |
 | Stop | `test-dismissal-guard.sh` | Synchronous. While a red test run is outstanding (see `post-bash-test-verify.sh`), a last message that waves it away (flaky, intermittent, known, pre-existing, unrelated, green alone) and names no ticket gets `decision: "block"` with the red runs named: strict blocks, moderate warns (`systemMessage`), relaxed is silent, and `stop_hook_active` turns a second block into a warning so the turn is never looped. The words are the `TEST_DISMISSAL` category of `lib/bias-patterns/<lang>.conf`; Claude Code and Codex both send `last_assistant_message` and `stop_hook_active` on Stop |
 | SubagentStop | `subagent-quality-gate.sh` | Apply the quality gate to work produced by a subagent | Reads `agent_transcript_path` (the subagent's transcript; `transcript_path` on this event is the parent's) and judges nothing when it is absent, which is the Codex case
@@ -29,7 +28,7 @@ The plugin uses Claude Code hooks to automatically enforce code quality rules. H
 | PostCompact | `post-compact-verify.sh` | Restore and re-verify state after compaction |
 | SessionEnd | `session-metrics.sh` | Record session summary to metrics database |
 
-All 13 wired events are listed above. `exit 2` blocks the action; `exit 0`
+All 11 wired events are listed above. `exit 2` blocks the action; `exit 0`
 passes. Strictness (`strict` / `moderate` / `relaxed`) decides whether a given
 finding blocks or only warns.
 
@@ -124,14 +123,14 @@ The block message no longer names the environment switch that disarms this hook:
 
 ## Hook Profiles (v3.8.0+)
 
-Secondary and costed hooks - the 4 agent hooks plus `post-bash-test-verify.sh`, `tool-failure-tracker.sh`, `subagent-quality-gate.sh`, `file-changed.sh`, `pre-push-verify.sh` - can be skipped for a session via environment variables, without touching plugin config:
+Secondary and costed hooks - the 4 agent hooks plus `post-bash-test-verify.sh`, `tool-failure-tracker.sh`, `subagent-quality-gate.sh`, `pre-push-verify.sh` - can be skipped for a session via environment variables, without touching plugin config:
 
 ```bash
 # Turn off all secondary/costed hooks for this session
 export CRAFTSMAN_HOOK_PROFILE=minimal
 
 # Or disable specific hooks by id, regardless of profile
-export CRAFTSMAN_DISABLED_HOOKS=file-changed,tool-failure-tracker
+export CRAFTSMAN_DISABLED_HOOKS=bias-detector,tool-failure-tracker
 
 # See what a profile would skip without actually skipping anything
 export CRAFTSMAN_HOOK_DRY_RUN=true

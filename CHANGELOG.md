@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Removed
+- `hooks/file-changed.sh` and its `FileChanged` handler (CR-339). It never
+  ran: the event matches the changed file's basename, and only letters,
+  digits, `_` and `|` take the exact-match path (code.claude.com/docs/en/hooks,
+  read 2026-11-29). The handler shipped `*.php|*.ts|*.tsx`, then
+  `src/|app/|lib/|libs/|packages/|apps/`, and neither can match a basename.
+  Its five tests called the script directly and stayed green on a hook that
+  was never wired to anything. `test-hook-inventory.sh` now refuses a
+  `FileChanged` matcher that is not a list of literal names. Codex does not
+  load `FileChanged`, so no trusted Codex position moves.
+
+### Fixed
+- `bias-detector` honours `CRAFTSMAN_DISABLED_HOOKS` (CR-339). The hook
+  profile documentation used it as its example and it never read the switch.
+
 ### Added
 - A release no longer stops a hook under Codex without saying so (CR-320).
   Codex trusts a plugin hook by its position in `hooks/hooks.json`, so a

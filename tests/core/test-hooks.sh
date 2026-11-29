@@ -606,114 +606,6 @@ cd "$ORIGINAL_PWD"
 rm -rf "$SESSION_TEST_DIR"
 
 # =============================================================================
-# FileChanged Hook Tests - wired in hooks.json with matcher *.php|*.ts|*.tsx
-# =============================================================================
-echo ""
-echo "=== FileChanged Hook Tests ==="
-
-run_file_changed() {
-    local file_path="$1"
-    local output
-    output=$(jq -n --arg fp "$file_path" '{"file_path":$fp}' | bash "$ROOT_DIR/hooks/file-changed.sh" 2>/dev/null)
-    local exit_code=$?
-    echo "$exit_code|$output"
-}
-
-# Clear env
-unset CLAUDE_PLUGIN_OPTION_strictness 2>/dev/null || true
-unset CLAUDE_PLUGIN_OPTION_stack 2>/dev/null || true
-
-# Test: Ignores files no loaded pack claims.
-#
-# This used to pass tests/run-tests.sh, on the assumption that a .sh file was
-# not source. The bash pack claims .sh, so that assumption stopped being true
-# the day it shipped, and the hook only kept agreeing with it because its
-# extension list was a literal php|ts|tsx. Use a file no pack declares.
-result=$(run_file_changed "$ROOT_DIR/README.md")
-exit_code="${result%%|*}"
-output="${result#*|}"
-if [[ "$exit_code" == "0" ]] && [[ -z "$output" ]]; then
-    log_pass "FileChanged ignores files no loaded pack claims (silent exit 0)"
-else
-    log_fail "FileChanged should ignore non-source files" "exit=$exit_code output=$output"
-fi
-
-# Test: a language contributed by a pack other than symfony/react is seen here
-# too. The assertion above no longer covers .sh, so this replaces the coverage
-# rather than dropping it: FileChanged and post-write-check must agree on what
-# counts as source, and they disagreed for as long as each held its own list.
-result=$(run_file_changed "$FIXTURES_DIR/unsafe.sh")
-exit_code="${result%%|*}"
-output="${result#*|}"
-if [[ "$exit_code" == "0" ]] && echo "$output" | grep -qE 'SH00[0-9]'; then
-    log_pass "FileChanged reports bash rules, so packs beyond php/ts reach it"
-else
-    log_fail "FileChanged should report bash rules" "exit=$exit_code output=$output"
-fi
-
-# Test: Detects PHP violations (non-blocking)
-result=$(run_file_changed "$FIXTURES_DIR/invalid-no-strict.php")
-exit_code="${result%%|*}"
-output="${result#*|}"
-if [[ "$exit_code" == "0" ]] && echo "$output" | grep -q "PHP001"; then
-    log_pass "FileChanged detects PHP001 (non-blocking, exit 0)"
-else
-    log_fail "FileChanged should detect PHP001" "exit=$exit_code"
-fi
-
-# Test: Detects TS violations (non-blocking)
-result=$(run_file_changed "$FIXTURES_DIR/invalid-any.ts")
-exit_code="${result%%|*}"
-output="${result#*|}"
-if [[ "$exit_code" == "0" ]] && echo "$output" | grep -q "TS001"; then
-    log_pass "FileChanged detects TS001 (non-blocking, exit 0)"
-else
-    log_fail "FileChanged should detect TS001" "exit=$exit_code"
-fi
-
-# Test: Silent when file is clean
-result=$(run_file_changed "$FIXTURES_DIR/valid-entity.php")
-exit_code="${result%%|*}"
-output="${result#*|}"
-if [[ "$exit_code" == "0" ]] && [[ -z "$output" ]]; then
-    log_pass "FileChanged silent on clean file"
-else
-    log_fail "FileChanged should be silent on clean file" "output=$output"
-fi
-
-# Test: the declared stack does not silence a language pack here either (#35).
-# Same flip as the post-write cases above: FileChanged and post-write-check
-# must agree on what counts as source, and both used to agree on the hole.
-export CLAUDE_PLUGIN_OPTION_stack="react"
-result=$(run_file_changed "$FIXTURES_DIR/invalid-no-strict.php")
-output="${result#*|}"
-if echo "$output" | grep -q "PHP001"; then
-    log_pass "FileChanged reports PHP001 on a PHP file under stack=react"
-else
-    log_fail "FileChanged reports PHP001 on a PHP file under stack=react" "output=$output"
-fi
-unset CLAUDE_PLUGIN_OPTION_stack 2>/dev/null || true
-
-export CLAUDE_PLUGIN_OPTION_stack="symfony"
-result=$(run_file_changed "$FIXTURES_DIR/invalid-any.ts")
-output="${result#*|}"
-if echo "$output" | grep -q "TS001"; then
-    log_pass "FileChanged reports TS001 on a TS file under stack=symfony"
-else
-    log_fail "FileChanged reports TS001 on a TS file under stack=symfony" "output=$output"
-fi
-unset CLAUDE_PLUGIN_OPTION_stack 2>/dev/null || true
-
-# Test: Always non-blocking (exit 0)
-result=$(run_file_changed "$FIXTURES_DIR/invalid-layer-violation.php")
-exit_code="${result%%|*}"
-if [[ "$exit_code" == "0" ]]; then
-    log_pass "FileChanged always exits 0 (even on LAYER violations)"
-else
-    log_fail "FileChanged should always exit 0" "got exit $exit_code"
-fi
-
-# =============================================================================
 # Agent Hook Schema Tests
 # =============================================================================
 echo ""
@@ -856,7 +748,7 @@ else
 fi
 
 # =============================================================================
-# New Hook Events Tests (v3.1 - PostToolUseFailure, FileChanged, SubagentStop, PreCompact)
+# New Hook Events Tests (v3.1 - PostToolUseFailure, SubagentStop, PreCompact)
 # =============================================================================
 echo ""
 echo "=== New Hook Events Tests ==="
@@ -879,21 +771,6 @@ assert hooks[1].get('asyncRewake') == True, 'the regression exit 2 must rewake'
     log_pass "PostToolUseFailure: async tool-failure-tracker and post-bash-test-verify (asyncRewake) hooks"
 else
     log_fail "PostToolUseFailure hook" "missing or invalid"
-fi
-
-# Test: FileChanged event wired with matcher and async
-if python3 -c "
-import json
-d = json.load(open('$HOOKS_FILE'))
-fc = d['hooks']['FileChanged'][0]
-m = fc.get('matcher', '')
-assert m and '*' not in m and all(p.endswith('/') for p in m.split('|')), f'matcher must list directories: {m!r}'
-assert fc['hooks'][0].get('async') == True
-assert 'file-changed.sh' in fc['hooks'][0]['command']
-" 2>/dev/null; then
-    log_pass "FileChanged: async file-changed hook watching directories (the form the event supports)"
-else
-    log_fail "FileChanged hook" "missing or invalid"
 fi
 
 # Test: SubagentStop event wired with async
@@ -986,19 +863,20 @@ else
     log_fail "post-compact-verify.sh" "missing or not executable"
 fi
 
-# Test: Total hook event count (12 events wired; TaskCompleted added in v4,
-# InstructionsLoaded dropped: side-effects only, its injector never reached agents)
+# Test: Total hook event count (11 events wired: TaskCompleted added in v4,
+# InstructionsLoaded dropped as its injector never reached agents, FileChanged
+# dropped as its matcher could never match, CR-339)
 if python3 -c "
 import json
 d = json.load(open('$HOOKS_FILE'))
 events = list(d['hooks'].keys())
-assert len(events) == 12, f'Expected 12 hook events, got {len(events)}: {events}'
+assert len(events) == 11, f'Expected 11 hook events, got {len(events)}: {events}'
 assert 'TaskCompleted' in events
 assert 'InstructionsLoaded' not in events
 " 2>/dev/null; then
-    log_pass "Total hook events: 12 (TaskCompleted wired, InstructionsLoaded dropped)"
+    log_pass "Total hook events: 11 (TaskCompleted wired, InstructionsLoaded and FileChanged dropped)"
 else
-    log_fail "Hook event count" "expected 12 incl. TaskCompleted, excl. InstructionsLoaded"
+    log_fail "Hook event count" "expected 11 incl. TaskCompleted, excl. InstructionsLoaded"
 fi
 
 # =============================================================================

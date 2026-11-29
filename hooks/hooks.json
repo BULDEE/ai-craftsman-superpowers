@@ -138,19 +138,6 @@
         ]
       }
     ],
-    "FileChanged": [
-      {
-        "matcher": "src/|app/|lib/|libs/|packages/|apps/",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/file-changed.sh\"",
-            "async": true,
-            "statusMessage": "Craftsman: tracking an external file change"
-          }
-        ]
-      }
-    ],
     "SubagentStop": [
       {
         "hooks": [

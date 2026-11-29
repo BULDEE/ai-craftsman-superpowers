@@ -35,16 +35,4 @@ else
 $HITS"
 fi
 
-# The FileChanged matcher lists literal filenames or directories with a
-# trailing slash (code.claude.com/docs/en/hooks, FileChanged: "Glob patterns
-# such as *.php are not supported; list exact filenames. You can watch
-# directories by adding a trailing /"). The glob the manifest carried never
-# matched a file, so the hook never ran.
-FC_MATCHER=$(python3 -c "import json; print(json.load(open('$ROOT_DIR/hooks/hooks.json'))['hooks']['FileChanged'][0]['matcher'])")
-if [[ "$FC_MATCHER" != *'*'* ]] && [[ -n "$FC_MATCHER" ]] && ! echo "$FC_MATCHER" | tr '|' '\n' | grep -qv '/$'; then
-    log_pass "the FileChanged matcher watches directories, the form the event supports ($FC_MATCHER)"
-else
-    log_fail "the FileChanged matcher watches directories, the form the event supports" "matcher is '$FC_MATCHER'"
-fi
-
 test_summary

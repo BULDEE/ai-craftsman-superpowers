@@ -344,9 +344,9 @@ CRAFTSMAN_SESSION_HOST=claude-code CLAUDE_PLUGIN_ROOT="$ROOT_DIR" hc_check_hooks
 CLAUDE_HOOKS="${_HC_MESSAGES[0]}"; CLAUDE_HOOKS_STATUS="${_HC_STATUSES[0]}"
 DECLARED=$(jq '[.hooks[][] | .hooks[]] | length' "$ROOT_DIR/hooks/hooks.json")
 if [[ "$CODEX_HOOKS_STATUS" == "warn" && "$CODEX_HOOKS" == "${DECLARED} handlers declared on "* \
-    && "$CODEX_HOOKS" == *"NOT loaded by codex: FileChanged"* && "$CODEX_HOOKS" == *"PostToolUseFailure (failed tool tracking"* && "$CODEX_HOOKS" == *"TaskCompleted (evidence gate"* \
+    && "$CODEX_HOOKS" == *"NOT loaded by codex: "* && "$CODEX_HOOKS" != *FileChanged* && "$CODEX_HOOKS" == *"PostToolUseFailure (failed tool tracking"* && "$CODEX_HOOKS" == *"TaskCompleted (evidence gate"* \
     && "$CLAUDE_HOOKS_STATUS" == "ok" && "$CLAUDE_HOOKS" == *"every event is one claude-code loads"* ]]; then
-    log_pass "hc_check_hooks_declared: on Codex the three unloaded events are named with the function each loses; on Claude Code every event loads"
+    log_pass "hc_check_hooks_declared: on Codex the two unloaded events are named with the function each loses; on Claude Code every event loads"
 else
     log_fail "hc_check_hooks_declared" "codex=[$CODEX_HOOKS_STATUS $CODEX_HOOKS] claude=[$CLAUDE_HOOKS_STATUS $CLAUDE_HOOKS]"
 fi

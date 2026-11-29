@@ -129,7 +129,6 @@
   },
   "event_functions": {
     "TaskCompleted": "evidence gate before a task is marked complete (task-completed-verify.sh)",
-    "PostToolUseFailure": "failed tool tracking and test-failure revocation (tool-failure-tracker.sh, post-bash-test-verify.sh)",
-    "FileChanged": "external edit tracking for correction learning (file-changed.sh)"
+    "PostToolUseFailure": "failed tool tracking and test-failure revocation (tool-failure-tracker.sh, post-bash-test-verify.sh)"
   }
 }

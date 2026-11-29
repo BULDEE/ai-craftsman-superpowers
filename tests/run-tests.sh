@@ -289,7 +289,7 @@ test_hooks() {
     fi
 
     # Test 3: Hook scripts exist
-    local scripts=("post-write-check.sh" "bias-detector.sh" "pre-write-check.sh" "session-metrics.sh" "session-start.sh" "file-changed.sh")
+    local scripts=("post-write-check.sh" "bias-detector.sh" "pre-write-check.sh" "session-metrics.sh" "session-start.sh")
     for script in "${scripts[@]}"; do
         if [[ -f "$PLUGIN_DIR/hooks/$script" ]]; then
             log_pass "Script exists: $script"
