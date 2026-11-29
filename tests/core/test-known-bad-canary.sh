@@ -23,9 +23,8 @@ export CLAUDE_PLUGIN_DATA="$WORK/data"
 export CLAUDE_PLUGIN_ROOT="$ROOT_DIR"
 export CLAUDE_PLUGIN_OPTION_strictness="strict"
 
-# CR-343: the LAYER rules read App\Domain, not App\<Context>\Domain, and they
-# read `use` lines only, so a fully qualified name written inline passes.
-KNOWN_GAPS=" ${CANARY_KNOWN_GAPS-context-domain-infra context-application-presentation flat-domain-inline-fqcn} "
+# Empty since CR-343: the bounded-context and inline FQCN cases are refused.
+KNOWN_GAPS=" ${CANARY_KNOWN_GAPS-} "
 
 PROJECT="$WORK/shop"
 mkdir -p "$PROJECT/src"

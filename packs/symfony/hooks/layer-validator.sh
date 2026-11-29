@@ -27,9 +27,13 @@ _layer_is() {
     grep -qE "namespace\s+${ns}\\\\${layer}" "$file" 2>/dev/null
 }
 
+# A reference to $layer anywhere under the root: `use` (plain, grouped or
+# aliased) or a fully qualified name written inline, and inside a bounded
+# context as much as at the root (`App\Billing\Infrastructure`). The import
+# regex read `use App\<Layer>` only, so both escaped (CR-343, known-bad canary).
 _layer_imports() {
     local file="$1" ns="$2" layer="$3"
-    grep -qE "use\s+${ns}\\\\${layer}" "$file" 2>/dev/null
+    grep -qE "(use[[:space:]]+|\\\\)(${ns})\\\\([A-Za-z0-9_]+\\\\)*${layer}([\\\\;{[:space:]]|\$)" "$file" 2>/dev/null
 }
 
 pack_validate_php_layers() {
