@@ -863,20 +863,21 @@ else
     log_fail "post-compact-verify.sh" "missing or not executable"
 fi
 
-# Test: Total hook event count (11 events wired: TaskCompleted added in v4,
+# Test: Total hook event count (12 events wired: TaskCompleted added in v4,
+# UserPromptExpansion for skills_used (CR-342),
 # InstructionsLoaded dropped as its injector never reached agents, FileChanged
 # dropped as its matcher could never match, CR-339)
 if python3 -c "
 import json
 d = json.load(open('$HOOKS_FILE'))
 events = list(d['hooks'].keys())
-assert len(events) == 11, f'Expected 11 hook events, got {len(events)}: {events}'
+assert len(events) == 12, f'Expected 12 hook events, got {len(events)}: {events}'
 assert 'TaskCompleted' in events
 assert 'InstructionsLoaded' not in events
 " 2>/dev/null; then
-    log_pass "Total hook events: 11 (TaskCompleted wired, InstructionsLoaded and FileChanged dropped)"
+    log_pass "Total hook events: 12 (TaskCompleted and UserPromptExpansion wired, InstructionsLoaded and FileChanged dropped)"
 else
-    log_fail "Hook event count" "expected 11 incl. TaskCompleted, excl. InstructionsLoaded"
+    log_fail "Hook event count" "expected 12 incl. TaskCompleted, excl. InstructionsLoaded"
 fi
 
 # =============================================================================
@@ -1434,7 +1435,7 @@ HOOKS_FILE="$ROOT_DIR/hooks/hooks.json"
 if python3 -c "
 import json
 d = json.load(open('$HOOKS_FILE'))
-supported = {'SessionStart','PreToolUse','PostToolUse','PostToolUseFailure','UserPromptSubmit','PermissionRequest','PermissionDenied','Notification','SubagentStart','SubagentStop','TaskCreated','TaskCompleted','TeammateIdle','InstructionsLoaded','ConfigChange','CwdChanged','FileChanged','WorktreeCreate','WorktreeRemove','PreCompact','PostCompact','Elicitation','ElicitationResult','Stop','StopFailure','SessionEnd'}
+supported = {'SessionStart','PreToolUse','PostToolUse','PostToolUseFailure','UserPromptSubmit','UserPromptExpansion','PermissionRequest','PermissionDenied','Notification','SubagentStart','SubagentStop','TaskCreated','TaskCompleted','TeammateIdle','InstructionsLoaded','ConfigChange','CwdChanged','FileChanged','WorktreeCreate','WorktreeRemove','PreCompact','PostCompact','Elicitation','ElicitationResult','Stop','StopFailure','SessionEnd'}
 actual = set(d['hooks'].keys())
 unsupported = actual - supported
 assert not unsupported, f'Unsupported events: {unsupported}'

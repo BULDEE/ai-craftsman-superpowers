@@ -2,7 +2,7 @@
 
 The plugin uses Claude Code hooks to automatically enforce code quality rules. Hooks run as shell scripts and agent prompts triggered by Claude Code events.
 
-**11 hook events wired** on Claude Code, every handler with its own `statusMessage` (the spinner text on Claude Code, the details and running text in the Codex hooks UI, whose row titles stay "Hook N" by that UI's own choice); a host loads what it loads, and `hooks/host-capabilities.json` records it per host from the host's own schema (Codex 0.154.0 loads neither `TaskCompleted` nor `PostToolUseFailure`, so the evidence gate at task completion and failure tracking with test-failure revocation are not active there, which `/craftsman:healthcheck` states rather than counts). Documented below as two groups by what the hook checks: deterministic quality-gate scripts, and headless-Haiku semantic checks ([ADR-0018](../adr/0018-native-prompt-agent-hooks.md)).
+**12 hook events wired** on Claude Code, every handler with its own `statusMessage` (the spinner text on Claude Code, the details and running text in the Codex hooks UI, whose row titles stay "Hook N" by that UI's own choice); a host loads what it loads, and `hooks/host-capabilities.json` records it per host from the host's own schema (Codex 0.154.0 loads neither `TaskCompleted` nor `PostToolUseFailure`, so the evidence gate at task completion and failure tracking with test-failure revocation are not active there, which `/craftsman:healthcheck` states rather than counts). Documented below as two groups by what the hook checks: deterministic quality-gate scripts, and headless-Haiku semantic checks ([ADR-0018](../adr/0018-native-prompt-agent-hooks.md)).
 
 ## Hook Events
 
@@ -26,9 +26,10 @@ The plugin uses Claude Code hooks to automatically enforce code quality rules. H
 | SubagentStop | `subagent-quality-gate.sh` | Apply the quality gate to work produced by a subagent | Reads `agent_transcript_path` (the subagent's transcript; `transcript_path` on this event is the parent's) and judges nothing when it is absent, which is the Codex case
 | PreCompact | `pre-compact-save.sh` | Persist session state before context compaction |
 | PostCompact | `post-compact-verify.sh` | Restore and re-verify state after compaction |
+| UserPromptExpansion | `skill-usage.sh` | Note a craftsman skill the user typed, for `sessions.skills_used` (a `PreToolUse` handler on `Skill` notes the ones the model calls) |
 | SessionEnd | `session-metrics.sh` | Record session summary to metrics database |
 
-All 11 wired events are listed above. `exit 2` blocks the action; `exit 0`
+All 12 wired events are listed above. `exit 2` blocks the action; `exit 0`
 passes. Strictness (`strict` / `moderate` / `relaxed`) decides whether a given
 finding blocks or only warns.
 

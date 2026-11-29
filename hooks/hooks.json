@@ -46,6 +46,17 @@
             "statusMessage": "Craftsman: checking verification evidence before the push"
           }
         ]
+      },
+      {
+        "matcher": "Skill",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/skill-usage.sh\"",
+            "async": true,
+            "statusMessage": "Craftsman: noting the skill the model called"
+          }
+        ]
       }
     ],
     "PostToolUse": [
@@ -208,6 +219,19 @@
             "type": "command",
             "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/session-metrics.sh\"",
             "statusMessage": "Craftsman: recording session metrics and cleaning up"
+          }
+        ]
+      }
+    ],
+    "UserPromptExpansion": [
+      {
+        "matcher": "^craftsman:",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/skill-usage.sh\"",
+            "async": true,
+            "statusMessage": "Craftsman: noting the skill you typed"
           }
         ]
       }

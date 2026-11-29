@@ -434,24 +434,41 @@ else
 fi
 rm -rf "$TWO_DIR"
 
-# skills_used held [] on every row: the hook believed no event names a skill
-# (CR-342). The transcript does, in two shapes: a command the user typed, and a
-# Skill tool call the model made. Only the plugin's own skills are recorded.
+# skills_used held [] on every row (CR-342). Two events name a skill as it
+# is used: UserPromptExpansion for a typed command, PreToolUse on the Skill
+# tool for a model call. skill-usage.sh notes it then, SessionEnd only reads
+# that note: SessionEnd runs under a 1.5 s budget, and a transcript scan took
+# 5.8 s on a 310 MB transcript, which lost the row.
 SK_DIR="$CLAUDE_PLUGIN_DATA/skills"
 mkdir -p "$SK_DIR"
-cat > "$SK_DIR/transcript.jsonl" <<'JSONL'
-{"type":"user","message":{"content":"<command-message>craftsman:challenge</command-message>\n<command-name>/craftsman:challenge</command-name>"}}
-{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Skill","input":{"skill":"craftsman:debug"}}]}}
-{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Skill","input":{"skill":"superpowers:brainstorming"}}]}}
-{"type":"user","message":{"content":"<command-name>/craftsman:challenge</command-name>"}}
-JSONL
-run_session_metrics "{\"session_id\":\"skills-1\",\"hook_event_name\":\"SessionEnd\",\"reason\":\"exit\",\"transcript_path\":\"$SK_DIR/transcript.jsonl\",\"cwd\":\"$SK_DIR\"}" >/dev/null
-SKILLS_ROW=$(python3 "$ROOT_DIR/hooks/lib/metrics-query.py" --raw "$CLAUDE_PLUGIN_DATA/metrics.db" \
-    "SELECT skills_used FROM sessions WHERE session_id = 'skills-1';" 2>/dev/null | tail -1)
-if [[ "$SKILLS_ROW" == *'"craftsman:challenge"'* && "$SKILLS_ROW" == *'"craftsman:debug"'* && "$SKILLS_ROW" != *superpowers* ]]; then
-    log_pass "skills_used names the plugin skills the transcript shows, typed or invoked"
+skills_row() {
+    python3 "$ROOT_DIR/hooks/lib/metrics-query.py" --raw "$CLAUDE_PLUGIN_DATA/metrics.db" \
+        "SELECT skills_used FROM sessions WHERE session_id = '$1';" 2>/dev/null | tail -1
+}
+note_skill() {
+    printf '%s' "$1" | ( cd "$SK_DIR" && bash "$ROOT_DIR/hooks/skill-usage.sh" >/dev/null 2>&1 )
+}
+note_skill '{"session_id":"skills-1","hook_event_name":"UserPromptExpansion","expansion_type":"slash_command","command_name":"craftsman:challenge","prompt":"/craftsman:challenge"}'
+note_skill '{"session_id":"skills-1","hook_event_name":"PreToolUse","tool_name":"Skill","tool_input":{"skill":"craftsman:debug"}}'
+note_skill '{"session_id":"skills-1","hook_event_name":"PreToolUse","tool_name":"Skill","tool_input":{"skill":"superpowers:brainstorming"}}'
+note_skill '{"session_id":"skills-1","hook_event_name":"UserPromptExpansion","expansion_type":"slash_command","command_name":"craftsman:challenge","prompt":"/craftsman:challenge"}'
+run_session_metrics '{"session_id":"skills-1","hook_event_name":"SessionEnd","reason":"exit","cwd":"'"$SK_DIR"'"}' >/dev/null
+row=$(skills_row skills-1)
+if [[ "$row" == '["craftsman:challenge","craftsman:debug"]' ]]; then
+    log_pass "skills_used names the plugin skills used, typed or invoked, once each"
 else
-    log_fail "skills_used from the transcript" "expected craftsman:challenge and craftsman:debug only, got '${SKILLS_ROW:-no row}'"
+    log_fail "skills_used from usage events" "expected [\"craftsman:challenge\",\"craftsman:debug\"], got '${row:-no row}'"
+fi
+
+# A session that used no skill keeps its row, with [] (a grep that found
+# nothing once tripped the ERR trap and dropped the row).
+printf '%s\n' '{"type":"user","message":{"content":"<command-name>/craftsman:challenge</command-name>"}}' > "$SK_DIR/quoted.jsonl"
+run_session_metrics '{"session_id":"skills-2","hook_event_name":"SessionEnd","reason":"exit","transcript_path":"'"$SK_DIR/quoted.jsonl"'","cwd":"'"$SK_DIR"'"}' >/dev/null
+row=$(skills_row skills-2)
+if [[ "$row" == "[]" ]]; then
+    log_pass "a session with no skill used keeps its row, and a transcript quoting one is not read"
+else
+    log_fail "skills_used with no usage" "expected '[]', got '${row:-no row}'"
 fi
 
 test_summary

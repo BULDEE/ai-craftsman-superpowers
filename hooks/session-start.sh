@@ -104,7 +104,7 @@ session_files_sweep 7
 # the next session counted this one's violations as its own: two writes then
 # one produced three. The duration is already measured from this line, so
 # counting over any other window was incoherent regardless of the crash.
-$_session_goes_on || rm -f "$(session_file session-violations)" "$(session_file session-writes)" 2>/dev/null || true
+$_session_goes_on || rm -f "$(session_file session-violations)" "$(session_file session-writes)" "$(session_file skills-used)" 2>/dev/null || true
 
 # Generate a self-contained verify wrapper at a well-known path.
 # Skills run via the Bash tool without CLAUDE_PLUGIN_ROOT, so they cannot

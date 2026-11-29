@@ -12,6 +12,7 @@ declare -ra VALID_HOOK_EVENTS=(
     "PostToolUse"
     "PostToolUseFailure"
     "UserPromptSubmit"
+    "UserPromptExpansion"
     "PermissionRequest"
     "PermissionDenied"
     "Notification"

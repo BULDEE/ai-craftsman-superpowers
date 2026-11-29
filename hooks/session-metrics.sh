@@ -134,17 +134,14 @@ elif [[ "${AGENT_COUNT:-0}" -gt 0 ]]; then
     AGENTS_JSON="[{\"count\":${AGENT_COUNT}}]"
 fi
 
-# skills_used: the plugin skills the session's transcript shows, in its two
-# shapes, a command the user typed (`<command-name>/craftsman:x`) and a Skill
-# tool call the model made (`"skill":"craftsman:x"`). It held [] on every row
-# because no hook event names a skill (CR-342); the transcript always did.
-# grep, not a JSON parser: one orchestration transcript weighed 305 MB.
+# skills_used: the craftsman skills skill-usage.sh noted as they were used
+# (CR-342). Read from that note, never from the transcript: SessionEnd runs
+# under a 1.5 s budget and a 310 MB transcript took 5.8 s to scan.
+SKILLS_FILE=$(session_file skills-used)
 SKILLS_JSON="[]"
-TRANSCRIPT_PATH=$(printf '%s' "$INPUT" | jq -r '.transcript_path // empty' 2>/dev/null)
-if [[ -n "$TRANSCRIPT_PATH" && -f "$TRANSCRIPT_PATH" ]]; then
-    SKILLS_FOUND=$(grep -oE '<command-name>/craftsman:[a-z][a-z0-9-]*</command-name>|"skill" *: *"craftsman:[a-z][a-z0-9-]*"' "$TRANSCRIPT_PATH" 2>/dev/null \
-        | grep -oE 'craftsman:[a-z][a-z0-9-]*' | sort -u)
-    [[ -n "$SKILLS_FOUND" ]] && SKILLS_JSON=$(printf '%s\n' "$SKILLS_FOUND" | jq -R . | jq -sc .)
+if [[ -s "$SKILLS_FILE" ]]; then
+    SKILLS_JSON=$(sort -u "$SKILLS_FILE" 2>/dev/null | jq -R . | jq -sc . 2>/dev/null) || SKILLS_JSON="[]"
+    [[ -n "$SKILLS_JSON" ]] || SKILLS_JSON="[]"
 fi
 
 # Record session with agent/team stats and write exposure
@@ -159,6 +156,6 @@ if [[ -n "$SUMMARY_MSG" ]]; then
 fi
 
 # Clear session state for correction learning + start-time marker + writes counter
-rm -f "$SESSION_STATE" "$START_TS_FILE" "$WRITES_FILE" "$VIOLATIONS_FILE"
+rm -f "$SESSION_STATE" "$START_TS_FILE" "$WRITES_FILE" "$VIOLATIONS_FILE" "$SKILLS_FILE"
 
 exit 0

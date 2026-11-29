@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `hooks/skill-usage.sh` notes each craftsman skill a session uses, so
+  `sessions.skills_used` stops holding `[]` on every row (CR-342). Two new
+  handlers, both appended at the end of their event: `UserPromptExpansion`
+  (matcher `^craftsman:`, a command the user typed) and a last `PreToolUse`
+  group on `Skill` (a call the model made). Codex users approve the new
+  `PreToolUse` position in `/hooks`. Codex does not load
+  `UserPromptExpansion`. SessionEnd reads the note and never the
+  transcript: its budget is 1.5 s, and a 310 MB transcript took 5.8 s.
+
 ### Removed
 - `hooks/file-changed.sh` and its `FileChanged` handler (CR-339). It never
   ran: the event matches the changed file's basename, and only letters,
