@@ -444,6 +444,7 @@ test_hook_behavior() {
     log_info "Testing hook behavior (functional)"
 
     run_subtest "Hook behavior tests pass" "$SCRIPT_DIR/core/test-hooks.sh" || true
+    run_subtest "Known-bad canary: every layer rule refuses its own bad file" "$SCRIPT_DIR/core/test-known-bad-canary.sh" || true
     run_subtest "Shared assertions hold on large texts" "$SCRIPT_DIR/core/test-assert-helpers.sh" || true
 }
 

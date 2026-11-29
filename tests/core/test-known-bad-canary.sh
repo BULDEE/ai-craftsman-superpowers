@@ -1,0 +1,132 @@
+#!/usr/bin/env bash
+# =============================================================================
+# Known-bad canary (CR-337)
+# Every layer rule the plugin promises is pushed through the real pre-write
+# hook with one file that breaks it, next to one file that breaks nothing.
+# A rule never seen refusing its own known-bad file proves nothing, and a
+# control file refused means the instrument is wrong, not the code.
+#
+# A case listed in KNOWN_GAPS is a promise the gate does not keep today. It is
+# reported, not failed, so the gap stays visible without reddening the suite.
+# The ratchet runs both ways: a gap that starts being refused fails the run
+# until it leaves the list, and a case outside the list that passes fails too.
+# =============================================================================
+set -uo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT_DIR="$(dirname "$(dirname "$SCRIPT_DIR")")"
+source "$SCRIPT_DIR/../lib/test-helpers.sh"
+
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/craftsman-canary.XXXXXX")"
+trap 'rm -rf "$WORK"' EXIT
+export CLAUDE_PLUGIN_DATA="$WORK/data"
+export CLAUDE_PLUGIN_ROOT="$ROOT_DIR"
+export CLAUDE_PLUGIN_OPTION_strictness="strict"
+
+# CR-343: the LAYER rules read App\Domain, not App\<Context>\Domain.
+KNOWN_GAPS=" ${CANARY_KNOWN_GAPS-context-domain-infra context-application-presentation} "
+
+PROJECT="$WORK/shop"
+mkdir -p "$PROJECT/src"
+( command git -C "$PROJECT" init -q ) >/dev/null 2>&1
+printf '{"autoload":{"psr-4":{"App\\\\":"src/"}}}' > "$PROJECT/composer.json"
+[[ -n "${CANARY_RULES-}" ]] && printf '%b' "$CANARY_RULES" > "$PROJECT/.craft-rules.yml"
+
+run_pre() {
+    local rel="$1" content="$2"
+    mkdir -p "$(dirname "$PROJECT/$rel")"
+    jq -n --arg fp "$PROJECT/$rel" --arg c "$content" --arg cwd "$PROJECT" \
+        '{"session_id":"canary","cwd":$cwd,"tool_name":"Write","tool_input":{"file_path":$fp,"content":$c}}' \
+        | ( cd "$PROJECT" && bash "$ROOT_DIR/hooks/pre-write-check.sh" 2>&1 )
+    return "${PIPESTATUS[1]}"
+}
+
+check_bad() {
+    local id="$1" rule="$2" rel="$3" content="$4" out rc
+    out=$(run_pre "$rel" "$content"); rc=$?
+    local refused=0
+    [[ "$rc" == "2" && "$out" == *"$rule"* ]] && refused=1
+    if [[ "$KNOWN_GAPS" == *" $id "* ]]; then
+        if (( refused )); then
+            log_fail "canary $id" "listed as a known gap but now refused with $rule: remove it from KNOWN_GAPS"
+        else
+            echo "  GAP  canary $id: $rule not kept (exit $rc), tracked"
+        fi
+        return
+    fi
+    if (( refused )); then
+        log_pass "canary $id refused with $rule"
+    else
+        log_fail "canary $id" "expected exit 2 naming $rule, got exit $rc"
+    fi
+}
+
+check_good() {
+    local id="$1" rel="$2" content="$3" out rc
+    out=$(run_pre "$rel" "$content"); rc=$?
+    if [[ "$rc" == "0" ]]; then
+        log_pass "control $id passes every layer rule"
+    else
+        log_fail "control $id" "a clean file was refused (exit $rc): the instrument is wrong. ${out:0:200}"
+    fi
+}
+
+echo ""
+echo "=== Known-bad canary: layer rules through the pre-write hook ==="
+
+check_bad flat-domain-infra LAYER001 src/Domain/Order.php '<?php
+declare(strict_types=1);
+namespace App\Domain;
+use App\Infrastructure\Doctrine\OrderRepository;
+final class Order {}'
+
+check_bad flat-domain-presentation LAYER002 src/Domain/Cart.php '<?php
+declare(strict_types=1);
+namespace App\Domain;
+use App\Presentation\Controller\CartController;
+final class Cart {}'
+
+check_bad flat-application-presentation LAYER003 src/Application/PlaceOrder.php '<?php
+declare(strict_types=1);
+namespace App\Application;
+use App\Presentation\Controller\OrderController;
+final class PlaceOrder {}'
+
+check_bad flat-domain-raw-sql LAYER004 src/Domain/Stock.php '<?php
+declare(strict_types=1);
+namespace App\Domain;
+final class Stock
+{
+    public function count(\PDO $pdo): int
+    {
+        return (int) $pdo->query("SELECT COUNT(*) FROM stock")->fetchColumn();
+    }
+}'
+
+check_bad context-domain-infra LAYER001 src/Billing/Domain/Invoice.php '<?php
+declare(strict_types=1);
+namespace App\Billing\Domain;
+use App\Billing\Infrastructure\Doctrine\InvoiceRepository;
+final class Invoice {}'
+
+check_bad context-application-presentation LAYER003 src/Billing/Application/IssueInvoice.php '<?php
+declare(strict_types=1);
+namespace App\Billing\Application;
+use App\Billing\Presentation\Controller\InvoiceController;
+final class IssueInvoice {}'
+
+check_good context-domain-clean src/Billing/Domain/Payment.php '<?php
+declare(strict_types=1);
+namespace App\Billing\Domain;
+use App\Billing\Domain\Money;
+final class Payment
+{
+    private function __construct(private readonly Money $amount) {}
+
+    public static function create(Money $amount): self
+    {
+        return new self($amount);
+    }
+}'
+
+test_summary
