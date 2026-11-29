@@ -315,6 +315,32 @@ CREATE INDEX IF NOT EXISTS idx_verdicts_project ON verdicts(project_hash, rule, 
 SQL
 }
 
+# Which session wrote a row, on which host, through which entrypoint (CR-342).
+# Without them an audit could not tell an interactive run from the plugin's own
+# headless reviewers, which are 98% of the transcripts, nor isolate a session.
+_metrics_migrate_session_tags() {
+    local table column
+    for table in violations sessions; do
+        for column in session_id host entrypoint; do
+            if ! _metrics_sql_read "PRAGMA table_info(${table});" | grep -q "|${column}|"; then
+                _metrics_sql <<< "ALTER TABLE ${table} ADD COLUMN ${column} TEXT;" 2>/dev/null
+            fi
+        done
+    done
+}
+
+# The tags of this hook's session, joined by 0x1f. Read from what
+# session_files_bind already resolved, so no process is started for them.
+# CLAUDE_CODE_ENTRYPOINT is kept for Claude Code only: a Codex session started
+# from a Claude Code Bash tool inherits that variable from its parent.
+metrics_session_tags() {
+    local host="${CRAFTSMAN_SESSION_HOST:-}" entrypoint=""
+    if [[ "$host" == claude-code && "${CLAUDE_CODE_ENTRYPOINT:-}" =~ ^[a-z][a-z0-9-]{0,31}$ ]]; then
+        entrypoint="$CLAUDE_CODE_ENTRYPOINT"
+    fi
+    printf '%s\037%s\037%s' "${CRAFTSMAN_SESSION_ID:-}" "$host" "$entrypoint"
+}
+
 _metrics_migrate_source_column() {
     local table
     for table in violations corrections; do
@@ -341,6 +367,7 @@ metrics_init() {
     _metrics_migrate_correction_outcomes
     _metrics_migrate_source_column
     _metrics_migrate_file_path_column
+    _metrics_migrate_session_tags
     _metrics_create_verdicts_table
     _metrics_migrate_haiku_content_hash
     _metrics_stamp_schema
@@ -407,6 +434,7 @@ metrics_content_hash() {
 # history into several and truncating every trend built on it.
 _METRICS_PROJECT_ROOT=""
 _METRICS_PROJECT_ROOT_FOR=""
+_METRICS_PROJECT_COMMON=""
 # metrics_project_resolve: resolves the root in THIS shell. Every reader asks
 # through $(...), a subshell that keeps nothing it computes, so the git call
 # ran four times per write (CR-278). A hook calls this once; the subshells
@@ -418,7 +446,30 @@ metrics_project_resolve() {
     if [[ "$_METRICS_PROJECT_ROOT_FOR" != "$PWD" ]]; then
         _METRICS_PROJECT_ROOT_FOR="$PWD"
         _METRICS_PROJECT_ROOT=$(git rev-parse --show-toplevel 2>/dev/null || echo "$PWD")
+        _METRICS_PROJECT_COMMON=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)
     fi
+}
+
+# The checkout a file belongs to, when it is the project's or another worktree
+# of the same repository; empty otherwise. Sessions that edit in a sibling
+# worktree (`git worktree add ../shop-wt-x`) filed every row under
+# <outside-project> with no file: 93.2% of a month of rows (CR-342). Same
+# repository means the same git common directory, so a foreign checkout is
+# still refused and its path never reaches a database meant to be shared.
+_metrics_checkout_for() {
+    local file="$1" project_root directory top common
+    project_root=$(_metrics_project_root)
+    if [[ "$file" == "$project_root"/* ]]; then
+        printf '%s' "$project_root"
+        return 0
+    fi
+    [[ -n "${_METRICS_PROJECT_COMMON:-}" ]] || return 0
+    directory="${file%/*}"
+    [[ -d "$directory" ]] || return 0
+    top=$(git -C "$directory" rev-parse --show-toplevel 2>/dev/null) || return 0
+    common=$(git -C "$directory" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || return 0
+    [[ "$common" == "$_METRICS_PROJECT_COMMON" && "$file" == "$top"/* ]] || return 0
+    printf '%s' "$top"
 }
 
 _metrics_project_root() {
@@ -451,7 +502,8 @@ metrics_file_pattern() {
     # its absolute path, so the developer's home directory was recorded into a
     # database consolidate-metrics.sh is built to share. An outside file has no
     # project-relative meaning to record in the first place.
-    if [[ "$file" != "$project_root"/* ]]; then
+    project_root=$(_metrics_checkout_for "$file")
+    if [[ -z "$project_root" ]]; then
         printf '%s\n' "<outside-project>"
         return 0
     fi
@@ -488,7 +540,8 @@ metrics_relative_path() {
     # Containment, not a prefix strip: a verdict naming
     # `../../../../.ssh/config` must not write a path outside the project into
     # a database consolidate-metrics.sh shares between machines.
-    [[ "$file" == "$project_root"/* ]] || return 0
+    project_root=$(_metrics_checkout_for "$file")
+    [[ -n "$project_root" ]] || return 0
     printf '%s' "${file#"$project_root"/}"
 }
 
@@ -524,7 +577,7 @@ metrics_violations_queue_flush() {
     _METRICS_VIOLATIONS_QUEUE=""
     [[ -n "$queue" && -s "$queue" ]] || { rm -f "$queue" 2>/dev/null; return 0; }
     python3 "${METRICS_LIB_DIR}/metrics-query.py" --batch "$METRICS_DB" \
-        "INSERT INTO violations (project_hash, rule, file_pattern, severity, blocked, ignored, source, file_path) VALUES (?, ?, ?, ?, ?, ?, ?, ?)" \
+        "INSERT INTO violations (project_hash, rule, file_pattern, severity, blocked, ignored, source, file_path, session_id, host, entrypoint) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)" \
         < "$queue"
     rm -f "$queue" 2>/dev/null || true
 }
@@ -544,13 +597,14 @@ metrics_record_violation() {
     local relative
     relative=$(metrics_relative_path "$file")
     if [[ -n "$_METRICS_VIOLATIONS_QUEUE" ]]; then
-        printf '%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\n' \
-            "$_METRICS_PROJECT_HASH" "$rule" "$file_pattern" "$severity" "$blocked" "$ignored" "$(metrics_source)" "$relative" \
+        printf '%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\n' \
+            "$_METRICS_PROJECT_HASH" "$rule" "$file_pattern" "$severity" "$blocked" "$ignored" "$(metrics_source)" "$relative" "$(metrics_session_tags)" \
             >> "$_METRICS_VIOLATIONS_QUEUE"
     else
         python3 "${METRICS_LIB_DIR}/metrics-query.py" "$METRICS_DB" \
-            "INSERT INTO violations (project_hash, rule, file_pattern, severity, blocked, ignored, source, file_path) VALUES (?, ?, ?, ?, ?, ?, ?, ?)" \
-            "$_METRICS_PROJECT_HASH" "$rule" "$file_pattern" "$severity" "$blocked" "$ignored" "$(metrics_source)" "$relative"
+            "INSERT INTO violations (project_hash, rule, file_pattern, severity, blocked, ignored, source, file_path, session_id, host, entrypoint) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)" \
+            "$_METRICS_PROJECT_HASH" "$rule" "$file_pattern" "$severity" "$blocked" "$ignored" "$(metrics_source)" "$relative" \
+            "${CRAFTSMAN_SESSION_ID:-}" "${CRAFTSMAN_SESSION_HOST:-}" "$(metrics_session_tags | cut -d $'\037' -f3)"
     fi
     _metrics_tally_session "$blocked" "$ignored"
 }
@@ -655,8 +709,9 @@ metrics_record_session() {
     local project_hash
     project_hash=$(metrics_project_hash)
     python3 "${METRICS_LIB_DIR}/metrics-query.py" "$METRICS_DB" \
-        "INSERT INTO sessions (project_hash, duration_seconds, skills_used, agents_spawned, violations_blocked, violations_warned, writes_count) VALUES (?, ?, ?, ?, ?, ?, ?)" \
-        "$project_hash" "$duration" "$skills" "$agents" "$blocked" "$warned" "$writes"
+        "INSERT INTO sessions (project_hash, duration_seconds, skills_used, agents_spawned, violations_blocked, violations_warned, writes_count, session_id, host, entrypoint) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)" \
+        "$project_hash" "$duration" "$skills" "$agents" "$blocked" "$warned" "$writes" \
+        "${CRAFTSMAN_SESSION_ID:-}" "${CRAFTSMAN_SESSION_HOST:-}" "$(metrics_session_tags | cut -d $'\037' -f3)"
 }
 
 metrics_violations_7d() {

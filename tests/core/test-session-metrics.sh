@@ -434,4 +434,24 @@ else
 fi
 rm -rf "$TWO_DIR"
 
+# skills_used held [] on every row: the hook believed no event names a skill
+# (CR-342). The transcript does, in two shapes: a command the user typed, and a
+# Skill tool call the model made. Only the plugin's own skills are recorded.
+SK_DIR="$CLAUDE_PLUGIN_DATA/skills"
+mkdir -p "$SK_DIR"
+cat > "$SK_DIR/transcript.jsonl" <<'JSONL'
+{"type":"user","message":{"content":"<command-message>craftsman:challenge</command-message>\n<command-name>/craftsman:challenge</command-name>"}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Skill","input":{"skill":"craftsman:debug"}}]}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Skill","input":{"skill":"superpowers:brainstorming"}}]}}
+{"type":"user","message":{"content":"<command-name>/craftsman:challenge</command-name>"}}
+JSONL
+run_session_metrics "{\"session_id\":\"skills-1\",\"hook_event_name\":\"SessionEnd\",\"reason\":\"exit\",\"transcript_path\":\"$SK_DIR/transcript.jsonl\",\"cwd\":\"$SK_DIR\"}" >/dev/null
+SKILLS_ROW=$(python3 "$ROOT_DIR/hooks/lib/metrics-query.py" --raw "$CLAUDE_PLUGIN_DATA/metrics.db" \
+    "SELECT skills_used FROM sessions WHERE session_id = 'skills-1';" 2>/dev/null | tail -1)
+if [[ "$SKILLS_ROW" == *'"craftsman:challenge"'* && "$SKILLS_ROW" == *'"craftsman:debug"'* && "$SKILLS_ROW" != *superpowers* ]]; then
+    log_pass "skills_used names the plugin skills the transcript shows, typed or invoked"
+else
+    log_fail "skills_used from the transcript" "expected craftsman:challenge and craftsman:debug only, got '${SKILLS_ROW:-no row}'"
+fi
+
 test_summary

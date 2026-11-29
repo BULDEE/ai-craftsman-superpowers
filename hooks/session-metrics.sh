@@ -134,10 +134,18 @@ elif [[ "${AGENT_COUNT:-0}" -gt 0 ]]; then
     AGENTS_JSON="[{\"count\":${AGENT_COUNT}}]"
 fi
 
-# skills_used has no source in this hook: no event carries a skill name, and
-# inventing one from the team type wrote "team:" plus an empty string on every
-# row. It stays empty until a hook can name the skills a session used.
+# skills_used: the plugin skills the session's transcript shows, in its two
+# shapes, a command the user typed (`<command-name>/craftsman:x`) and a Skill
+# tool call the model made (`"skill":"craftsman:x"`). It held [] on every row
+# because no hook event names a skill (CR-342); the transcript always did.
+# grep, not a JSON parser: one orchestration transcript weighed 305 MB.
 SKILLS_JSON="[]"
+TRANSCRIPT_PATH=$(printf '%s' "$INPUT" | jq -r '.transcript_path // empty' 2>/dev/null)
+if [[ -n "$TRANSCRIPT_PATH" && -f "$TRANSCRIPT_PATH" ]]; then
+    SKILLS_FOUND=$(grep -oE '<command-name>/craftsman:[a-z][a-z0-9-]*</command-name>|"skill" *: *"craftsman:[a-z][a-z0-9-]*"' "$TRANSCRIPT_PATH" 2>/dev/null \
+        | grep -oE 'craftsman:[a-z][a-z0-9-]*' | sort -u)
+    [[ -n "$SKILLS_FOUND" ]] && SKILLS_JSON=$(printf '%s\n' "$SKILLS_FOUND" | jq -R . | jq -sc .)
+fi
 
 # Record session with agent/team stats and write exposure
 metrics_record_session "${SESSION_DURATION:-0}" "$SKILLS_JSON" "$AGENTS_JSON" "$BLOCKED" "$WARNED" "$WRITES_COUNT" 2>/dev/null || true
