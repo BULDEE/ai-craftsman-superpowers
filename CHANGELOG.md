@@ -18,6 +18,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   transcript: its budget is 1.5 s, and a 310 MB transcript took 5.8 s.
 
 ### Removed
+- `post-compact-verify.sh` and `tool-failure-tracker.sh` (red team D6).
+  Claude Code discards the `systemMessage` of PreCompact and PostCompact
+  hooks (hooks reference), so both compaction hooks showed nothing to
+  anyone, and the failure list was read only by those summaries. Codex
+  loads `PostCompact`: its position is removed, not moved, so there is
+  nothing to approve. The `PostToolUseFailure` handler that remains is
+  now `PostToolUseFailure:0:0`, an event Codex does not load.
+
+### Changed
+- `pre-compact-save.sh` prints plain text, which Claude Code uses as the
+  instruction for the compaction summary: every finding that landed and is
+  still open, and every red test run, so they survive a compaction. It
+  prints nothing when nothing is open.
 - Plugin settings that nothing ever read (red team D2, D3): `sentry_token`
   (stored in the keychain, used nowhere: clear it if you set one),
   `sentry_project`, and `packs` (pack selection follows `stack`, and the

@@ -21,7 +21,7 @@ export CLAUDE_PLUGIN_ROOT="$ROOT_DIR"
 export HOME="$WORK/home"
 mkdir -p "$HOME/.claude" "$WORK/repo"
 
-GATE_CORE=" pre-write-check post-write-check session-start session-metrics pre-compact-save post-compact-verify "
+GATE_CORE=" pre-write-check post-write-check session-start session-metrics pre-compact-save "
 
 HOOKS=$(jq -r '.. | .command? // empty' "$ROOT_DIR/hooks/hooks.json" \
     | grep -oE 'hooks/[a-z0-9-]+\.sh' | sed -E 's|hooks/||; s|\.sh$||' | sort -u)

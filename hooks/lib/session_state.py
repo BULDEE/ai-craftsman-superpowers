@@ -23,8 +23,7 @@ Commands:
                                                                      --keep adds a refusal to what the file owes,
                                                                      --landed also replaces what is on disk
     detect-patterns <state_path>                                   - Detect cross-file patterns
-    pre-compact <state_path>                                       - Save session context before compaction
-    post-compact <state_path>                                      - Verify state recovery after compaction
+    pre-compact <state_path>                                       - Print the compaction summary instructions for open items
     get-previous-violations <state_path> <file>                    - Get previously blocked rules for a file
     read-session-metrics <state_path>                              - Read the subagent count and the agent types
     set-verified                                                   - Set verified=true (auto-resolves path via bridge file)
@@ -271,79 +270,32 @@ def _pluralize(count: int, singular: str, plural_form: str = None) -> str:
     return f'{count} {singular}' if count == 1 else f'{count} {form}'
 
 
-def _build_compact_summary(state: dict) -> str:
-    blocked_violations = state.get('blocked_violations', {})
-    violation_patterns = state.get('patterns', {})
-    tool_failure_count = state.get('tool_failure_count', 0)
-    subagent_count = state.get('subagent_count', 0)
+def _compaction_instructions(state: dict) -> str:
+    """What the compaction summary must keep, from the gate's open items.
 
-    summary_parts = []
-    if blocked_violations:
-        total_violations = sum(len(rules) for rules in blocked_violations.values())
-        summary_parts.append(
-            f'{_pluralize(total_violations, "active violation")} '
-            f'across {_pluralize(len(blocked_violations), "file")}'
-        )
-    if violation_patterns:
-        summary_parts.append(f'{_pluralize(len(violation_patterns), "cross-file pattern")} tracked')
-    if tool_failure_count:
-        summary_parts.append(f'{_pluralize(tool_failure_count, "tool failure")} this session')
-    if subagent_count:
-        summary_parts.append(f'{_pluralize(subagent_count, "subagent completion")}')
-
-    return ' | '.join(summary_parts) if summary_parts else 'clean session'
+    A PreCompact hook's stdout is the instruction for the summary
+    (hooks reference, PreCompact output), and its systemMessage is
+    discarded. The open items are what the end-of-turn and dismissal gates
+    hold the session to: a finding that landed and is still on disk, and a
+    test run that ended red. Nothing open, nothing printed.
+    """
+    landed = state.get('landed_violations') or {}
+    red_runs = [run.get('command', '') for run in state.get('failed_test_runs') or [] if isinstance(run, dict)]
+    lines = []
+    for path, findings in sorted(landed.items())[:10]:
+        lines.append(f'- {path}: ' + '; '.join(str(finding) for finding in findings[:5]))
+    for command in [command for command in red_runs if command][-5:]:
+        lines.append(f'- red test run still unresolved: {command}')
+    if not lines:
+        return ''
+    return ('Keep these open AI Craftsman items in the summary, verbatim, as unfinished work: '
+            'the session must still fix each one or say why it stays.\n' + '\n'.join(lines))
 
 
 def handle_pre_compact(arguments: list[str]) -> None:
-    import datetime
-    state_path = arguments[0]
-    state = read_state(state_path)
-    if not state:
-        return
-
-    state['last_compact'] = datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
-    state['compact_count'] = state.get('compact_count', 0) + 1
-    compact_summary = _build_compact_summary(state)
-    state['pre_compact_summary'] = compact_summary
-    write_state_atomically(state_path, state)
-
-    if compact_summary != 'clean session':
-        print(compact_summary)
-
-
-def _assess_violation_state(blocked_violations: dict, pre_compact_summary: str) -> str:
-    total_violations = sum(len(rules) for rules in blocked_violations.values()) if blocked_violations else 0
-    if total_violations > 0:
-        return f'Violations preserved: {total_violations} | STATE OK'
-    if pre_compact_summary and 'violation' in pre_compact_summary.lower():
-        return 'WARNING: violations may have been lost during compaction'
-    return 'STATE OK'
-
-
-def handle_post_compact(arguments: list[str]) -> None:
-    state_path = arguments[0]
-    state = read_state(state_path)
-    if not state:
-        return
-
-    compact_count = state.get('compact_count', 0)
-    pre_compact_summary = state.get('pre_compact_summary', '')
-
-    if compact_count == 0 and not pre_compact_summary:
-        return
-
-    recovery_parts = [f'Compaction #{compact_count} completed']
-    if pre_compact_summary:
-        recovery_parts.append(f'Pre-compact state: {pre_compact_summary}')
-
-    violation_assessment = _assess_violation_state(state.get('blocked_violations', {}), pre_compact_summary)
-    recovery_parts.append(violation_assessment)
-
-    tool_failure_count = state.get('tool_failure_count', 0)
-    if tool_failure_count:
-        recovery_parts.append(f'Tool failures tracked: {tool_failure_count}')
-
-    print(' | '.join(recovery_parts))
+    instructions = _compaction_instructions(read_state(arguments[0]) or {})
+    if instructions:
+        print(instructions[:9000])
 
 
 def handle_get_previous_violations(arguments: list[str]) -> None:
@@ -443,7 +395,6 @@ COMMAND_HANDLERS = {
     'record-violation': handle_record_violation,
     'detect-patterns': handle_detect_patterns,
     'pre-compact': handle_pre_compact,
-    'post-compact': handle_post_compact,
     'get-previous-violations': handle_get_previous_violations,
     'read-session-metrics': handle_read_session_metrics,
     'set-verified': handle_set_verified,

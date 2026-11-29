@@ -65,8 +65,8 @@ bash /path/to/ai-craftsman-superpowers/ci/craftsman-ci.sh export \
   (`ci/craftsman-ci.sh`) catches it. The pre-push hook reads no file and only
   warns.
 - `PostToolUseFailure` and `TaskCompleted` are not fired by this host, so
-  failed-tool tracking and the evidence gate before a task completes do not
-  run there.
+  test-failure revocation and the evidence gate before a task completes do
+  not run there.
 - A background hook cannot wake an idle Codex session.
 
 ## Upgrade and uninstall

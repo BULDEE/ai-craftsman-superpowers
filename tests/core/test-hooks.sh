@@ -762,13 +762,12 @@ if python3 -c "
 import json
 d = json.load(open('$HOOKS_FILE'))
 hooks = d['hooks']['PostToolUseFailure'][0]['hooks']
-assert len(hooks) == 2
-assert all(h.get('async') == True for h in hooks), 'Expected async: true'
-assert 'tool-failure-tracker.sh' in hooks[0]['command']
-assert 'post-bash-test-verify.sh' in hooks[1]['command']
-assert hooks[1].get('asyncRewake') == True, 'the regression exit 2 must rewake'
+assert len(hooks) == 1
+assert hooks[0].get('async') == True, 'Expected async: true'
+assert 'post-bash-test-verify.sh' in hooks[0]['command']
+assert hooks[0].get('asyncRewake') == True, 'the regression exit 2 must rewake'
 " 2>/dev/null; then
-    log_pass "PostToolUseFailure: async tool-failure-tracker and post-bash-test-verify (asyncRewake) hooks"
+    log_pass "PostToolUseFailure: async post-bash-test-verify (asyncRewake) hook"
 else
     log_fail "PostToolUseFailure hook" "missing or invalid"
 fi
@@ -834,7 +833,7 @@ else
 fi
 
 # Test: New hook scripts exist and are executable
-for script in tool-failure-tracker.sh subagent-quality-gate.sh pre-compact-save.sh; do
+for script in subagent-quality-gate.sh pre-compact-save.sh; do
     if [[ -x "$ROOT_DIR/hooks/$script" ]]; then
         log_pass "$script exists and is executable"
     else
@@ -842,42 +841,22 @@ for script in tool-failure-tracker.sh subagent-quality-gate.sh pre-compact-save.
     fi
 done
 
-# Test: PostCompact event wired (synchronous - verify state after compaction)
-if python3 -c "
-import json
-d = json.load(open('$HOOKS_FILE'))
-hooks = d['hooks']['PostCompact'][0]['hooks']
-assert len(hooks) == 1
-assert hooks[0].get('async', False) == False, 'PostCompact must be synchronous'
-assert 'post-compact-verify.sh' in hooks[0]['command']
-" 2>/dev/null; then
-    log_pass "PostCompact: synchronous post-compact-verify hook"
-else
-    log_fail "PostCompact verify hook" "missing or invalid"
-fi
-
-# Test: post-compact-verify.sh exists and is executable
-if [[ -x "$ROOT_DIR/hooks/post-compact-verify.sh" ]]; then
-    log_pass "post-compact-verify.sh exists and is executable"
-else
-    log_fail "post-compact-verify.sh" "missing or not executable"
-fi
-
-# Test: Total hook event count (12 events wired: TaskCompleted added in v4,
+# Test: Total hook event count (11 events wired: TaskCompleted added in v4,
 # UserPromptExpansion for skills_used (CR-342),
 # InstructionsLoaded dropped as its injector never reached agents, FileChanged
-# dropped as its matcher could never match, CR-339)
+# dropped as its matcher could never match, CR-339, PostCompact dropped as
+# Claude Code discards its only output, red team D6)
 if python3 -c "
 import json
 d = json.load(open('$HOOKS_FILE'))
 events = list(d['hooks'].keys())
-assert len(events) == 12, f'Expected 12 hook events, got {len(events)}: {events}'
+assert len(events) == 11, f'Expected 11 hook events, got {len(events)}: {events}'
 assert 'TaskCompleted' in events
 assert 'InstructionsLoaded' not in events
 " 2>/dev/null; then
-    log_pass "Total hook events: 12 (TaskCompleted and UserPromptExpansion wired, InstructionsLoaded and FileChanged dropped)"
+    log_pass "Total hook events: 11 (TaskCompleted and UserPromptExpansion wired, InstructionsLoaded, FileChanged and PostCompact dropped)"
 else
-    log_fail "Hook event count" "expected 12 incl. TaskCompleted, excl. InstructionsLoaded"
+    log_fail "Hook event count" "expected 11 incl. TaskCompleted, excl. InstructionsLoaded"
 fi
 
 # =============================================================================
@@ -1560,81 +1539,6 @@ echo "=== Behavioral Integration Tests ==="
 rm -rf "$CLAUDE_PLUGIN_DATA"
 mkdir -p "$CLAUDE_PLUGIN_DATA"
 
-# --- tool-failure-tracker.sh behavioral tests ---
-
-# Test: tool-failure-tracker writes failure to session-state.json
-echo '{"tool_name":"Write","error":"Permission denied: /etc/hosts"}' | bash "$ROOT_DIR/hooks/tool-failure-tracker.sh" 2>/dev/null
-if python3 -c "
-import json, sys
-with open(sys.argv[1]) as f:
-    state = json.load(f)
-failures = state.get('tool_failures', [])
-assert len(failures) == 1, f'Expected 1 failure, got {len(failures)}'
-assert failures[0]['tool'] == 'Write'
-assert 'Permission denied' in failures[0]['error']
-assert 'timestamp' in failures[0]
-assert state.get('tool_failure_count') == 1
-" "${CLAUDE_PLUGIN_DATA}/session-state.json" 2>/dev/null; then
-    log_pass "tool-failure-tracker: writes failure with tool, error, timestamp"
-else
-    log_fail "tool-failure-tracker behavioral" "session-state.json not written correctly"
-fi
-
-# Test: tool-failure-tracker increments count on subsequent failures
-echo '{"tool_name":"Bash","error":"Command failed"}' | bash "$ROOT_DIR/hooks/tool-failure-tracker.sh" 2>/dev/null
-if python3 -c "
-import json, sys
-with open(sys.argv[1]) as f:
-    state = json.load(f)
-assert state.get('tool_failure_count') == 2, f'Expected 2, got {state.get(\"tool_failure_count\")}'
-assert len(state.get('tool_failures', [])) == 2
-" "${CLAUDE_PLUGIN_DATA}/session-state.json" 2>/dev/null; then
-    log_pass "tool-failure-tracker: increments count on subsequent failures"
-else
-    log_fail "tool-failure-tracker count" "count not incremented"
-fi
-
-# Test: tool-failure-tracker truncates long errors at 200 chars
-LONG_ERROR=$(python3 -c "print('X' * 500)")
-jq -n --arg e "$LONG_ERROR" '{"tool_name":"Edit","error":$e}' | bash "$ROOT_DIR/hooks/tool-failure-tracker.sh" 2>/dev/null
-if python3 -c "
-import json, sys
-with open(sys.argv[1]) as f:
-    state = json.load(f)
-last = state['tool_failures'][-1]
-assert len(last['error']) <= 200, f'Error too long: {len(last[\"error\"])}'
-" "${CLAUDE_PLUGIN_DATA}/session-state.json" 2>/dev/null; then
-    log_pass "tool-failure-tracker: truncates errors at 200 chars"
-else
-    log_fail "tool-failure-tracker truncation" "error not truncated"
-fi
-
-# Test: tool-failure-tracker caps at 50 entries
-rm -f "${CLAUDE_PLUGIN_DATA}/session-state.json"
-for i in $(seq 1 55); do
-    echo "{\"tool_name\":\"Write\",\"error\":\"err$i\"}" | bash "$ROOT_DIR/hooks/tool-failure-tracker.sh" 2>/dev/null
-done
-if python3 -c "
-import json, sys
-with open(sys.argv[1]) as f:
-    state = json.load(f)
-assert len(state.get('tool_failures', [])) == 50, f'Expected 50, got {len(state.get(\"tool_failures\", []))}'
-assert state['tool_failures'][0]['error'] == 'err6', f'Expected err6 (oldest kept), got {state[\"tool_failures\"][0][\"error\"]}'
-assert state.get('tool_failure_count') == 55
-" "${CLAUDE_PLUGIN_DATA}/session-state.json" 2>/dev/null; then
-    log_pass "tool-failure-tracker: caps at 50 entries, count tracks all 55"
-else
-    log_fail "tool-failure-tracker cap" "50-entry cap not working"
-fi
-
-# Test: tool-failure-tracker exits 0 with empty input
-echo '' | bash "$ROOT_DIR/hooks/tool-failure-tracker.sh" 2>/dev/null
-if [[ $? -eq 0 ]]; then
-    log_pass "tool-failure-tracker: exits 0 with empty input"
-else
-    log_fail "tool-failure-tracker empty" "non-zero exit"
-fi
-
 # --- subagent-quality-gate.sh behavioral tests ---
 
 # Reset session state
@@ -1700,114 +1604,30 @@ else
 fi
 
 # --- pre-compact-save.sh behavioral tests ---
-
-# Setup: create session state with violations and patterns
+# Claude Code takes a PreCompact hook's stdout as the instruction for the
+# compaction summary and discards its systemMessage (hooks reference). The
+# open items are what the end-of-turn gates hold the session to.
 python3 -c "
 import json, sys
-state = {
-    'blocked_violations': {
-        'src/Domain/User.php': ['PHP001'],
-        'src/App/Service.php': ['PHP003', 'PHP005']
-    },
-    'patterns': {'missing_final': 3},
-    'tool_failure_count': 2,
-    'subagent_count': 1
-}
-with open(sys.argv[1], 'w') as f:
-    json.dump(state, f)
-" "${CLAUDE_PLUGIN_DATA}/session-state.json" 2>/dev/null
-
-# Test: pre-compact-save outputs systemMessage with violation summary
+json.dump({
+    'landed_violations': {'/p/src/Domain/User.php': ['LAYER001: Domain imports Infrastructure']},
+    'failed_test_runs': [{'command': 'vendor/bin/phpunit', 'exit': 1}]
+}, open(sys.argv[1], 'w'))
+" "${CLAUDE_PLUGIN_DATA}/session-state.json"
 result=$(echo '{}' | bash "$ROOT_DIR/hooks/pre-compact-save.sh" 2>/dev/null)
-if echo "$result" | jq -e '.systemMessage' >/dev/null 2>&1; then
-    log_pass "pre-compact-save: outputs valid JSON with systemMessage"
+if [[ "$result" == *"/p/src/Domain/User.php: LAYER001"* && "$result" == *"vendor/bin/phpunit"* && "$result" != *systemMessage* ]]; then
+    log_pass "pre-compact-save: open findings and red runs become plain compaction instructions"
 else
-    log_fail "pre-compact-save output" "no systemMessage in output: $result"
+    log_fail "pre-compact-save instructions" "got: ${result:0:200}"
 fi
-
-# Test: pre-compact-save preserves compact_count in state
-if python3 -c "
-import json, sys
-with open(sys.argv[1]) as f:
-    state = json.load(f)
-assert state.get('compact_count') == 1, f'Expected compact_count=1, got {state.get(\"compact_count\")}'
-assert 'last_compact' in state, 'Missing last_compact timestamp'
-assert 'pre_compact_summary' in state, 'Missing pre_compact_summary'
-" "${CLAUDE_PLUGIN_DATA}/session-state.json" 2>/dev/null; then
-    log_pass "pre-compact-save: writes compact_count, last_compact, pre_compact_summary"
-else
-    log_fail "pre-compact-save state" "missing compaction metadata"
-fi
-
-# Test: pre-compact-save grammar - singular forms
-python3 -c "
-import json, sys
-state = {
-    'blocked_violations': {'src/Foo.php': ['PHP001']},
-    'patterns': {},
-    'tool_failure_count': 1,
-    'subagent_count': 0
-}
-with open(sys.argv[1], 'w') as f:
-    json.dump(state, f)
-" "${CLAUDE_PLUGIN_DATA}/session-state.json" 2>/dev/null
+printf '{"verified":true}' > "${CLAUDE_PLUGIN_DATA}/session-state.json"
 result=$(echo '{}' | bash "$ROOT_DIR/hooks/pre-compact-save.sh" 2>/dev/null)
-if echo "$result" | grep -q "1 active violation across 1 file" && echo "$result" | grep -q "1 tool failure"; then
-    log_pass "pre-compact-save: correct singular grammar (1 file, 1 violation, 1 failure)"
+if [[ -z "$result" ]]; then
+    log_pass "pre-compact-save: nothing open, no instruction"
 else
-    log_fail "pre-compact-save grammar" "singular forms incorrect: $result"
+    log_fail "pre-compact-save quiet" "printed: ${result:0:120}"
 fi
-
-# Test: pre-compact-save exits 0 with empty session state
 rm -f "${CLAUDE_PLUGIN_DATA}/session-state.json"
-echo '{}' | bash "$ROOT_DIR/hooks/pre-compact-save.sh" 2>/dev/null
-if [[ $? -eq 0 ]]; then
-    log_pass "pre-compact-save: exits 0 with no session state"
-else
-    log_fail "pre-compact-save empty" "non-zero exit"
-fi
-
-# --- post-compact-verify.sh behavioral tests ---
-
-# Setup: simulate state after pre-compact-save
-python3 -c "
-import json, sys
-state = {
-    'compact_count': 1,
-    'pre_compact_summary': '3 active violations across 2 files | 1 tool failure this session',
-    'blocked_violations': {
-        'src/Domain/User.php': ['PHP001'],
-        'src/App/Service.php': ['PHP003', 'PHP005']
-    },
-    'tool_failure_count': 1
-}
-with open(sys.argv[1], 'w') as f:
-    json.dump(state, f)
-" "${CLAUDE_PLUGIN_DATA}/session-state.json" 2>/dev/null
-
-# Test: post-compact-verify outputs recovery message
-result=$(echo '{}' | bash "$ROOT_DIR/hooks/post-compact-verify.sh" 2>/dev/null)
-if echo "$result" | jq -e '.systemMessage' >/dev/null 2>&1 && echo "$result" | grep -q "STATE OK"; then
-    log_pass "post-compact-verify: outputs systemMessage with STATE OK"
-else
-    log_fail "post-compact-verify output" "missing systemMessage or STATE OK: $result"
-fi
-
-# Test: post-compact-verify reports compact count
-if echo "$result" | grep -q "Compaction #1"; then
-    log_pass "post-compact-verify: includes compaction count"
-else
-    log_fail "post-compact-verify count" "missing compaction count: $result"
-fi
-
-# Test: post-compact-verify exits 0 with no session state
-rm -f "${CLAUDE_PLUGIN_DATA}/session-state.json"
-echo '{}' | bash "$ROOT_DIR/hooks/post-compact-verify.sh" 2>/dev/null
-if [[ $? -eq 0 ]]; then
-    log_pass "post-compact-verify: exits 0 with no session state"
-else
-    log_fail "post-compact-verify empty" "non-zero exit"
-fi
 
 # --- craftsman-validate sanitization test ---
 

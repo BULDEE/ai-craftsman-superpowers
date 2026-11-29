@@ -4,8 +4,8 @@
 Usage:
   session_status.py <state.json> <session-writes> <session-violations> <session-start-ts>
 
-Prints {"since", "writes", "files", "blocked", "warned", "open", "tests",
-"compactions"} from the files the hooks already keep for the session, and
+Prints {"since", "writes", "files", "blocked", "warned", "open", "tests"}
+from the files the hooks already keep for the session, and
 writes nothing. A program reads this, never the prose a hook prints, so a
 reworded message cannot silently blank the band or the turn receipt.
 """
@@ -83,7 +83,6 @@ def status(files: SessionFiles) -> dict:
         'warned': marks.count('warned'),
         'open': _open_blocks(state),
         'tests': _tests(state),
-        'compactions': int(state.get('compact_count') or 0),
     }
 
 
