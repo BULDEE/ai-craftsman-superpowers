@@ -218,6 +218,17 @@
           }
         ]
       }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/subagent-start.sh\"",
+            "statusMessage": "Craftsman: briefing the subagent on the blocking rules"
+          }
+        ]
+      }
     ]
   }
 }

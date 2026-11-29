@@ -2,7 +2,7 @@
 
 The plugin uses Claude Code hooks to automatically enforce code quality rules. Hooks run as shell scripts and agent prompts triggered by Claude Code events.
 
-**11 hook events wired** on Claude Code, every handler with its own `statusMessage` (the spinner text on Claude Code, the details and running text in the Codex hooks UI, whose row titles stay "Hook N" by that UI's own choice); a host loads what it loads, and `hooks/host-capabilities.json` records it per host from the host's own schema (Codex 0.154.0 loads neither `TaskCompleted` nor `PostToolUseFailure`, so the evidence gate at task completion and failure tracking with test-failure revocation are not active there, which `/craftsman:healthcheck` states rather than counts). Documented below as two groups by what the hook checks: deterministic quality-gate scripts, and headless-Haiku semantic checks ([ADR-0018](../adr/0018-native-prompt-agent-hooks.md)).
+**12 hook events wired** on Claude Code, every handler with its own `statusMessage` (the spinner text on Claude Code, the details and running text in the Codex hooks UI, whose row titles stay "Hook N" by that UI's own choice); a host loads what it loads, and `hooks/host-capabilities.json` records it per host from the host's own schema (Codex 0.154.0 loads neither `TaskCompleted` nor `PostToolUseFailure`, so the evidence gate at task completion and failure tracking with test-failure revocation are not active there, which `/craftsman:healthcheck` states rather than counts). Documented below as two groups by what the hook checks: deterministic quality-gate scripts, and headless-Haiku semantic checks ([ADR-0018](../adr/0018-native-prompt-agent-hooks.md)).
 
 ## Hook Events
 
@@ -22,12 +22,13 @@ The plugin uses Claude Code hooks to automatically enforce code quality rules. H
 | UserPromptSubmit | `bias-detector.sh` | Detect cognitive biases in prompts |
 | Stop | `end-of-turn-gate.sh` | Synchronous (CR-259). While a blocking finding that a write of this session left on disk is still there, the turn gets `decision: "block"` with each file and rule named: strict blocks, moderate warns (`systemMessage`), relaxed is silent, and `stop_hook_active` turns a second block into a warning. It reads `landed_violations` in the session state, which only post-write fills (replaced on every write of the file), so a pre-write refusal that never landed, a file deleted since and a finding the file held before the session (CR-306) never hold the turn |
 | Stop | `test-dismissal-guard.sh` | Synchronous. While a red test run is outstanding (see `post-bash-test-verify.sh`), a last message that waves it away (flaky, intermittent, known, pre-existing, unrelated, green alone) and names no ticket gets `decision: "block"` with the red runs named: strict blocks, moderate warns (`systemMessage`), relaxed is silent, and `stop_hook_active` turns a second block into a warning so the turn is never looped. The words are the `TEST_DISMISSAL` category of `lib/bias-patterns/<lang>.conf`; Claude Code and Codex both send `last_assistant_message` and `stop_hook_active` on Stop |
+| SubagentStart | `subagent-start.sh` | Synchronous. Puts the project's blocking rules, resolved by the rules engine, into the subagent's context before its first prompt (about 1,500 characters, Layers and Security first, computed once per session) |
 | SubagentStop | `subagent-quality-gate.sh` | Apply the quality gate to work produced by a subagent | Reads `agent_transcript_path` (the subagent's transcript; `transcript_path` on this event is the parent's) and judges nothing when it is absent, which is the Codex case
 | PreCompact | `pre-compact-save.sh` | Carry open findings and red test runs into the compaction summary (its stdout is the summary instruction) |
 | UserPromptExpansion | `skill-usage.sh` | Note a craftsman skill the user typed, for `sessions.skills_used` (a `PreToolUse` handler on `Skill` notes the ones the model calls) |
 | SessionEnd | `session-metrics.sh` | Record session summary to metrics database |
 
-All 11 wired events are listed above. `exit 2` blocks the action; `exit 0`
+All 12 wired events are listed above. `exit 2` blocks the action; `exit 0`
 passes. Strictness (`strict` / `moderate` / `relaxed`) decides whether a given
 finding blocks or only warns.
 

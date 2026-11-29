@@ -16,7 +16,8 @@
         "PostCompact",
         "Stop",
         "SessionEnd",
-        "UserPromptExpansion"
+        "UserPromptExpansion",
+        "SubagentStart"
       ],
       "exit_code_observable": true,
       "ask_supported": true,
@@ -131,6 +132,7 @@
   "event_functions": {
     "TaskCompleted": "evidence gate before a task is marked complete (task-completed-verify.sh)",
     "PostToolUseFailure": "test-failure revocation (post-bash-test-verify.sh)",
-    "UserPromptExpansion": "skills typed by the user counted in sessions.skills_used (skill-usage.sh)"
+    "UserPromptExpansion": "skills typed by the user counted in sessions.skills_used (skill-usage.sh)",
+    "SubagentStart": "the project's blocking rules handed to a subagent before it writes (subagent-start.sh)"
   }
 }

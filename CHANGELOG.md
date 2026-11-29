@@ -8,6 +8,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `hooks/subagent-start.sh`: a subagent receives the project's blocking
+  rules before its first prompt (SubagentStart `additionalContext`), resolved
+  by the same rules engine as the gate, Layers and Security first, about
+  1,500 characters, computed once per session. A subagent gets no
+  SessionStart context and used to meet each rule as a refused write. New
+  event group appended last: `SubagentStart:0:0`, which Codex loads and asks
+  to approve in `/hooks`.
 - `hooks/skill-usage.sh` notes each craftsman skill a session uses, so
   `sessions.skills_used` stops holding `[]` on every row (CR-342). Two new
   handlers, both appended at the end of their event: `UserPromptExpansion`

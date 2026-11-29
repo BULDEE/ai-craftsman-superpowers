@@ -33,7 +33,7 @@ than inheriting the full tool pool:
 - ✅ Follow domain-specific best practices
 - ✅ Operate within Claude Code's permission system
 
-### Hooks (18 scripts, 11 events)
+### Hooks (19 scripts, 12 events)
 
 Every hook is a `command` hook: a shell script this repository ships. There
 are no native `agent` or `prompt` hooks (see
@@ -54,6 +54,7 @@ whose names start with `agent-` are shell scripts that shell out to a headless
 | `task-completed-verify.sh` | TaskCompleted | Evidence gate before a task closes | Session state |
 | `bias-detector.sh` | UserPromptSubmit | Cognitive bias detection | None |
 | `skill-usage.sh` | UserPromptExpansion, PreToolUse (Skill) | Notes the craftsman skills a session uses | Session state |
+| `subagent-start.sh` | SubagentStart | Hands the project's blocking rules to a subagent before its first prompt | Session cache |
 | `subagent-quality-gate.sh` | SubagentStop | Validates the subagent's written files through the pack validators | Session state, Metrics DB |
 | `pre-compact-save.sh` | PreCompact | Carries open findings and red test runs into the compaction summary | Session state |
 | `end-of-turn-gate.sh` | Stop | Sends the turn back while a blocking finding a write of this session left on disk is still there (reads the session state only) | None |

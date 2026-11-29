@@ -841,7 +841,8 @@ for script in subagent-quality-gate.sh pre-compact-save.sh; do
     fi
 done
 
-# Test: Total hook event count (11 events wired: TaskCompleted added in v4,
+# Test: Total hook event count (12 events wired: TaskCompleted added in v4,
+# SubagentStart for the rule digest,
 # UserPromptExpansion for skills_used (CR-342),
 # InstructionsLoaded dropped as its injector never reached agents, FileChanged
 # dropped as its matcher could never match, CR-339, PostCompact dropped as
@@ -850,13 +851,13 @@ if python3 -c "
 import json
 d = json.load(open('$HOOKS_FILE'))
 events = list(d['hooks'].keys())
-assert len(events) == 11, f'Expected 11 hook events, got {len(events)}: {events}'
+assert len(events) == 12, f'Expected 12 hook events, got {len(events)}: {events}'
 assert 'TaskCompleted' in events
 assert 'InstructionsLoaded' not in events
 " 2>/dev/null; then
-    log_pass "Total hook events: 11 (TaskCompleted and UserPromptExpansion wired, InstructionsLoaded, FileChanged and PostCompact dropped)"
+    log_pass "Total hook events: 12 (TaskCompleted, UserPromptExpansion and SubagentStart wired, InstructionsLoaded, FileChanged and PostCompact dropped)"
 else
-    log_fail "Hook event count" "expected 11 incl. TaskCompleted, excl. InstructionsLoaded"
+    log_fail "Hook event count" "expected 12 incl. TaskCompleted, excl. InstructionsLoaded"
 fi
 
 # =============================================================================
