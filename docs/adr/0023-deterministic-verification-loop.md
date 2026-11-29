@@ -98,3 +98,7 @@ decision with its own ADR; this amendment only aligns the record with the code.
 - ADR-0016 (native primitives), ADR-0019 (monitors gated on installed tooling)
 - Hooks documentation (`asyncRewake`, `TaskCompleted`): https://code.claude.com/docs/en/hooks
 - Monitors: https://code.claude.com/docs/en/plugins-reference#monitors
+
+## Amendment (2026-11-30)
+
+`monitors/monitors.json` is removed. A plugin monitor command receives no exported environment (plugins reference, environment table), so it tailed a fallback path the failure writer never used, and the session already wakes on a regression through `post-bash-test-verify.sh` (exit 2 with `asyncRewake`). The `test-failures.log` writer went with it.

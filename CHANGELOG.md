@@ -18,6 +18,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   transcript: its budget is 1.5 s, and a 310 MB transcript took 5.8 s.
 
 ### Removed
+- `monitors/monitors.json` and the `test-failures.log` it tailed (red team
+  D7). A plugin monitor receives no exported environment, so it tailed a
+  fallback file the writer never used (0 bytes on a live install). The
+  session already wakes on a regression through `post-bash-test-verify.sh`.
+- `setup/wizard.md` (red team D8): referenced nowhere, superseded by
+  `/craftsman:setup`.
 - `post-compact-verify.sh` and `tool-failure-tracker.sh` (red team D6).
   Claude Code discards the `systemMessage` of PreCompact and PostCompact
   hooks (hooks reference), so both compaction hooks showed nothing to

@@ -109,7 +109,6 @@ class NativeSessionLifecycleTest(unittest.TestCase):
         failed = self.run_hook('post-bash-test-verify.sh', **fixture)
         self.assertEqual(failed.returncode, 2, failed.stdout + failed.stderr)
         self.assertFalse(json.loads(state.read_text())['verified'])
-        self.assertTrue((self.native / 'test-failures.log').is_file())
         completed = self.run_hook('task-completed-verify.sh', task={'subject': 'Implement endpoint'})
         self.assertEqual(completed.returncode, 2, completed.stdout + completed.stderr)
         ended = self.run_hook('session-metrics.sh', reason='exit')

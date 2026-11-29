@@ -138,11 +138,6 @@ else
     log_fail "regression rewake" "exit=$EXIT_CODE output=$OUTPUT"
 fi
 
-if grep -q "test failure: npm test" "$DATA_DIR/test-failures.log" 2>/dev/null; then
-    log_pass "failure appended to test-failures.log (monitor feed)"
-else
-    log_fail "failure log" "missing test-failures.log entry"
-fi
 
 echo '{"verified": false}' > "$FAKE_STATE"
 EXIT_CODE=0
@@ -153,12 +148,6 @@ else
     log_fail "no-spam guard" "expected exit 0, got $EXIT_CODE"
 fi
 
-# monitors.json is valid and wires the failure log
-if jq -e '.[0].name == "craftsman-test-failures"' "$ROOT_DIR/monitors/monitors.json" >/dev/null 2>&1; then
-    log_pass "monitors.json valid, test-failures monitor declared"
-else
-    log_fail "monitors.json" "invalid or missing monitor entry"
-fi
 
 echo ""
 echo "=== A green run that ran no test grants no evidence (CR-255) ==="
