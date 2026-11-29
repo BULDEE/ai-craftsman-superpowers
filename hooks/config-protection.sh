@@ -213,7 +213,7 @@ pack_loader_init
 # the write is refused rather than judged against nothing.
 if [[ -n "$(pack_loaded 2>/dev/null)" ]] && ! _lang_registry_ready; then
     _deny "" "the language registry could not be built, so which files configure the quality gate is unknown." \
-        "The quality gate could not build its language registry (python3 missing, or no writable cache), so it cannot tell which files configure it. The write is refused; run /craftsman:healthcheck."
+        "The quality gate could not build its language registry (python3 missing, or no writable cache), so it cannot tell which files configure it. The write is refused. Ask the user to run /craftsman:healthcheck."
 fi
 PROTECTED_LIST=$(lang_all_capability protected_configs 2>/dev/null | tr '[:upper:]' '[:lower:]')
 PROTECTED=""

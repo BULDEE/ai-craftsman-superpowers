@@ -58,7 +58,7 @@ add_warning() {
 }
 
 warn_acceleration() {
-    add_warning "Acceleration bias: You may be rushing. Consider: What behavior is expected? Should we use /craftsman:design first? What test would verify this works?"
+    add_warning "Acceleration bias: You may be rushing. Consider: What behavior is expected? Should we use /craftsman:design first? What test would verify this works?"  # shown to the user only (systemMessage)
 }
 
 warn_scope_creep() {
@@ -70,7 +70,7 @@ warn_over_optimization() {
 }
 
 warn_missing_design() {
-    add_warning "Workflow: Domain modeling without /craftsman:design. Run /craftsman:design to model the domain properly before creating entities."
+    add_warning "Workflow: Domain modeling without /craftsman:design. Run /craftsman:design to model the domain properly before creating entities."  # shown to the user only (systemMessage)
 }
 
 SIGNAL_NOTES=""

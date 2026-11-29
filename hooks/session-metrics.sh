@@ -150,7 +150,7 @@ metrics_record_session "${SESSION_DURATION:-0}" "$SKILLS_JSON" "$AGENTS_JSON" "$
 # Output summary as systemMessage (non-blocking)
 SUMMARY_MSG=$(build_summary_message)
 if [[ -n "$SUMMARY_MSG" ]]; then
-    jq -n --arg msg "Session summary: ${SUMMARY_MSG}. Run /craftsman:metrics for details." '{
+    jq -n --arg msg "Session summary: ${SUMMARY_MSG}. Details: /craftsman:metrics (the user runs it)." '{
         systemMessage: $msg
     }'
 fi

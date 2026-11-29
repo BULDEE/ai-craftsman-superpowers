@@ -60,11 +60,11 @@ if [[ "$VERIFIED" == "true" ]]; then
 fi
 
 # Warning only - do not block the push
-echo "WARNING: Session not verified. Consider running /craftsman:verify before pushing code changes." >&2
+echo "WARNING: Session not verified. Run the project tests before pushing, or ask the user to run /craftsman:verify." >&2
 jq -n '{
     hookSpecificOutput: {
         hookEventName: "PreToolUse",
-        additionalContext: "WARNING: Session not verified. Consider running /craftsman:verify for code changes. Push allowed."
+        additionalContext: "WARNING: Session not verified. Run the project tests before pushing, or ask the user to run /craftsman:verify. Push allowed."
     }
 }'
 exit 0

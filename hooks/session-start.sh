@@ -222,7 +222,7 @@ if $HAS_PYTHON3; then
         "$METRICS_DB" \
         "$(metrics_project_hash)" 2>/dev/null || echo 0)
     if [[ "$_pending" =~ ^[0-9]+$ ]] && [[ "$_pending" -gt 0 ]]; then
-        PENDING_INSTINCTS="Instincts: ${_pending} candidate(s) pending review - run /craftsman:metrics"
+        PENDING_INSTINCTS="Instincts: ${_pending} candidate(s) pending review - the user can run /craftsman:metrics"
     fi
 fi
 
@@ -258,14 +258,14 @@ if [[ -n "$DETECTED_PACKS" && "$STACK" != "fullstack" ]]; then
         [[ "$_pack" == "$STACK" ]] && continue
         OTHER_PACKS="${OTHER_PACKS:+$OTHER_PACKS, }${_pack}"
     done
-    [[ -n "$OTHER_PACKS" ]] && WARNINGS="${WARNINGS} | Warning: config says '${STACK}' but this project carries ${OTHER_PACKS}. Run /craftsman:setup to update."
+    [[ -n "$OTHER_PACKS" ]] && WARNINGS="${WARNINGS} | Warning: config says '${STACK}' but this project carries ${OTHER_PACKS}. The user can run /craftsman:setup to update."
 fi
 
 # Auto-setup gate - check both global and project config
 if [[ ! -f "${HOME}/.claude/.craft-config.yml" ]] && [[ ! -f "${PWD}/.craft-config.yml" ]]; then
-    WARNINGS="${WARNINGS} | First time? Run /craftsman:setup to configure your profile and project. The plugin works with defaults, but setup unlocks full customization."
+    WARNINGS="${WARNINGS} | First time? The user can run /craftsman:setup to configure your profile and project. The plugin works with defaults, but setup unlocks full customization."
 elif [[ ! -f "${PWD}/.craft-config.yml" ]]; then
-    WARNINGS="${WARNINGS} | No project .craft-config.yml found. Run /craftsman:setup to configure this project."
+    WARNINGS="${WARNINGS} | No project .craft-config.yml found. The user can run /craftsman:setup to configure this project."
 fi
 
 # The global gate is refreshed only when its marker names this install.
