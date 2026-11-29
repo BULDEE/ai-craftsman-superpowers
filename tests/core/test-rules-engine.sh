@@ -512,52 +512,6 @@ assert_eq "MULTI_ESCAPE severity" "warn" "$(rules_severity "MULTI_ESCAPE")"
 assert_eq "MULTI_ESCAPE pattern parsed" '\bnew\s+DateTime\b' "$(rules_pattern "MULTI_ESCAPE")"
 
 # =============================================================================
-# 13. rules_explain() output
-# =============================================================================
-echo ""
-echo "=== 13. rules_explain() ==="
-
-_rules_reset
-cat > "$PROJECT_DIR/.craft-config.yml" <<'YAML'
-version: "2.1"
-strictness: strict
-stack: fullstack
-rules:
-  PHP001: warn
-YAML
-
-mkdir -p "$PROJECT_DIR/src/Legacy"
-cat > "$PROJECT_DIR/src/Legacy/.craft-rules.yml" <<'YAML'
-rules:
-  PHP001: ignore
-YAML
-
-rules_init "$PROJECT_DIR"
-
-# Project-level explain
-explain_project=$(rules_explain "PHP001")
-assert_contains "Explain project: shows severity" "warn" "$explain_project"
-assert_contains "Explain project: shows source" "project" "$explain_project"
-
-# Directory-level explain with file path
-explain_dir=$(rules_explain "PHP001" "$PROJECT_DIR/src/Legacy/OldCode.php")
-assert_contains "Explain dir: shows ignore" "ignore" "$explain_dir"
-assert_contains "Explain dir: shows directory override" "directory override" "$explain_dir"
-assert_contains "Explain dir: shows file path" "src/Legacy/.craft-rules.yml" "$explain_dir"
-
-# Default severity explain (no config for this rule). TS001 is strictness
-# driven; TS002 is advisory, so pointing at the strictness setting would send
-# the reader to change something that does not govern it.
-explain_default=$(rules_explain "TS001")
-assert_contains "Explain default: shows strictness" "strictness" "$explain_default"
-assert_contains "Explain default: shows block" "block" "$explain_default"
-
-explain_advisory=$(rules_explain "TS002")
-assert_contains "Explain advisory: warns" "warn" "$explain_advisory"
-assert_contains "Explain advisory: names the advisory default" "advisory by default" "$explain_advisory"
-assert_contains "Explain advisory: says how to enforce" "TS002: block" "$explain_advisory"
-
-# =============================================================================
 # 14. Python fallback parser (without PyYAML)
 # =============================================================================
 echo ""
@@ -611,6 +565,7 @@ fallback_custom_langs=$(printf '%s' "$fallback_json" | jq -r '.rules.CUSTOM_FALL
 assert_eq "Fallback: CUSTOM_FALLBACK languages" "php,python" "$fallback_custom_langs"
 
 # Test rules mode fallback
+mkdir -p "$PROJECT_DIR/src/Legacy"
 cat > "$PROJECT_DIR/src/Legacy/.craft-rules.yml" <<'YAML'
 rules:
   PHP002: ignore

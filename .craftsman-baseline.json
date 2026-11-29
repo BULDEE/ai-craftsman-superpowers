@@ -33,7 +33,7 @@
 {"complexity":0,"ignores":0,"instrument":3,"max_fn_lines":8,"path":"examples/legacy/fixture/step3/test_pricing.py"},
 {"complexity":0,"ignores":0,"instrument":3,"max_fn_lines":3,"path":"hooks/agent-ddd-verifier.sh","reason":"CR-167: bind payload host and session before persistence; share the native store across lifecycle and caches; refuse foreign host aliases and empty cache roots. Consumer lifecycle tests and parent-store mutation witnesses cover isolation."},
 {"complexity":1,"ignores":0,"instrument":3,"max_fn_lines":10,"path":"hooks/agent-final-review.sh","reason":"CR-174: untracked new files join the final review scope"},
-{"complexity":15,"ignores":0,"instrument":3,"max_fn_lines":69,"path":"hooks/agent-sentry-context.sh","reason":"CR-310: one line, every hook script first sources lib/exported-gate.sh (one gate per write on Grok)"},
+{"complexity":11,"ignores":0,"instrument":3,"max_fn_lines":59,"path":"hooks/agent-sentry-context.sh","reason":"CR-310: one line, every hook script first sources lib/exported-gate.sh (one gate per write on Grok)"},
 {"complexity":4,"ignores":0,"instrument":3,"max_fn_lines":14,"path":"hooks/bias-detector.sh","reason":"CR-167 latency: avoid launching the state reader when the session file is absent; existing pending context remains delivered and cleared."},
 {"complexity":5,"ignores":3,"instrument":3,"max_fn_lines":16,"path":"hooks/config-protection.sh","reason":"4.12.0: self-validated rewrite of the CR-204 changes (multi-line helpers, registry rebuild extracted), and the permission_mode reader pinned to hardening only"},
 {"complexity":2,"ignores":0,"instrument":3,"max_fn_lines":8,"path":"hooks/design-panel.sh","reason":"host interoperability campaign (PR #99): every hook binds its session from the payload (session_files_bind, 3 lines each), the mirror and the host library gain the Codex patch and the Grok tool table, the healthcheck reads the host matrix, and the suites gain the per-host fixtures and witnesses (test-doctrine-export covers the delimited AGENTS.md block, test-healthcheck the host rows, test-lang-registry the cache invariants)"},
@@ -235,7 +235,7 @@
 {"complexity":1,"ignores":3,"instrument":3,"max_fn_lines":7,"path":"tests/core/test-ignore-advice.sh","reason":"CR-230: marker advice judged on every channel the model reads"},
 {"complexity":1,"ignores":0,"instrument":3,"max_fn_lines":11,"path":"tests/core/test-instinct-hosts.sh"},
 {"complexity":33,"ignores":0,"instrument":3,"max_fn_lines":138,"path":"tests/core/test-instincts-review.sh"},
-{"complexity":75,"ignores":0,"instrument":3,"max_fn_lines":626,"path":"tests/core/test-instincts.sh","reason":"host interoperability campaign (PR #99): every hook binds its session from the payload (session_files_bind, 3 lines each), the mirror and the host library gain the Codex patch and the Grok tool table, the healthcheck reads the host matrix, and the suites gain the per-host fixtures and witnesses (test-doctrine-export covers the delimited AGENTS.md block, test-healthcheck the host rows, test-lang-registry the cache invariants)"},
+{"complexity":73,"ignores":0,"instrument":3,"max_fn_lines":620,"path":"tests/core/test-instincts.sh","reason":"host interoperability campaign (PR #99): every hook binds its session from the payload (session_files_bind, 3 lines each), the mirror and the host library gain the Codex patch and the Grok tool table, the healthcheck reads the host matrix, and the suites gain the per-host fixtures and witnesses (test-doctrine-export covers the delimited AGENTS.md block, test-healthcheck the host rows, test-lang-registry the cache invariants)"},
 {"complexity":2,"ignores":0,"instrument":3,"max_fn_lines":7,"path":"tests/core/test-invocation-policy.sh"},
 {"complexity":2,"ignores":1,"instrument":3,"max_fn_lines":12,"path":"tests/core/test-javascript-coverage.sh","reason":"CR-231: JavaScript (js, jsx, mjs, cjs) gets the craftsman rules through bodies shared with TypeScript; LAYER001 and LAYER004 read require() and import(); SEC004 HTML sinks"},
 {"complexity":0,"ignores":0,"instrument":3,"max_fn_lines":5,"path":"tests/core/test-knowledge-integrity.sh"},
@@ -302,6 +302,6 @@
 {"complexity":3,"ignores":0,"instrument":3,"max_fn_lines":10,"path":"tests/packs/test-structural.sh"},
 {"complexity":0,"ignores":0,"instrument":3,"max_fn_lines":1,"path":"tests/packs/test-symfony.sh"},
 {"complexity":2,"ignores":0,"instrument":3,"max_fn_lines":23,"path":"tests/perf/test-hook-latency.sh","reason":"CR-179: Darwin ceilings set from thirty macOS runner readings, guarded against masking a 50 percent regression"},
-{"complexity":44,"ignores":1,"instrument":3,"max_fn_lines":133,"path":"tests/run-tests.sh","reason":"CR-317: registers test-codex-hook-trust.sh (one || true per suite until the runner discovers its suites, CR-288 IMPROVE)"},
+{"complexity":43,"ignores":1,"instrument":3,"max_fn_lines":133,"path":"tests/run-tests.sh","reason":"CR-317: registers test-codex-hook-trust.sh (one || true per suite until the runner discovers its suites, CR-288 IMPROVE)"},
 {"complexity":0,"ignores":0,"instrument":3,"max_fn_lines":5,"path":"tests/templates/test-templates.sh"}
 ]

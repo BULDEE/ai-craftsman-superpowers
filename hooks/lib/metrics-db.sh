@@ -734,24 +734,6 @@ metrics_record_session() {
         "${CRAFTSMAN_SESSION_ID:-}" "${CRAFTSMAN_SESSION_HOST:-}" "$(metrics_session_tags | cut -d $'\037' -f3)"
 }
 
-metrics_violations_7d() {
-    [[ -z "$METRICS_DB" ]] && return 0
-    local project_hash
-    project_hash=$(metrics_project_hash)
-    python3 "${METRICS_LIB_DIR}/metrics-query.py" "$METRICS_DB" \
-        "SELECT rule, severity, COUNT(*) as count, SUM(blocked) as blocked, SUM(ignored) as ignored FROM violations WHERE project_hash=? AND timestamp > datetime('now','-7 days') GROUP BY rule, severity ORDER BY count DESC" \
-        "$project_hash"
-}
-
-metrics_trend() {
-    [[ -z "$METRICS_DB" ]] && return 0
-    local project_hash
-    project_hash=$(metrics_project_hash)
-    python3 "${METRICS_LIB_DIR}/metrics-query.py" "$METRICS_DB" \
-        "SELECT date(timestamp) as day, COUNT(*) as violations, SUM(blocked) as blocked FROM violations WHERE project_hash=? AND timestamp > datetime('now','-30 days') GROUP BY day ORDER BY day DESC LIMIT 14" \
-        "$project_hash"
-}
-
 metrics_record_correction() {
     [[ -z "$METRICS_DB" ]] && return 0
     local rule="$1"

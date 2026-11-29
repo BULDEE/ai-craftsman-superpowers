@@ -362,15 +362,3 @@ pack_dispatch_file() {
     return 0
 }
 
-# pack_dispatch_static_analysis <path> - same contract for pack_sa_<language>.
-pack_dispatch_static_analysis() {
-    local file="$1"
-    local language
-    language=$(lang_for_file "$file")
-    [[ -z "$language" ]] && return 0
-    local func="pack_sa_${language}"
-    if type "$func" &>/dev/null 2>&1; then
-        "$func" "$file"
-    fi
-    return 0
-}

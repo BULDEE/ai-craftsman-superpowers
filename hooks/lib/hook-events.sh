@@ -36,11 +36,6 @@ declare -ra VALID_HOOK_EVENTS=(
     "SessionEnd"
 )
 
-# Get all valid hook events as a comma-separated string
-hook_events_comma_separated() {
-    echo "${VALID_HOOK_EVENTS[@]}" | tr ' ' ','
-}
-
 # hook_events_unsupported <hooks.json> → the events the file declares that are
 # not in VALID_HOOK_EVENTS, sorted and comma-joined; nothing when every event
 # is valid or the file has no hooks object. One jq, where SessionStart started

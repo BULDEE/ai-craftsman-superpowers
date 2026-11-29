@@ -5,16 +5,13 @@
 # Usage:
 #   source "${CLAUDE_PLUGIN_ROOT}/hooks/lib/pack-loader.sh"
 #   pack_loader_init [packs_dir]
-#   pack_run_validators "/path/to/file.php" "php"
 #   pack_run_static_analysis "/path/to/file.php" "php"
-#   pack_list_scaffold_types
 #   pack_loaded
 # =============================================================================
 
 _LOADED_PACKS=""
 _PACK_VALIDATORS=""
 _PACK_SA_TOOLS=""
-_PACK_SCAFFOLD_TYPES=""
 _PACKS_DIR=""
 _PACK_MANIFESTS=""
 _PACK_MANIFESTS_ALL=""
@@ -35,7 +32,6 @@ _pack_reset() {
     _LOADED_PACKS=""
     _PACK_VALIDATORS=""
     _PACK_SA_TOOLS=""
-    _PACK_SCAFFOLD_TYPES=""
     _PACKS_DIR=""
     _PACK_MANIFESTS=""
     _PACK_MANIFESTS_ALL=""
@@ -68,30 +64,6 @@ _pack_yml_value() {
                 ;;
         esac
     done < "$file"
-    return 0
-}
-
-# Extract an inline YAML array value from a top-level key.
-# e.g.  stack: ["symfony", "fullstack"]  →  symfony (line 1)  fullstack (line 2)
-_pack_yml_array() {
-    local key="$1" file="$2" line found="" item rest
-    [[ -f "$file" ]] || return 0
-    while IFS= read -r line || [[ -n "$line" ]]; do
-        line="${line#"${line%%[![:space:]]*}"}"
-        case "$line" in
-            "${key}:"*) found="$line"; break ;;
-        esac
-    done < "$file"
-    [[ -z "$found" ]] && return 0
-    rest="${found#*[}"
-    [[ "$rest" == "$found" ]] && return 0
-    rest="${rest%%]*}"
-    while [[ -n "$rest" ]]; do
-        item="${rest%%,*}"
-        if [[ "$item" == "$rest" ]]; then rest=""; else rest="${rest#*,}"; fi
-        item="$(_pack_yml_strip "$item")"
-        [[ -n "$item" ]] && printf '%s\n' "$item"
-    done
     return 0
 }
 
@@ -358,24 +330,11 @@ _register_pack_sa_tools() {
     done
 }
 
-_register_pack_scaffolds() {
-    local pack_dir="$1"
-    local pack_name="$2"
-    local scaffold_types
-    _pack_yml_nested_into scaffold_types "commands" "scaffold_types" "$pack_dir/pack.yml"
-    local scaffold_type _PACK_LINES="$scaffold_types"
-    while _pack_lines_next scaffold_type; do
-        [[ -z "$scaffold_type" ]] && continue
-        _PACK_SCAFFOLD_TYPES="${_PACK_SCAFFOLD_TYPES}${pack_name}:${scaffold_type}\n"
-    done
-}
-
 _register_pack_components() {
     local pack_dir="$1"
     local pack_name="$2"
     _register_pack_validators "$pack_dir"
     _register_pack_sa_tools "$pack_dir"
-    _register_pack_scaffolds "$pack_dir" "$pack_name"
 }
 
 _load_pack() {
@@ -514,16 +473,6 @@ _pack_build_rule_registry() {
     fi
 }
 
-# Invoke pack_validate_<lang>() if it was sourced from a loaded pack.
-pack_run_validators() {
-    local file="$1"
-    local lang="$2"
-    local func="pack_validate_${lang}"
-    if type "$func" &>/dev/null 2>&1; then
-        "$func" "$file"
-    fi
-}
-
 # Invoke pack_sa_<lang>() if it was sourced from a loaded pack.
 pack_run_static_analysis() {
     local file="$1"
@@ -532,11 +481,6 @@ pack_run_static_analysis() {
     if type "$func" &>/dev/null 2>&1; then
         "$func" "$file"
     fi
-}
-
-# Return all scaffold types from loaded packs, one per line (format: pack:type).
-pack_list_scaffold_types() {
-    printf '%b' "$_PACK_SCAFFOLD_TYPES" | grep -v '^$'
 }
 
 # Return loaded pack names, one per line.

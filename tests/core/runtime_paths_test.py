@@ -235,7 +235,7 @@ source "$CLAUDE_PLUGIN_ROOT/hooks/lib/metrics-db.sh"
 [[ -z "$METRICS_DB" ]]
 for function in metrics_init metrics_violations_queue_open metrics_violations_queue_flush \
     metrics_record_violation metrics_record_haiku_run metrics_haiku_last_finding_hash \
-    metrics_haiku_previous_rules metrics_record_session metrics_violations_7d metrics_trend \
+    metrics_haiku_previous_rules metrics_record_session \
     metrics_record_correction metrics_haiku_report metrics_record_verdict metrics_acceptance_report \
     metrics_corrections_30d metrics_correction_trends metrics_correction_trends_global; do
     "$function"

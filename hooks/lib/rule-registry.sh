@@ -127,10 +127,6 @@ rule_never_ignorable()  { [[ "$(_rule_field "$1" 6)" == "yes" ]]; }
 # true`): a 300-line fixture or a credential in a fixture is a fixture.
 rule_relaxed_in_tests() { [[ "$(_rule_field "$1" 7)" == "yes" ]]; }
 
-rule_is_known() {
-    [[ -n "$(rule_owner "$1")" ]]
-}
-
 # How the rules named in a findings text ("RULE: message" per line) may be
 # silenced, as the manifest says: the marker is offered only to the rules that
 # honour it. A refusal that offered it to SEC001 sent the agent to a way out the
