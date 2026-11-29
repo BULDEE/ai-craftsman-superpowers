@@ -36,6 +36,10 @@ export CRAFTSMAN_METRICS_SOURCE="test"
 # two sessions sets the id itself).
 unset CRAFTSMAN_PLUGIN_DATA GROK_PLUGIN_DATA PLUGIN_DATA
 unset CLAUDE_CODE_SESSION_ID CODEX_SESSION_ID CODEX_THREAD_ID GROK_SESSION_ID GROK_HOOK_EVENT CRAFTSMAN_SESSION_ID CRAFTSMAN_SESSION_HOST
+# The user's own hook switches reach this process too (settings.json `env`):
+# with CRAFTSMAN_DISABLED_HOOKS set, every disabled hook exited 0 and its
+# assertions failed for a reason unrelated to the code under test.
+unset CRAFTSMAN_DISABLED_HOOKS CRAFTSMAN_HOOK_PROFILE CRAFTSMAN_HOOK_DRY_RUN
 
 # Counters
 TESTS_PASSED=0
