@@ -676,7 +676,6 @@ test_session_metrics() {
     run_subtest "Acceptance report tests pass" "$SCRIPT_DIR/core/test-acceptance-report.sh" || true
     run_subtest "Metrics consolidation tests pass" "$SCRIPT_DIR/core/test-consolidate-metrics.sh" || true
     run_subtest "Runner integrity tests pass" "$SCRIPT_DIR/core/test-runner-integrity.sh" || true
-    run_subtest "Circuit breaker and cache tests pass" "$SCRIPT_DIR/core/test-circuit-breaker.sh" || true
     run_subtest "External pack gating tests pass" "$SCRIPT_DIR/core/test-external-packs.sh" || true
     run_subtest "Language registry tests pass" "$SCRIPT_DIR/core/test-lang-registry.sh" || true
     run_subtest "JavaScript gets the craftsman rules" "$SCRIPT_DIR/core/test-javascript-coverage.sh" || true

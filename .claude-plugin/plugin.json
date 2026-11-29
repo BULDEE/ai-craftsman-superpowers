@@ -27,8 +27,7 @@
     "methodology",
     "quality-metrics",
     "static-analysis",
-    "sentry",
-    "channels"
+    "sentry"
   ],
   "userConfig": {
     "strictness": {

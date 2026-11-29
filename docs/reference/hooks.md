@@ -401,14 +401,6 @@ Bias detection is **warning-only** (exit 0) - it never blocks your workflow.
 
 Design-first methodology enforced through hooks, not just requested in a prompt: the `bias-detector.sh` hook warns when domain entities are being modeled without a prior `/craftsman:design` invocation in the session. This prevents impulsive architecture changes - jumping straight to implementation before the design phase has challenged the model.
 
-## Circuit Breaker (v2.1.0+)
-
-Production-grade protection for external service calls (Sentry MCP), implemented in `hooks/lib/circuit-breaker.sh`:
-
-- **3 states:** `closed` (normal operation) → `open` (service failing, calls short-circuited) → `half-open` (probing recovery)
-- **File-based cache** with TTL/LRU eviction serves stale data during outages instead of blocking on a dead dependency
-- Applies to any hook that calls out to Sentry for error context (`agent-sentry-context.sh`)
-
 ## Troubleshooting
 
 ### Hook not triggering

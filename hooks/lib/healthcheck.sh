@@ -122,16 +122,6 @@ hc_check_metrics_db() {
     fi
 }
 
-hc_check_channels() {
-    if type channel_health &>/dev/null 2>&1; then
-        local sentry_health
-        sentry_health=$(channel_health "sentry" 2>/dev/null || echo "unknown")
-        _hc_record "channels" "ok" "sentry:${sentry_health}"
-    else
-        _hc_record "channels" "ok" "no channels configured"
-    fi
-}
-
 hc_check_superpowers() {
     local sp_dir=""
     for d in "${HOME}/.claude/plugins/cache/claude-plugins-official/superpowers"/* "${HOME}/.claude/plugins/superpowers"; do
@@ -569,7 +559,6 @@ hc_run_all() {
     hc_check_packs
     hc_check_skills
     hc_check_metrics_db
-    hc_check_channels
     hc_check_lsp
     hc_check_superpowers
     hc_check_agent_teams
