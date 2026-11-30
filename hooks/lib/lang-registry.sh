@@ -92,6 +92,23 @@ _lang_registry_build_cache() {
     printf '%s' "$cache"
 }
 
+# _lang_registry_compile_into <cache> <pack.yml>...: 0 once the cache holds
+# a fresh compile. Each process compiles into its own file and renames it: one
+# write fires a dozen hooks at once, and a shared temporary file let one
+# truncate what another was renaming (CR-362: 56 to 74 failure messages out of
+# 60 hooks).
+_lang_registry_compile_into() {
+    local cache="$1" tmp
+    shift
+    tmp=$(mktemp "${cache}.XXXXXX" 2>/dev/null) || return 1
+    if python3 "$(_lang_registry_builder)" "$@" > "$tmp" 2>/dev/null && [[ -s "$tmp" ]] \
+        && mv -f "$tmp" "$cache" 2>/dev/null; then
+        return 0
+    fi
+    rm -f "$tmp"
+    return 1
+}
+
 # _lang_registry_rebuild <cache> <pack.yml>... prints the registry to read.
 _lang_registry_rebuild() {
     local cache="$1" private
@@ -107,12 +124,10 @@ _lang_registry_rebuild() {
     fi
     # Only a compile that succeeded AND produced rows replaces the cache; a
     # failure is said once and leaves the previous cache.
-    if python3 "$(_lang_registry_builder)" "$@" > "${cache}.tmp" 2>/dev/null && [[ -s "${cache}.tmp" ]]; then
-        mv -f "${cache}.tmp" "$cache" 2>/dev/null || rm -f "${cache}.tmp"
+    if _lang_registry_compile_into "$cache" "$@"; then
         printf '%s' "$cache"
         return 0
     fi
-    rm -f "${cache}.tmp"
     if [[ ! -s "$cache" ]] && private=$(_lang_registry_private_copy "$@"); then
         printf '%s' "$private"
         return 0

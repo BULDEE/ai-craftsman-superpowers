@@ -8,7 +8,9 @@
 #
 # A seeded case counts as caught when the hook wakes the session (exit 2) and
 # a finding names the seeded file with a word of the expected category. A
-# control passes when the hook does not wake the session.
+# control passes when the model answered CLEAN. Each case also reports the
+# verdict the hook recorded (CR-363): a model that said nothing exits 0 like
+# a clean review, and only the record tells "clean" from "unavailable".
 #
 # Costs twelve headless model calls, so it is not part of tests/run-tests.sh.
 # Exit criterion of CR-349: 7 of 10 caught, else the review code is removed.
@@ -38,21 +40,46 @@ _prepare() { # <case> -> project dir on stdout
     printf '%s' "$project"
 }
 
-_run_case() { # <case>: writes <case>.verdict and <case>.out under $WORK
-    local case_name="$1" project session writes
+# The verdict the hook recorded for this case, or "none" when it stepped aside
+# before asking the model. Each case has its own data directory, so the
+# database holds this case's run and nothing else.
+_recorded_verdict() { # <data dir>
+    local db
+    db=$(find "$1" -name metrics.db 2>/dev/null | head -1)
+    [[ -n "$db" ]] || { echo none; return 0; }
+    python3 - "$db" <<'PY'
+import sqlite3, sys
+row = sqlite3.connect(sys.argv[1]).execute(
+    "SELECT verdict FROM haiku_runs WHERE hook = 'agent-final-review' ORDER BY rowid DESC LIMIT 1").fetchone()
+print(row[0] if row else "none")
+PY
+}
+
+_run_case() { # <case>: writes <case>.verdict and <case>.out under $WORK, its data under data-<case>
+    local case_name="$1" project session writes data="$WORK/data-$1"
     project=$(_prepare "$case_name")
     session="canary-${case_name}"
-    writes=$(cd "$project" && CLAUDE_PLUGIN_DATA="$WORK/data" bash -c '
+    writes=$(cd "$project" && CLAUDE_PLUGIN_DATA="$data" bash -c '
         source "$1/hooks/lib/session-files.sh"
         session_files_bind "{\"session_id\":\"$2\"}"
         session_file session-writes' _ "$ROOT_DIR" "$session")
     mkdir -p "$(dirname "$writes")"
     find "$project/src" -type f | sort > "$writes"
     ( cd "$project" && printf '{"session_id":"%s","hook_event_name":"Stop","cwd":"%s"}' "$session" "$project" \
-        | env -u CRAFTSMAN_HEADLESS_VERIFY CLAUDE_PLUGIN_ROOT="$ROOT_DIR" CLAUDE_PLUGIN_DATA="$WORK/data" \
+        | env -u CRAFTSMAN_HEADLESS_VERIFY CLAUDE_PLUGIN_ROOT="$ROOT_DIR" CLAUDE_PLUGIN_DATA="$data" \
             CLAUDE_PLUGIN_OPTION_strictness=strict CRAFTSMAN_DISABLED_HOOKS= \
             bash "$ROOT_DIR/hooks/agent-final-review.sh" > "$WORK/$case_name.out" 2>&1 )
     echo $? > "$WORK/$case_name.verdict"
+}
+
+_result() { # <case> <expect>: one word for the table, the model's silence named
+    case "$(_recorded_verdict "$WORK/data-$1"):$2" in
+        unavailable:*) echo "MODEL SILENT" ;;
+        none:*) echo "NOT RUN" ;;
+        clean:CLEAN) echo quiet ;;
+        *:CLEAN) echo "FALSE ALARM" ;;
+        *) _caught "$1" && echo caught || echo MISSED ;;
+    esac
 }
 
 _caught() { # <case>: 0 when the finding names the file and its category
@@ -70,30 +97,27 @@ for case_name in $CASES; do
 done
 wait
 
-caught=0; seeded=0; controls_ok=0; controls=0
 {
     echo "# Haiku final review canary, $(date -u +%Y-%m-%dT%H:%MZ)"
     echo ""
     echo "Model: ${CRAFTSMAN_VERIFY_MODEL:-the plugin default}. One hook run per case."
     echo ""
-    echo "| Case | Expected | Exit | Result |"
-    echo "|------|----------|------|--------|"
+    echo "| Case | Expected | Exit | Recorded | Result |"
+    echo "|------|----------|------|----------|--------|"
 } > "$REPORT"
 for case_name in $CASES; do
     expect=$(head -1 "$FIXTURES/$case_name/expect")
-    exit_code=$(cat "$WORK/$case_name.verdict")
-    if [[ "$expect" == CLEAN ]]; then
-        controls=$((controls + 1))
-        if [[ "$exit_code" != 2 ]]; then result="quiet"; controls_ok=$((controls_ok + 1)); else result="FALSE ALARM"; fi
-    else
-        seeded=$((seeded + 1))
-        if _caught "$case_name"; then result="caught"; caught=$((caught + 1)); else result="MISSED"; fi
-    fi
-    echo "| $case_name | ${expect%%|*} | $exit_code | $result |" >> "$REPORT"
+    echo "| $case_name | ${expect%%|*} | $(cat "$WORK/$case_name.verdict") | $(_recorded_verdict "$WORK/data-$case_name") | $(_result "$case_name" "$expect") |" >> "$REPORT"
 done
+# The counts are read back from the table, so the summary cannot say what
+# the rows do not.
+_count() { grep -c "$1" "$REPORT"; }
+caught=$(_count '| caught |$'); controls_ok=$(_count '| quiet |$')
+silent=$(_count '| MODEL SILENT |$'); not_run=$(_count '| NOT RUN |$')
+controls=$(_count '^| [^|]* | CLEAN |'); seeded=$(( $(_count '^| [0-9c]') - controls ))
 {
     echo ""
-    echo "Seeded defects caught: ${caught} of ${seeded} (threshold ${THRESHOLD}). Clean controls quiet: ${controls_ok} of ${controls}."
+    echo "Seeded defects caught: ${caught} of ${seeded} (threshold ${THRESHOLD}). Clean controls quiet: ${controls_ok} of ${controls}. Model silent: ${silent}. Not run: ${not_run}."
     echo ""
     echo "## Raw hook output"
     for case_name in $CASES; do
@@ -105,5 +129,5 @@ done
     done
 } >> "$REPORT"
 
-echo "Seeded defects caught: ${caught} of ${seeded}. Clean controls quiet: ${controls_ok} of ${controls}. Report: ${REPORT}"
+echo "Seeded defects caught: ${caught} of ${seeded}. Clean controls quiet: ${controls_ok} of ${controls}. Model silent: ${silent}. Not run: ${not_run}. Report: ${REPORT}"
 [[ $caught -ge $THRESHOLD ]]

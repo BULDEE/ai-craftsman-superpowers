@@ -538,6 +538,35 @@ else
 fi
 rm -rf "$LS_DIR"
 
+# CR-362: twelve hooks fire on one write and compile the same registry at once.
+# They used to share one temporary file, so one truncated what another was
+# about to rename, and the loser said "could not be compiled" (CR-349 canary).
+
+_race_one() {
+    export CLAUDE_PLUGIN_DATA="$1" CLAUDE_PLUGIN_ROOT="$ROOT_DIR"
+    source "$ROOT_DIR/hooks/lib/config.sh"; source "$ROOT_DIR/hooks/lib/pack-loader.sh"
+    pack_loader_init >/dev/null
+    lang_for_file /tmp/x/Order.php
+}
+_registry_race() { # <rounds>: prints "<messages> <answers that are not php>"
+    local round n data messages=0 wrong=0
+    for (( round = 0; round < $1; round++ )); do
+        data=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-reg-race.XXXXXX")
+        for n in 1 2 3 4 5 6 7 8 9 10 11 12; do ( _race_one "$data" > "$data/out.$n" 2> "$data/err.$n" ) & done
+        wait
+        messages=$(( messages + $(cat "$data"/err.* | grep -c "could not be compiled") ))
+        for n in "$data"/out.*; do [[ "$(cat "$n")" == php ]] || wrong=$(( wrong + 1 )); done
+        rm -rf "$data"
+    done
+    echo "$messages $wrong"
+}
+read -r RACE_MESSAGES RACE_WRONG <<< "$(_registry_race 5)"
+if [[ "$RACE_MESSAGES" == 0 && "$RACE_WRONG" == 0 ]]; then
+    log_pass "twelve hooks compiling one registry at once: no failure message, every one knows PHP (5 rounds)"
+else
+    log_fail "registry race" "${RACE_MESSAGES} 'could not be compiled', ${RACE_WRONG} wrong answers over 60 hooks"
+fi
+
 # =============================================================================
 # metrics_dialect is the thing consumed
 # =============================================================================
@@ -545,6 +574,8 @@ rm -rf "$LS_DIR"
 # validators passed their language name, and the `metrics_dialect` every pack
 # declares was read by nobody: the manifest could say anything. The extractor
 # now takes a dialect only, and structural_check_file asks the registry.
+
+
 echo ""
 echo "=== metrics_dialect is the thing consumed ==="
 dialect_refusal=$(python3 "$ROOT_DIR/hooks/lib/structural_metrics.py" "$ROOT_DIR/hooks/lib/structural.sh" php 2>&1 >/dev/null; echo "rc=$?")
