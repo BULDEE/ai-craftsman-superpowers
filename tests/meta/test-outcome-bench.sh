@@ -33,23 +33,28 @@ chmod +x "$WORK/bin/"*
 # A runner without PHP 8.1, or without a Node that strips types (22.18 and
 # later), cannot run that half of the checks: it is said, and the other half
 # is still judged. Both halves run on a developer machine and on Ubuntu CI.
-GLOBS=()
-if php -r 'exit(PHP_VERSION_ID >= 80100 ? 0 : 1);' >/dev/null 2>&1; then GLOBS+=('p*'); else echo "  (PHP tasks not run: no PHP 8.1 on this machine)"; fi
-if node -e 'const [major, minor] = process.versions.node.split(".").map(Number); process.exit(major > 22 || (major === 22 && minor >= 18) ? 0 : 1)' >/dev/null 2>&1; then
-    GLOBS+=('t*')
-else
-    echo "  (TypeScript tasks not run: no Node that strips types on this machine)"
-fi
-TASKS=0
-for glob in ${GLOBS[@]+"${GLOBS[@]}"}; do
-    TASKS=$(( TASKS + $(find "$BENCH/tasks" -mindepth 1 -maxdepth 1 -type d -name "$glob" | grep -c .) ))
-done
+_runnable_globs() {
+    if php -r 'exit(PHP_VERSION_ID >= 80100 ? 0 : 1);' >/dev/null 2>&1; then echo 'p*'; else echo "  (PHP tasks not run: no PHP 8.1 on this machine)" >&2; fi
+    if node -e 'const [major, minor] = process.versions.node.split(".").map(Number); process.exit(major > 22 || (major === 22 && minor >= 18) ? 0 : 1)' >/dev/null 2>&1; then
+        echo 't*'
+    else
+        echo "  (TypeScript tasks not run: no Node that strips types on this machine)" >&2
+    fi
+}
+
+_apply_runnable() { # prints the number of tasks it ran
+    local glob count=0
+    while IFS= read -r glob; do
+        count=$(( count + $(find "$BENCH/tasks" -mindepth 1 -maxdepth 1 -type d -name "$glob" | grep -c .) ))
+        BENCH_CLAUDE="$WORK/bin/claude-apply" bash "$BENCH/run.sh" --arm craftsman --jobs 4 --tasks "$glob" --out "$WORK/apply" >/dev/null 2>&1
+    done < <(_runnable_globs)
+    echo "$count"
+}
+
 echo ""
 echo "=== The reference solutions pass every hidden instrument ==="
 
-for glob in ${GLOBS[@]+"${GLOBS[@]}"}; do
-    BENCH_CLAUDE="$WORK/bin/claude-apply" bash "$BENCH/run.sh" --arm craftsman --jobs 4 --tasks "$glob" --out "$WORK/apply" >/dev/null 2>&1
-done
+TASKS=$(_apply_runnable)
 APPLY=$(cat "$WORK"/apply/craftsman/*/result.json 2>/dev/null | jq -s '{n: length, behavior: (map(select(.behavior)) | length), arch: (map(select(.arch)) | length), blocking: (map(.blocking) | add)}')
 if [[ "$(jq -r '[.n, .behavior, .arch, .blocking] | @tsv' <<< "$APPLY")" == "${TASKS}"$'\t'"${TASKS}"$'\t'"${TASKS}"$'\t0' && "$TASKS" -ge 10 ]]; then
     log_pass "${TASKS} tasks: every solution passes behavior and architecture, nothing blocking"

@@ -383,7 +383,7 @@
 {"complexity":12,"ignores":0,"instrument":3,"max_fn_lines":30,"path":"tests/meta/test-ci-gate.sh","reason":"new file (CR-305): the CI summary gates every job of ci.yml"},
 {"complexity":3,"ignores":0,"instrument":3,"max_fn_lines":1,"path":"tests/meta/test-fresh-install.sh","reason":"Ship native pack agents before host discovery and enforce ordinary-copy integrity with RED/GREEN regressions"},
 {"complexity":6,"ignores":0,"instrument":3,"max_fn_lines":85,"path":"tests/meta/test-native-manifests.sh","reason":"4.12.0: host facts read from hooks/host-capabilities.json (gate_file, gate_export), codex-hooks refused, symlinked gates refused, first write honours the umask, Grok installer reads grok plugin list --json"},
-{"complexity":9,"ignores":0,"instrument":3,"max_fn_lines":91,"path":"tests/meta/test-outcome-bench.sh","reason":"CR-348 outcome benchmark, new files"},
+{"complexity":2,"ignores":0,"instrument":3,"max_fn_lines":8,"path":"tests/meta/test-outcome-bench.sh","reason":"CR-348 outcome benchmark, new files"},
 {"complexity":8,"ignores":0,"instrument":3,"max_fn_lines":29,"path":"tests/meta/test-release.sh","reason":"4.12.0: the release guard is proven to refuse a drifted native manifest"},
 {"complexity":3,"ignores":0,"instrument":3,"max_fn_lines":12,"path":"tests/mods/test-mods.sh","reason":"CR-246: first budgets for the cockpit mod and its repository checks; the pane no longer cuts the candidate list on the window height"},
 {"complexity":12,"ignores":0,"instrument":3,"max_fn_lines":67,"path":"tests/packs/test-ai-ml.sh"},
