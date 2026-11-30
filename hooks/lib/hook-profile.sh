@@ -66,10 +66,9 @@ _hook_profile_resolve() {
 
 hook_profile_should_run() {
     local hook_id="$1"
-    local applicable_profiles="${2:-always}"
-    local profile
-    profile=$(_hook_profile_resolve)
+    local applicable_profiles="${2:-always}" profile
     local dry_run="${CRAFTSMAN_HOOK_DRY_RUN:-false}"
+    profile=$(_hook_profile_resolve)
 
     # Explicit per-hook opt-out always wins, regardless of profile
     if _hook_profile_is_disabled "$hook_id" "$dry_run"; then
