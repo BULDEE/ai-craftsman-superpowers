@@ -104,6 +104,17 @@ final class Stock
     }
 }'
 
+# LAYER005 is advisory by default: the write passes, the finding is named.
+mkdir -p "$PROJECT/src/Application/Order"
+printf '%s\n' '<?php' 'declare(strict_types=1);' 'namespace App\Application\Order;' 'use App\Infrastructure\Doctrine\OrderRepository;' 'final class PlaceOrder {}' > "$PROJECT/src/Application/Order/PlaceOrder.php"
+warn_out=$( cd "$PROJECT" && jq -n --arg fp "$PROJECT/src/Application/Order/PlaceOrder.php" '{"session_id":"canary","tool_name":"Write","tool_input":{"file_path":$fp}}' \
+    | bash "$ROOT_DIR/hooks/post-write-check.sh" 2>&1 ); warn_rc=$?
+if [[ "$warn_out" == *LAYER005* && "$warn_rc" != "2" ]]; then
+    log_pass "canary application-infra named with LAYER005, advisory (exit $warn_rc)"
+else
+    log_fail "canary application-infra" "expected LAYER005 without a block, exit $warn_rc"
+fi
+
 check_bad context-domain-infra LAYER001 src/Billing/Domain/Invoice.php '<?php
 declare(strict_types=1);
 namespace App\Billing\Domain;

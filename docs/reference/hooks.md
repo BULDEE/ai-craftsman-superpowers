@@ -179,6 +179,7 @@ TS002 skips the files a framework resolves by their default export: `page`,
 | LAYER002 | critical | Domain cannot import Presentation | Yes |
 | LAYER003 | critical | Application cannot import Presentation | Yes |
 | LAYER004 | critical | Domain cannot contain raw SQL/DQL (PHP) or import a database client (TS) | Yes |
+| LAYER005 | warning | Application imports Infrastructure: depend on a port instead (advisory by default, `LAYER005: block` enforces it) | No |
 
 Layer validation uses both file path detection (`*/Domain/*`) and namespace
 scanning to identify the architectural layer. The root namespace comes from

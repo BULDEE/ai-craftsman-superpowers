@@ -143,7 +143,7 @@
 {"complexity":7,"ignores":0,"instrument":3,"max_fn_lines":28,"path":"packs/rust/hooks/rust_structure.py","reason":"CR-172: external cfg(test) module bound to its own item, with its regressions"},
 {"complexity":4,"ignores":0,"instrument":3,"max_fn_lines":90,"path":"packs/rust/knowledge/canonical/rust-handler.rs"},
 {"complexity":5,"ignores":1,"instrument":3,"max_fn_lines":27,"path":"packs/rust/static-analysis/rust-analysis.sh","reason":"CR-174: a crash or a stopped run is reported as ANALYSER001 (sa_declare_incomplete), with its witnesses"},
-{"complexity":5,"ignores":0,"instrument":3,"max_fn_lines":18,"path":"packs/symfony/hooks/layer-validator.sh","reason":"the engine holds no list of languages (CR-108): registry consumers replace the literals"},
+{"complexity":2,"ignores":0,"instrument":3,"max_fn_lines":12,"path":"packs/symfony/hooks/layer-validator.sh","reason":"the engine holds no list of languages (CR-108): registry consumers replace the literals"},
 {"complexity":5,"ignores":0,"instrument":3,"max_fn_lines":8,"path":"packs/symfony/hooks/persistence-validator.sh","reason":"CR-244: LAYER004 reads the Domain namespace through the shared composer.json reader instead of App\\Domain"},
 {"complexity":7,"ignores":1,"instrument":3,"max_fn_lines":22,"path":"packs/symfony/hooks/php-namespace.sh","reason":"CR-244: php_namespace_root_regex, the escaped root both PHP validators now share"},
 {"complexity":4,"ignores":1,"instrument":3,"max_fn_lines":16,"path":"packs/symfony/hooks/php-validator.sh"},
