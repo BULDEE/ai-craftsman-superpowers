@@ -100,25 +100,29 @@ else
     log_fail "healthcheck" "ollama probe still present"
 fi
 
-# Red team G3: the packs ship anti-patterns with rules frontmatter, and the
-# lookup read the core bundle only, so a blocked PY005 got no pointer.
-PACK_HIT=$(python3 "$ROOT_DIR/hooks/lib/knowledge_lookup.py" "$ROOT_DIR/knowledge" by-rule PY005)
-PACK_ID=$(printf '%s' "$PACK_HIT" | head -1 | cut -f1)
-if [[ "$PACK_ID" == packs/python/knowledge/anti-patterns/mutable-defaults && -f "$ROOT_DIR/${PACK_ID}.md" ]]; then
-    log_pass "a rule whose doctrine lives in a pack is found, and its id opens the file"
-else
-    log_fail "pack doctrine lookup" "by-rule PY005 gave '${PACK_HIT:-nothing}'"
-fi
+_check_pack_doctrine() {
+    # Red team G3: the packs ship anti-patterns with rules frontmatter, and the
+    # lookup read the core bundle only, so a blocked PY005 got no pointer.
+    local pack_hit pack_id listed shipped unseen
+    pack_hit=$(python3 "$ROOT_DIR/hooks/lib/knowledge_lookup.py" "$ROOT_DIR/knowledge" by-rule PY005)
+    pack_id=$(printf '%s' "$pack_hit" | head -1 | cut -f1)
+    if [[ "$pack_id" == packs/python/knowledge/anti-patterns/mutable-defaults && -f "$ROOT_DIR/${pack_id}.md" ]]; then
+        log_pass "a rule whose doctrine lives in a pack is found, and its id opens the file"
+    else
+        log_fail "pack doctrine lookup" "by-rule PY005 gave '${pack_hit:-nothing}'"
+    fi
 
-# CR-351: a pack file without frontmatter is invisible to the lookup, and 15
-# of them were, the Bash eval and the React any doctrine among them.
-LISTED=$(python3 "$ROOT_DIR/hooks/lib/knowledge_lookup.py" "$ROOT_DIR/knowledge" list | cut -f1 | grep '^packs/' | sort)
-SHIPPED=$(cd "$ROOT_DIR" && find packs/*/knowledge -name '*.md' ! -name 'README.md' | sed 's/\.md$//' | sort)
-UNSEEN=$(comm -13 <(echo "$LISTED") <(echo "$SHIPPED"))
-if [[ -z "$UNSEEN" ]]; then
-    log_pass "every pack knowledge file is visible to the doctrine lookup"
-else
-    log_fail "pack knowledge invisible to the lookup" "$(echo "$UNSEEN" | tr '\n' ' ')"
-fi
+    # CR-351: a pack file without frontmatter is invisible to the lookup, and 15
+    # of them were, the Bash eval and the React any doctrine among them.
+    listed=$(python3 "$ROOT_DIR/hooks/lib/knowledge_lookup.py" "$ROOT_DIR/knowledge" list | cut -f1 | grep '^packs/' | sort)
+    shipped=$(cd "$ROOT_DIR" && find packs/*/knowledge -name '*.md' ! -name 'README.md' | sed 's/\.md$//' | sort)
+    unseen=$(comm -13 <(echo "$listed") <(echo "$shipped"))
+    if [[ -z "$unseen" ]]; then
+        log_pass "every pack knowledge file is visible to the doctrine lookup"
+    else
+        log_fail "pack knowledge invisible to the lookup" "$(echo "$unseen" | tr '\n' ' ')"
+    fi
+}
+_check_pack_doctrine
 
 test_summary
