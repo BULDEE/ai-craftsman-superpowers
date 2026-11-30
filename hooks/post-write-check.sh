@@ -627,6 +627,10 @@ fi
 # =============================================================================
 rules_check_custom "$FILE_PATH" "$_PWC_LANG"
 
+# TEST001 (CR-350): new logic while no test was touched this session.
+source "${SCRIPT_DIR}/lib/untested-logic.sh"
+untested_logic_check "$FILE_PATH" "$INPUT" "$_PWC_LANG"
+
 # =============================================================================
 # Structural ratchet (ADR-0025): a touched file may improve or stay equal,
 # never regress. Inert until the project opts in via `ratchet.py init`.
