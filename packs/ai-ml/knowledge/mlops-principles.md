@@ -1,3 +1,10 @@
+---
+type: methodology
+title: "MLOps Principles"
+description: "MLOps = DevOps + ML. It's the practice of deploying and maintaining ML models in production reliably and efficiently."
+tags: [ai-ml, mlops]
+status: stable
+---
 # MLOps Principles
 
 ## What is MLOps?

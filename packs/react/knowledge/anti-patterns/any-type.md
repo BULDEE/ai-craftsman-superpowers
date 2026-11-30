@@ -1,3 +1,11 @@
+---
+type: anti-pattern
+title: "Anti-Pattern: Using `any` Type"
+description: "Using TypeScript's `any` type instead of proper types."
+tags: [typescript, types]
+rules: [TS001]
+status: stable
+---
 # Anti-Pattern: Using `any` Type
 
 ## What It Is

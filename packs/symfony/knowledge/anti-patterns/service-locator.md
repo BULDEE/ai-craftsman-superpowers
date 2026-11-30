@@ -1,3 +1,10 @@
+---
+type: anti-pattern
+title: "Anti-Pattern: Service Locator"
+description: "Using `ContainerInterface::get()` to pull services at runtime instead of proper constructor injection. Hides dependencies, breaks static analysis, makes testing painful."
+tags: [php, dependency-injection]
+status: stable
+---
 # Anti-Pattern: Service Locator
 
 ## Problem

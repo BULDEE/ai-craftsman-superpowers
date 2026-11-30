@@ -1,3 +1,10 @@
+---
+type: anti-pattern
+title: "Anti-Pattern: Prop Drilling"
+description: "Passing props through multiple component layers to reach a deeply nested component."
+tags: [react, state]
+status: stable
+---
 # Anti-Pattern: Prop Drilling
 
 ## What It Is

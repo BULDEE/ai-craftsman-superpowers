@@ -1,3 +1,11 @@
+---
+type: anti-pattern
+title: "Anti-Pattern: Unquoted Variables"
+description: "Unquoted variables undergo word splitting and glob expansion."
+tags: [bash, quoting]
+rules: [SH005]
+status: stable
+---
 # Anti-Pattern: Unquoted Variables
 
 ## The Problem

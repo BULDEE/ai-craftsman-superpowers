@@ -1,3 +1,10 @@
+---
+type: methodology
+title: "API Platform Patterns"
+description: "API Platform 4.0 introduced State Providers/Processors as the core pattern. Unlike traditional controllers, state handlers own read/write logic."
+tags: [php, api-platform]
+status: stable
+---
 # API Platform Patterns
 
 ## State-Driven Architecture
