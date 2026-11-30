@@ -86,6 +86,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   load `FileChanged`, so no trusted Codex position moves.
 
 ### Fixed
+- An unknown `CRAFTSMAN_HOOK_PROFILE` (a typo, `strict`, or `full`, which
+  SECURITY.md advertised) skipped the ten secondary hooks in silence. It now
+  runs as `standard` with a warning on stderr (CR-356). `minimal` and
+  `standard` are the two profiles.
 - In guided mode, a rule whose doctrine lives in a pack pointed to
   `knowledge/packs/...`, a file that does not exist. A pack concept id is
   now its path from the plugin root.

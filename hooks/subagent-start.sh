@@ -18,7 +18,7 @@ source "${SCRIPT_DIR}/lib/session-files.sh"
 INPUT=$(cat)
 session_files_bind "$INPUT"
 source "${SCRIPT_DIR}/lib/hook-profile.sh"
-hook_profile_should_run "subagent-start" "standard,strict" || exit 0
+hook_profile_should_run "subagent-start" "standard" || exit 0
 
 DIGEST_CAP=1500
 

@@ -24,7 +24,7 @@ trap 'exit 0' ERR
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/lib/hook-profile.sh"
-hook_profile_should_run "subagent-quality-gate" "standard,strict" || exit 0
+hook_profile_should_run "subagent-quality-gate" "standard" || exit 0
 source "${SCRIPT_DIR}/lib/session-files.sh"
 INPUT=$(cat)
 session_files_bind "$INPUT"
