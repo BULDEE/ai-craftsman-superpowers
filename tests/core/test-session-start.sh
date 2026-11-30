@@ -147,15 +147,18 @@ else
 fi
 rm -rf "$LADDER_HOME"
 
-# CR-353: with the menu folded, behavior is a real share of the session context.
+# CR-353: with the menu folded, behavior outweighs the menu. Measured against
+# the menu and not the whole context: the status line grows with the
+# machine's healthcheck (2,372 characters on a CI runner, 1,946 locally).
 SHARE_HOME=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-share.XXXXXX"); mkdir -p "$SHARE_HOME/.claude"
 share_ctx=$(echo '{}' | HOME="$SHARE_HOME" bash "$ROOT_DIR/hooks/session-start.sh" 2>/dev/null | jq -r '.hookSpecificOutput.additionalContext // empty')
 risk_text=$(printf '%s' "$share_ctx" | grep -o 'A turn that wrote code ends with one line: [^|]*')
-share=$(( (${#LADDER} + ${#risk_text}) * 100 / (${#share_ctx} + 1) ))
-if [[ -n "$risk_text" && "$share" -ge 35 ]]; then
-    log_pass "behavior is ${share} percent of the session context (${#share_ctx} chars)"
+menu_text="${share_ctx#*CRAFTSMAN COMMANDS}"
+share=$(( (${#LADDER} + ${#risk_text}) * 100 / (${#LADDER} + ${#risk_text} + ${#menu_text} + 1) ))
+if [[ -n "$risk_text" && "$share_ctx" == *"CRAFTSMAN COMMANDS"* && "$share" -ge 45 ]]; then
+    log_pass "behavior is ${share} percent of behavior plus menu (menu ${#menu_text} chars)"
 else
-    log_fail "behavioral share" "${share} percent of ${#share_ctx} chars"
+    log_fail "behavioral share" "${share} percent, menu ${#menu_text} chars"
 fi
 rm -rf "$SHARE_HOME"
 
