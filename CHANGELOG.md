@@ -47,6 +47,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `PreToolUse` position in `/hooks`. Codex does not load
   `UserPromptExpansion`. SessionEnd reads the note and never the
   transcript: its budget is 1.5 s, and a 310 MB transcript took 5.8 s.
+- A release no longer stops a hook under Codex without saying so (CR-320).
+  Codex trusts a plugin hook by its position in `hooks/hooks.json`, so a
+  handler inserted ahead of others made Codex skip them until reviewed in
+  `/hooks` (CR-317). The suite now compares every position the last tag
+  published with the same position now, and refuses one whose definition
+  changed unless this changelog names its key. New handlers go at the end of
+  their group. Measured on the 4.17.0 change that added the end-of-turn gate
+  at the head of `Stop`: it is refused, on the three positions it moved.
 
 ### Removed
 - `knowledge/design-patterns.md` and the Symfony pack's
@@ -66,22 +74,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   loads `PostCompact`: its position is removed, not moved, so there is
   nothing to approve. The `PostToolUseFailure` handler that remains is
   now `PostToolUseFailure:0:0`, an event Codex does not load.
-
-### Changed
-- SubagentStart sends the write ladder, then the blocking rules, to the
-  agents that write, and nothing to `Explore`, `Plan` and
-  `claude-code-guide`, which write nothing (CR-354). The list is
-  `context_budget.subagent_digest_skip`. An unknown or missing agent type
-  still gets the digest.
-- The session menu folds the commands the user types into one line, each
-  command once, and the Superpowers note into one line (CR-353). The menu
-  drops from 1,605 to 811 characters and the session context from 2,077 to
-  about 1,950, of which the write ladder and the residual-risk line are 40
-  percent.
-- `pre-compact-save.sh` prints plain text, which Claude Code uses as the
-  instruction for the compaction summary: every finding that landed and is
-  still open, and every red test run, so they survive a compaction. It
-  prints nothing when nothing is open.
 - Plugin settings that nothing ever read (red team D2, D3): `sentry_token`
   (stored in the keychain, used nowhere: clear it if you set one),
   `sentry_project`, and `packs` (pack selection follows `stack`, and the
@@ -101,6 +93,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `FileChanged` matcher that is not a list of literal names. Codex does not
   load `FileChanged`, so no trusted Codex position moves.
 
+### Changed
+- SubagentStart sends the write ladder, then the blocking rules, to the
+  agents that write, and nothing to `Explore`, `Plan` and
+  `claude-code-guide`, which write nothing (CR-354). The list is
+  `context_budget.subagent_digest_skip`. An unknown or missing agent type
+  still gets the digest.
+- The session menu folds the commands the user types into one line, each
+  command once, and the Superpowers note into one line (CR-353). The menu
+  drops from 1,605 to 811 characters and the session context from 2,077 to
+  about 1,950, of which the write ladder and the residual-risk line are 40
+  percent.
+- `pre-compact-save.sh` prints plain text, which Claude Code uses as the
+  instruction for the compaction summary: every finding that landed and is
+  still open, and every red test run, so they survive a compaction. It
+  prints nothing when nothing is open.
+
 ### Fixed
 - An unknown `CRAFTSMAN_HOOK_PROFILE` (a typo, `strict`, or `full`, which
   SECURITY.md advertised) skipped the ten secondary hooks in silence. It now
@@ -111,18 +119,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   now its path from the plugin root.
 - `bias-detector` honours `CRAFTSMAN_DISABLED_HOOKS` (CR-339). The hook
   profile documentation used it as its example and it never read the switch.
-
-### Added
-- A release no longer stops a hook under Codex without saying so (CR-320).
-  Codex trusts a plugin hook by its position in `hooks/hooks.json`, so a
-  handler inserted ahead of others made Codex skip them until reviewed in
-  `/hooks` (CR-317). The suite now compares every position the last tag
-  published with the same position now, and refuses one whose definition
-  changed unless this changelog names its key. New handlers go at the end of
-  their group. Measured on the 4.17.0 change that added the end-of-turn gate
-  at the head of `Stop`: it is refused, on the three positions it moved.
-
-### Fixed
 - A route constant is no longer read as a hardcoded password (CR-321). SEC001
   took any literal of 12 characters or more assigned to a name ending in
   `password`, `token` or `secret` for a credential, so
