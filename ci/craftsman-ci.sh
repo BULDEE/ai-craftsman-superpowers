@@ -268,6 +268,15 @@ if [[ "${1:-}" == "baseline" ]]; then
     exit 0
 fi
 
+# `install-hooks`: the same gate from a terminal, as git pre-commit and
+# pre-push hooks (CR-347). Needs no engine of its own: the hooks call back here.
+if [[ "${1:-}" == "install-hooks" ]]; then
+    shift
+    source "${SCRIPT_DIR}/git-hooks.sh"
+    git_hooks_install "$PLUGIN_ROOT" "${1:-}"
+    exit $?
+fi
+
 if [[ "${1:-}" == "init" ]]; then
     shift
     INIT_PROVIDER="github"
@@ -342,12 +351,14 @@ Usage:
   craftsman-ci init [--provider github|gitlab|bitbucket|jenkins]
   craftsman-ci baseline [paths...]
   craftsman-ci export [--target agents-md|cursor|copilot|all]
+  craftsman-ci install-hooks [--force]
 
 Subcommands:
   ci        Run full CI adapter lifecycle (scan, annotate, comment, exit)
   init      Generate CI template for the specified provider
   baseline  Record what this repository already carries, so inherited debt reports without blocking
   export    Render the active rules as agent instruction files (AGENTS.md and friends)
+  install-hooks  Gate commits and pushes made outside Claude Code (git pre-commit, pre-push)
 
 Options:
   --format json|text    Output format (default: text)
