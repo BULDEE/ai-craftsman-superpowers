@@ -49,9 +49,14 @@ fi
 
 TEXT=$(cd "$WORK/repo" && bash "$ROOT_DIR/ci/craftsman-ci.sh" --config stack=symfony src 2>/dev/null)
 if [[ "$TEXT" == *"Debt: 3 marker(s), 1 without a trigger, 1 past its date"* ]]; then
-    log_pass "the text report ends with the ledger line"
+    log_pass "the text report carries the ledger line"
 else
     log_fail "text report" "$(printf '%s' "$TEXT" | tail -3)"
+fi
+if [[ "$(printf '%s\n' "$TEXT" | tail -1)" == "No issues found in "* ]]; then
+    log_pass "the count stays the last line, which pipelines read with tail -1"
+else
+    log_fail "last line" "$(printf '%s\n' "$TEXT" | tail -1)"
 fi
 
 JSON=$(cd "$WORK/repo" && bash "$ROOT_DIR/ci/craftsman-ci.sh" --format json --config stack=symfony src 2>/dev/null)

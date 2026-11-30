@@ -18,8 +18,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   no test file was written this session is told once per file (CR-350).
   Set `TEST001: block` to enforce it or `ignore` to silence it.
 - Debt ledger (CR-352): `(debt: why, until: trigger)` names what retires
-  a carried violation. `craftsman-ci` ends its report with
-  `Debt: N marker(s), M without a trigger, K past its date`, and its JSON
+  a carried violation. `craftsman-ci` prints
+  `Debt: N marker(s), M without a trigger, K past its date` just above its
+  final count, which stays the last line, and its JSON
   carries the same counts under `summary.debt`. The bare `(debt: why)`
   form keeps working, and a trigger no longer becomes the recorded reason.
 - The 15 pack knowledge files that had no frontmatter are now visible to

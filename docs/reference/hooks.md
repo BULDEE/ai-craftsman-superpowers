@@ -256,7 +256,7 @@ Or suppress multiple rules:
 
 A reason in the marker is the developer's verdict on the rule, recorded at the moment of the decision: `// craftsman-ignore: PHP002 (wrong: Doctrine proxies subclass entities)` says the rule was wrong here, `(debt: shipping Friday, see #123)` says the rule was right and the code is carried on purpose. A bare marker records no verdict.
 
-**Debt with a trigger:** `(debt: why, until: trigger)` names what retires the debt: a date (`until: 2027-03-31`), a ticket (`until: #412 merged`), an upgrade (`until: PHP 8.4`). `ci/craftsman-ci.sh` ends its report with the tree's ledger, `Debt: N marker(s), M without a trigger, K past its date`, and carries the same counts under `summary.debt` in its JSON. Only an ISO date can be judged past by a machine. The ledger informs and never fails a build: the rule already ruled when the marker went in.
+**Debt with a trigger:** `(debt: why, until: trigger)` names what retires the debt: a date (`until: 2027-03-31`), a ticket (`until: #412 merged`), an upgrade (`until: PHP 8.4`). `ci/craftsman-ci.sh` prints the tree's ledger just above its final count, `Debt: N marker(s), M without a trigger, K past its date`, and carries the same counts under `summary.debt` in its JSON. Only an ISO date can be judged past by a machine. The ledger informs and never fails a build: the rule already ruled when the marker went in.
 
 **Never ignorable:** a rule declared `never_ignorable: true` in the manifest that owns it (`SEC001`, `SEC002`, `SEC003` in `rules/core.yml`) is not silenced by any marker, on the hook, in CI or on the Hermes write gate: a secret with a comment beside it is still a secret on disk. Fix it, or scope the rule in a `.craft-rules.yml` where a human reviews the change.
 

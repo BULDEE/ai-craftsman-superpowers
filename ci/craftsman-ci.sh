@@ -1139,8 +1139,8 @@ output_text() {
     echo ""
 
     if [[ $total_violations -eq 0 && $total_warnings -eq 0 ]]; then
-        echo "No issues found in ${FILES_SCANNED} file(s)."
         _debt_line
+        echo "No issues found in ${FILES_SCANNED} file(s)."
         return
     fi
 
@@ -1179,12 +1179,13 @@ output_text() {
     done
 
     echo ""
+    # The count stays the last line: pipelines read it with tail -1.
+    _debt_line
     if [[ $total_violations -gt 0 ]]; then
         echo "x ${total_violations} violation(s), ${total_warnings} warning(s) in ${FILES_SCANNED} file(s)"
     else
         echo "! 0 violations, ${total_warnings} warning(s) in ${FILES_SCANNED} file(s)"
     fi
-    _debt_line
 }
 
 # =============================================================================
