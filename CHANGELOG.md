@@ -8,6 +8,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `craftsman-ci install-hooks [--force]`: git `pre-commit` (the staged
+  files, against `HEAD`) and `pre-push` (the files the pushed commits
+  change, against the remote) run the CI engine, so a commit made outside
+  Claude Code is judged too (CR-347). A blocking violation refuses, a
+  warning never does. An existing hook is replaced only with `--force`,
+  and kept as `<hook>.craftsman-backup`.
+- TEST001 (warn): a write that adds branch points to a source file while
+  no test file was written this session is told once per file (CR-350).
+  Set `TEST001: block` to enforce it or `ignore` to silence it.
+- Debt ledger (CR-352): `(debt: why, until: trigger)` names what retires
+  a carried violation. `craftsman-ci` ends its report with
+  `Debt: N marker(s), M without a trigger, K past its date`, and its JSON
+  carries the same counts under `summary.debt`. The bare `(debt: why)`
+  form keeps working, and a trigger no longer becomes the recorded reason.
+- The 15 pack knowledge files that had no frontmatter are now visible to
+  the doctrine lookup (CR-351): a blocked SH004, TS001 or PHP003 points
+  to the eval, any or anemic-domain doctrine its pack ships.
 - `hooks/subagent-start.sh`: a subagent receives the project's blocking
   rules before its first prompt (SubagentStart `additionalContext`), resolved
   by the same rules engine as the gate, Layers and Security first, about
@@ -25,6 +42,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   transcript: its budget is 1.5 s, and a 310 MB transcript took 5.8 s.
 
 ### Removed
+- `knowledge/design-patterns.md` and the Symfony pack's
+  `ddd-domain-design.md` and `ddd-cqrs-architecture.md`: deprecation stubs
+  that announced their removal in v4.0. Their content lives in
+  `knowledge/patterns.md` and `knowledge/ddd/`.
 - `monitors/monitors.json` and the `test-failures.log` it tailed (red team
   D7). A plugin monitor receives no exported environment, so it tailed a
   fallback file the writer never used (0 bytes on a live install). The
@@ -64,6 +85,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   load `FileChanged`, so no trusted Codex position moves.
 
 ### Fixed
+- In guided mode, a rule whose doctrine lives in a pack pointed to
+  `knowledge/packs/...`, a file that does not exist. A pack concept id is
+  now its path from the plugin root.
 - `bias-detector` honours `CRAFTSMAN_DISABLED_HOOKS` (CR-339). The hook
   profile documentation used it as its example and it never read the switch.
 
