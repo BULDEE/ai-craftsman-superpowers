@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+# =============================================================================
+# Debt ledger (CR-352, ponytail gap CG-8)
+# A `(debt: why)` marker carried code past a rule and was then visible only in
+# the local SQLite of whoever wrote it. The pipeline now counts every debt
+# marker in the tree, the ones with no trigger that would retire them, and the
+# ones whose date trigger has passed. The ledger informs, it never fails a
+# build: the rule already decided when the marker went in.
+# =============================================================================
+set -uo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT_DIR="$(dirname "$(dirname "$SCRIPT_DIR")")"
+source "$SCRIPT_DIR/../lib/test-helpers.sh"
+
+WORK="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/craftsman-debt.XXXXXX")" && pwd -P)"
+trap 'rm -rf "$WORK"' EXIT
+export HOME="$WORK/home" CLAUDE_PLUGIN_DATA="$WORK/data"
+mkdir -p "$HOME/.claude" "$WORK/repo/src"
+
+cat > "$WORK/repo/src/Carried.php" <<'EOF'
+<?php
+declare(strict_types=1);
+final class Carried
+{
+    public function setName(string $name): void {} // craftsman-ignore: PHP003 (debt: legacy form binding)
+    public function setMail(string $mail): void {} // craftsman-ignore: PHP003 (debt: shipped before the VO, until: 2020-01-31)
+    public function setRole(string $role): void {} // craftsman-ignore: PHP003 (debt: admin screen, until: #412 merged)
+    public function setNote(string $note): void {} // craftsman-ignore: PHP003 (wrong: Doctrine needs it here)
+}
+EOF
+( cd "$WORK/repo" && git init -q && git add -A && git -c user.name=t -c user.email=t@t commit -qm seed ) >/dev/null 2>&1
+
+echo ""
+echo "=== The pipeline reports the debt the tree carries ==="
+
+LEDGER=$(python3 "$ROOT_DIR/hooks/lib/debt_ledger.py" "$WORK/repo" 2>/dev/null)
+if [[ "$(jq -r '[.debt, .no_trigger, .overdue] | @tsv' <<< "$LEDGER" 2>/dev/null)" == $'3\t1\t1' ]]; then
+    log_pass "three debt markers, one without a trigger, one past its date (a wrong: verdict is not debt)"
+else
+    log_fail "ledger counts" "${LEDGER:-no output}"
+fi
+
+if [[ "$(jq -r '.markers[] | select(.until == "#412 merged") | .reason' <<< "$LEDGER" 2>/dev/null)" == "admin screen" ]]; then
+    log_pass "the trigger is read apart from the reason"
+else
+    log_fail "trigger parsing" "$(jq -c '.markers' <<< "$LEDGER" 2>/dev/null)"
+fi
+
+TEXT=$(cd "$WORK/repo" && bash "$ROOT_DIR/ci/craftsman-ci.sh" --config stack=symfony src 2>/dev/null)
+if [[ "$TEXT" == *"Debt: 3 marker(s), 1 without a trigger, 1 past its date"* ]]; then
+    log_pass "the text report ends with the ledger line"
+else
+    log_fail "text report" "$(printf '%s' "$TEXT" | tail -3)"
+fi
+
+JSON=$(cd "$WORK/repo" && bash "$ROOT_DIR/ci/craftsman-ci.sh" --format json --config stack=symfony src 2>/dev/null)
+if [[ "$(jq -r '.summary.debt | [.markers, .no_trigger, .overdue] | @tsv' <<< "$JSON" 2>/dev/null)" == $'3\t1\t1' ]]; then
+    log_pass "the JSON summary carries the ledger for the adapters"
+else
+    log_fail "json summary" "$(jq -c '.summary' <<< "$JSON" 2>/dev/null)"
+fi
+
+echo ""
+echo "=== A trigger does not leak into the recorded verdict ==="
+
+VERDICT=$(cd "$WORK/repo" && CLAUDE_PLUGIN_ROOT="$ROOT_DIR" bash -c '
+    source "$CLAUDE_PLUGIN_ROOT/hooks/lib/metrics-db.sh" >/dev/null 2>&1
+    metrics_ignore_verdict src/Carried.php PHP003' 2>/dev/null)
+if [[ "$VERDICT" == "right|legacy form binding" ]]; then
+    log_pass "a bare debt marker records its reason"
+else
+    log_fail "bare debt verdict" "$VERDICT"
+fi
+
+printf '<?php\n// craftsman-ignore: PHP002 (debt: shipped before the VO, until: 2020-01-31)\n' > "$WORK/repo/src/Due.php"
+VERDICT=$(cd "$WORK/repo" && CLAUDE_PLUGIN_ROOT="$ROOT_DIR" bash -c '
+    source "$CLAUDE_PLUGIN_ROOT/hooks/lib/metrics-db.sh" >/dev/null 2>&1
+    metrics_ignore_verdict src/Due.php PHP002' 2>/dev/null)
+if [[ "$VERDICT" == "right|shipped before the VO" ]]; then
+    log_pass "the reason stops at the trigger"
+else
+    log_fail "debt verdict with a trigger" "$VERDICT"
+fi
+
+test_summary

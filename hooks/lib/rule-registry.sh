@@ -140,7 +140,7 @@ rule_marker_advice() {
         fi
         open="${open}, ${rule}"
     done
-    [[ -n "$open" ]] && printf 'Or silence one case of %s: // craftsman-ignore: <RULE_ID> (wrong: why the rule is wrong here) or (debt: why the code stays)\n' "${open#, }"
+    [[ -n "$open" ]] && printf 'Or silence one case of %s: // craftsman-ignore: <RULE_ID> (wrong: why the rule is wrong here) or (debt: why the code stays, until: what retires it)\n' "${open#, }"
     [[ -n "$closed" ]] && printf 'No marker silences %s: fix the code.\n' "${closed#, }"
     return 0
 }

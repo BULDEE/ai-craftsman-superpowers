@@ -58,7 +58,7 @@ STRICTNESS=$(config_strictness)
 if [[ "$STRICTNESS" == "strict" && "$(printf '%s' "$INPUT" | jq -r '.stop_hook_active // false')" != "true" ]]; then
     # The marker is spelled in two parts: written whole, this file would count
     # as carrying one (ratchet `ignores`).
-    jq -n --arg open "$OPEN" --arg marker "craftsman-""ignore" '{decision: "block", reason: ("Blocking findings that writes of this session left on disk are still there:\n" + $open + "\nFix each one before you end the turn. If one must stay, say why on its line with `" + $marker + ": <RULE> (debt: why it stays)`: the write that adds the marker is judged again. If the user asked to keep it, say so in your report.")}'
+    jq -n --arg open "$OPEN" --arg marker "craftsman-""ignore" '{decision: "block", reason: ("Blocking findings that writes of this session left on disk are still there:\n" + $open + "\nFix each one before you end the turn. If one must stay, say why on its line with `" + $marker + ": <RULE> (debt: why it stays, until: what retires it)`: the write that adds the marker is judged again. If the user asked to keep it, say so in your report.")}'
     exit 0
 fi
 jq -n --arg open "$OPEN" '{systemMessage: ("craftsman: this turn ends with blocking findings still on disk:\n" + $open)}'

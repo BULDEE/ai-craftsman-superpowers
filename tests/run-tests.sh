@@ -648,6 +648,7 @@ test_craftsman_ci() {
     log_info "Testing craftsman-ci CLI (functional)"
 
     run_subtest "craftsman-ci CLI tests pass" "$SCRIPT_DIR/ci/test-craftsman-ci.sh" || true
+    run_subtest "Debt ledger tests pass" "$SCRIPT_DIR/ci/test-debt-ledger.sh" || true
 }
 
 # Test: Bias detector (functional tests)

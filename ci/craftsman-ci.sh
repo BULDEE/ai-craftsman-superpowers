@@ -1099,6 +1099,25 @@ scan_paths() {
 # Output: text format
 # =============================================================================
 # craftsman-ignore: SH002 - text formatter is a single cohesive output block
+# The debt the scanned tree carries (CR-352): `(debt: why, until: trigger)`
+# markers, the ones with no trigger and the ones whose date passed. Reported,
+# never gating: the rule already ruled when the marker went in.
+DEBT_MARKERS=0
+DEBT_NO_TRIGGER=0
+DEBT_OVERDUE=0
+_debt_ledger() {
+    command -v python3 >/dev/null 2>&1 || return 0
+    local counts
+    counts=$(python3 "$PLUGIN_ROOT/hooks/lib/debt_ledger.py" "$PWD" "${SCAN_PATHS[@]}" 2>/dev/null \
+        | jq -r '[.debt, .no_trigger, .overdue] | @tsv' 2>/dev/null) || return 0
+    [[ -n "$counts" ]] || return 0
+    IFS=$'\t' read -r DEBT_MARKERS DEBT_NO_TRIGGER DEBT_OVERDUE <<< "$counts"
+}
+
+_debt_line() {
+    echo "Debt: ${DEBT_MARKERS} marker(s), ${DEBT_NO_TRIGGER} without a trigger, ${DEBT_OVERDUE} past its date"
+}
+
 output_text() {
     local total_violations=${#V_FILES[@]}
     local total_warnings=${#W_FILES[@]}
@@ -1110,6 +1129,7 @@ output_text() {
 
     if [[ $total_violations -eq 0 && $total_warnings -eq 0 ]]; then
         echo "No issues found in ${FILES_SCANNED} file(s)."
+        _debt_line
         return
     fi
 
@@ -1153,6 +1173,7 @@ output_text() {
     else
         echo "! 0 violations, ${total_warnings} warning(s) in ${FILES_SCANNED} file(s)"
     fi
+    _debt_line
 }
 
 # =============================================================================
@@ -1219,7 +1240,8 @@ output_json() {
   "summary": {
     "files_scanned": ${FILES_SCANNED},
     "violations": ${total_violations},
-    "warnings": ${total_warnings}
+    "warnings": ${total_warnings},
+    "debt": {"markers": ${DEBT_MARKERS}, "no_trigger": ${DEBT_NO_TRIGGER}, "overdue": ${DEBT_OVERDUE}}
   },
   "violations": [${violations_json}
   ]
@@ -1247,6 +1269,7 @@ main() {
     _rebuild_registry_for_stack
     apply_changed_only
     scan_paths
+    _debt_ledger
 
     case "$FORMAT" in
         json)  output_json ;;
