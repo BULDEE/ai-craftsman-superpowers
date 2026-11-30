@@ -278,8 +278,8 @@ def _landed_lines(state: dict) -> list:
 
 def _red_run_lines(state: dict) -> list:
     runs = [run for run in state.get('failed_test_runs') or [] if isinstance(run, dict)]
-    commands = [run.get('command', '') for run in runs]
-    return [f'- red test run still unresolved: {command}' for command in [c for c in commands if c][-5:]]
+    commands = [run.get('command') for run in runs if run.get('command')]
+    return [f'- red test run still unresolved: {command}' for command in commands[-5:]]
 
 
 def _compaction_instructions(state: dict) -> str:
