@@ -55,6 +55,7 @@
 {"complexity":3,"ignores":0,"instrument":3,"max_fn_lines":20,"path":"hooks/lib/dashboard.py","reason":"CR-173: one quality score for the dashboard card and /craftsman:metrics (--score), a correction recorded as fixed counts in it"},
 {"complexity":6,"ignores":1,"instrument":3,"max_fn_lines":23,"path":"hooks/lib/debt_ledger.py","reason":"CR-352 debt ledger, new files"},
 {"complexity":12,"ignores":0,"instrument":3,"max_fn_lines":29,"path":"hooks/lib/dispatch-context.sh","reason":"CR-167: bind payload host and session before persistence; share the native store across lifecycle and caches; refuse foreign host aliases and empty cache roots. Consumer lifecycle tests and parent-store mutation witnesses cover isolation."},
+{"complexity":2,"ignores":1,"instrument":3,"max_fn_lines":9,"path":"hooks/lib/doctrine-ladder.sh","reason":"new in CR-353: write ladder"},
 {"complexity":3,"ignores":0,"instrument":3,"max_fn_lines":7,"path":"hooks/lib/exported-gate.sh","reason":"CR-310: a hook never steps aside for an exported gate rooted in its own checkout (an export written before the mark would switch itself off)"},
 {"complexity":9,"ignores":0,"instrument":3,"max_fn_lines":24,"path":"hooks/lib/git_bypass.py"},
 {"complexity":10,"ignores":0,"instrument":3,"max_fn_lines":25,"path":"hooks/lib/haiku-verify.sh","reason":"4.12.0 release review: redirections and pipes in the test-evidence grammar, background runs, Grok review allowlist, write-gate row per host trust step, and their witnesses"},

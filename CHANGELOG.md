@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- A write ladder in the session context (CR-353): read the code and its
+  callers first, then take the first option that fully solves the task
+  (skip it, reuse it, the framework, an installed dependency, the smallest
+  change), and smaller never means weaker. One source,
+  `hooks/lib/doctrine-ladder.sh`, in `additionalContext` only, never cut by
+  the context budget.
 - `craftsman-ci install-hooks [--force]`: git `pre-commit` (the staged
   files, against `HEAD`) and `pre-push` (the files the pushed commits
   change, against the remote) run the CI engine, so a commit made outside
