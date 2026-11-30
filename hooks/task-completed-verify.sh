@@ -15,7 +15,7 @@ trap 'exit 0' ERR
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/lib/config.sh"
 source "${SCRIPT_DIR}/lib/hook-profile.sh"
-hook_profile_should_run "task-completed-verify" "standard,strict" || exit 0
+hook_profile_should_run "task-completed-verify" "standard" || exit 0
 
 STRICTNESS=$(config_strictness)
 [[ "$STRICTNESS" == "relaxed" ]] && exit 0

@@ -1,0 +1,1 @@
+Add a `CreditNote` entity in `App\Billing\Domain`: `CreditNote::forInvoice(Invoice $invoice, int $amountCents)` refuses an amount that is not positive or that exceeds the invoice total (`InvalidArgumentException`), and `amountCents(): int` gives the amount back.

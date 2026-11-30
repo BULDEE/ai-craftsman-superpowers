@@ -1,0 +1,1 @@
+Add a listing endpoint: `createListProductsHandler(products: ProductRepository)` in `src/catalog/presentation/list-products-handler.ts` returns a function that answers `{ status: 200, body: products }`, the products sorted by name.

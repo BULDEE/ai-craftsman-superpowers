@@ -1,3 +1,11 @@
+---
+type: anti-pattern
+title: "Anti-Pattern: eval Usage"
+description: "`eval` re-parses its arguments as a shell command."
+tags: [bash, security]
+rules: [SH004]
+status: stable
+---
 # Anti-Pattern: eval Usage
 
 ## The Problem

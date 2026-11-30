@@ -87,7 +87,6 @@ else
 fi
 
 INVOCABLE_SECTION="$(echo "$output" | awk '/^Invoke yourself/{f=1;next} /^Suggest to the user/{f=0} f')"
-TYPED_SECTION="$(echo "$output" | awk '/^Suggest to the user/{f=1;next} /^SYNERGY/{f=0} f')"
 MISPLACED=""
 while IFS= read -r line; do
     [[ "$line" == "- "* ]] || continue
@@ -99,22 +98,49 @@ if [[ -z "${MISPLACED// /}" ]]; then
 else
     log_fail "no locked skill is listed as something the model can invoke" "locked but listed:${MISPLACED}"
 fi
+TYPED_LINE="$(echo "$output" | grep '^Suggest to the user, who types it')"
+TYPED_NAMES="$(printf '%s' "$TYPED_LINE" | grep -oE '/craftsman:[a-z-]+' | sed 's|/craftsman:||')"
 MISPLACED=""
-while IFS= read -r line; do
-    [[ "$line" == "- "* ]] || continue
-    name="${line##*/craftsman:}"; name="${name%% *}"; name="${name%%(*}"
+while IFS= read -r name; do
+    [[ -n "$name" ]] || continue
     skill_locked "$name" || MISPLACED="${MISPLACED} ${name}"
-done <<< "$TYPED_SECTION"
-if [[ -z "${MISPLACED// /}" ]]; then
-    log_pass "no model-invocable skill is hidden in the user-typed table"
+done <<< "$TYPED_NAMES"
+if [[ -n "$TYPED_NAMES" && -z "${MISPLACED// /}" ]]; then
+    log_pass "no model-invocable skill is hidden in the user-typed line"
 else
-    log_fail "no model-invocable skill is hidden in the user-typed table" "invocable but listed:${MISPLACED}"
+    log_fail "no model-invocable skill is hidden in the user-typed line" "invocable but listed:${MISPLACED}"
 fi
-if echo "$INVOCABLE_SECTION" | grep -q "/craftsman:debug" && echo "$TYPED_SECTION" | grep -q "/craftsman:refactor"; then
+if echo "$INVOCABLE_SECTION" | grep -q "/craftsman:debug" && printf '%s\n' "$TYPED_NAMES" | grep -qx "refactor"; then
     log_pass "debug is invocable and refactor is user-typed, as their frontmatter says"
 else
     log_fail "debug is invocable and refactor is user-typed, as their frontmatter says"
 fi
+AFTER_TYPED="$(echo "$output" | awk '/^Suggest to the user/{f=1;next} f && /^- /')"
+if [[ ${#TYPED_LINE} -le 350 && -z "$AFTER_TYPED" && -z "$(printf '%s\n' "$TYPED_NAMES" | sort | uniq -d)" ]]; then
+    log_pass "the user-typed commands are one line, each command once (${#TYPED_LINE} chars)"
+else
+    log_fail "user-typed line" "${#TYPED_LINE} chars, duplicates: $(printf '%s\n' "$TYPED_NAMES" | sort | uniq -d | tr '\n' ' ')"
+fi
+if [[ "$(echo "$output" | grep -c '^CRAFTSMAN COMMANDS$')" == "1" ]]; then
+    log_pass "the header is the bare title"
+else
+    log_fail "header" "$(echo "$output" | grep 'CRAFTSMAN COMMANDS')"
+fi
+SP_HOME=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-sp.XXXXXX"); mkdir -p "$SP_HOME/with/.claude/plugins/superpowers" "$SP_HOME/without"
+SYNERGY=$(HOME="$SP_HOME/with" routing_table | grep '^SYNERGY')
+if [[ "$(printf '%s\n' "$SYNERGY" | wc -l | tr -d ' ')" == "1" && ${#SYNERGY} -le 150 && "$SYNERGY" == *"/craftsman:challenge"* \
+    && -z "$(HOME="$SP_HOME/without" routing_table | grep '^SYNERGY')" ]]; then
+    log_pass "synergy is one line under 150 chars, and absent without Superpowers (${#SYNERGY} chars)"
+else
+    log_fail "synergy line" "${#SYNERGY} chars: ${SYNERGY}"
+fi
+MENU=$(HOME="$SP_HOME/without" routing_table)
+if [[ ${#MENU} -le 900 ]]; then
+    log_pass "the menu fits in 900 chars (${#MENU}, was 1,605)"
+else
+    log_fail "menu size" "${#MENU} chars"
+fi
+rm -rf "$SP_HOME"
 
 GROK_OUT=$(CRAFTSMAN_SESSION_HOST=grok routing_table)
 if echo "$GROK_OUT" | grep -q "→ /debug" && echo "$GROK_OUT" | grep -q "→ /challenge" \
@@ -123,6 +149,12 @@ if echo "$GROK_OUT" | grep -q "→ /debug" && echo "$GROK_OUT" | grep -q "→ /c
     log_pass "on Grok, skills are /name except plan, loop and workflow"
 else
     log_fail "on Grok, skills are /name except plan, loop and workflow" "$(printf '%s' "$GROK_OUT" | tr '\n' ' ' | cut -c1-240)"
+fi
+GROK_TYPED="$(printf '%s\n' "$GROK_OUT" | grep '^Suggest to the user, who types it')"
+if [[ "$GROK_TYPED" == *"/refactor"* && "$GROK_TYPED" != *"/craftsman:refactor"* && "$GROK_TYPED" == *"/craftsman:plan"* ]]; then
+    log_pass "on Grok, the user-typed line shows /name, plan stays qualified"
+else
+    log_fail "Grok user-typed line" "${GROK_TYPED}"
 fi
 
 echo ""

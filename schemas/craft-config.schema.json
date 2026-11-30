@@ -30,6 +30,11 @@
           "minimum": 0,
           "default": 4000,
           "description": "Hard cap on session-start injection. 0 disables the injection entirely."
+        },
+        "subagent_digest_skip": {
+          "type": "string",
+          "default": "Explore,Plan,claude-code-guide",
+          "description": "Subagent types that get no rule digest and no write ladder at SubagentStart, because they write nothing. Comma-separated, no spaces: the reader stops a value at its first space, so a spaced list skips fewer types, never more."
         }
       },
       "additionalProperties": false

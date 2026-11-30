@@ -43,14 +43,15 @@ def _bundles(bundle: Path):
     The packs ship anti-patterns with rules frontmatter (PY005, PY004, the Go
     and Rust ones), and a lookup confined to the core bundle never found them:
     a blocked PY005 got no pointer while its doctrine sat in the pack
-    (red team G3). Pack concepts are named from the plugin root.
+    (red team G3). Pack concepts are named by their path from the plugin
+    root, so the id plus ".md" is a file a reader can open.
     """
     yield bundle, ""
     packs = bundle.parent / "packs"
     if packs.is_dir():
         for pack_knowledge in sorted(packs.glob("*/knowledge")):
             if pack_knowledge.is_dir():
-                yield pack_knowledge, f"packs/{pack_knowledge.parent.name}/"
+                yield pack_knowledge, f"packs/{pack_knowledge.parent.name}/knowledge/"
 
 
 def _concepts(bundle: Path):

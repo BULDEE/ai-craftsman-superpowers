@@ -1,3 +1,11 @@
+---
+type: methodology
+title: "Symfony Best Practices"
+description: "Follow default flat structure: `src/`, `config/`, `templates/`, `tests/`, `public/`, `var/`, `migrations/`."
+tags: [php, symfony]
+rules: [PHP001, PHP002, PHP004, PHP005]
+status: stable
+---
 # Symfony Best Practices
 
 ## Project Structure

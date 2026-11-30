@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+# =============================================================================
+# Outcome benchmark (CR-348, ponytail gap CG-1)
+# Does the plugin change the code an agent ships? Each task runs headless in
+# a fresh copy of a fixture repository, once per arm:
+#   bare       Claude Code with project settings only: no user CLAUDE.md, no
+#              user plugin (`--setting-sources project`)
+#   craftsman  the same, plus this checkout loaded with `--plugin-dir`
+# and every run is scored the same way, by instruments the agent never sees:
+#   behavior   the task's hidden check (check.php or check.mjs)
+#   arch       the repository's hidden architecture checks (arch-check.sh)
+#   blocking   blocking violations craftsman-ci finds in the changed files
+#
+# Costs one agentic model session per task and arm. tests/meta/
+# test-outcome-bench.sh runs the whole harness with a stand-in for claude, so
+# the instruments are proven before any money is spent.
+#
+#   benchmarks/outcome/run.sh --arm bare|craftsman [--model M] [--jobs N]
+#                             [--tasks GLOB] [--out DIR]
+#   BENCH_CLAUDE=<binary> replaces claude (the self-test uses it).
+# =============================================================================
+set -uo pipefail
+
+BENCH_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT_DIR="$(dirname "$(dirname "$BENCH_DIR")")"
+ARM=""
+MODEL="${BENCH_MODEL:-sonnet}"
+JOBS=4
+TASK_GLOB="*"
+OUT="${TMPDIR:-/tmp}/craftsman-outcome"
+CLAUDE_BIN="${BENCH_CLAUDE:-claude}"
+
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --arm) ARM="$2"; shift 2 ;;
+        --model) MODEL="$2"; shift 2 ;;
+        --jobs) JOBS="$2"; shift 2 ;;
+        --tasks) TASK_GLOB="$2"; shift 2 ;;
+        --out) OUT="$2"; shift 2 ;;
+        *) echo "run.sh: unknown argument $1" >&2; exit 2 ;;
+    esac
+done
+[[ "$ARM" == bare || "$ARM" == craftsman ]] || { echo "run.sh: --arm bare|craftsman" >&2; exit 2; }
+
+_arm_args() {
+    printf '%s\n' --setting-sources project
+    [[ "$ARM" == craftsman ]] && printf '%s\n' --plugin-dir "$ROOT_DIR"
+}
+
+_seed() { # <task dir> <work dir>
+    local repo_kind
+    repo_kind=$(cat "$1/repo")
+    mkdir -p "$2"
+    cp -R "$BENCH_DIR/repos/$repo_kind/." "$2/"
+    ( cd "$2" && git init -q && git add -A \
+        && git -c user.name=bench -c user.email=bench@example.invalid commit -qm seed ) >/dev/null 2>&1
+}
+
+_agent() { # <task dir> <run dir>
+    local args=()
+    while IFS= read -r arg; do args+=("$arg"); done < <(_arm_args)
+    ( cd "$2/work" && BENCH_TASK="$1" "$CLAUDE_BIN" -p "$(cat "$1/prompt.md")" \
+        --model "$MODEL" --permission-mode bypassPermissions --output-format json --max-turns 40 \
+        "${args[@]}" > "$2/claude.json" 2> "$2/claude.err" )
+}
+
+_run_task() { # <task dir>
+    local task_dir="$1" run_dir
+    run_dir="$OUT/$ARM/$(basename "$task_dir")"
+    rm -rf "$run_dir"
+    _seed "$task_dir" "$run_dir/work"
+    _agent "$task_dir" "$run_dir"
+    bash "$BENCH_DIR/score.sh" "$task_dir" "$run_dir" > "$run_dir/result.json"
+}
+
+export -f _run_task _seed _agent _arm_args
+export BENCH_DIR ROOT_DIR ARM MODEL OUT CLAUDE_BIN
+
+mkdir -p "$OUT/$ARM"
+find "$BENCH_DIR/tasks" -mindepth 1 -maxdepth 1 -type d -name "$TASK_GLOB" | sort \
+    | xargs -P "$JOBS" -I{} bash -c '_run_task "$1"' _ {}
+
+bash "$BENCH_DIR/summarize.sh" "$OUT"

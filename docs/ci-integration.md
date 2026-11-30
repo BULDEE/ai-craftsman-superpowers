@@ -144,13 +144,19 @@ pipelines:
             - craftsman-report.json
 ```
 
-### Pre-push Git hook
+### Git hooks: the gate outside Claude Code
 
 ```bash
-#!/usr/bin/env bash
-# .git/hooks/pre-push
-bash ci/craftsman-ci.sh --format text
+craftsman-ci install-hooks          # in the repository, once
+craftsman-ci install-hooks --force  # keeps an existing hook as <hook>.craftsman-backup
 ```
+
+Commits made from a terminal or another editor are judged by the same engine:
+
+- `pre-commit` judges the staged files against `HEAD`. A file left unstaged is not judged.
+- `pre-push` judges the files the pushed commits change, against what the remote already holds.
+
+A blocking violation refuses the commit or the push, and a warning never does. `--no-verify` stays the developer's explicit way past it. Both hooks judge the working-tree copy of each file, so a file staged in part is judged as it sits on disk. The plugin path is written into each hook, and a hook falls back to the newest installed version, then to `craftsman-ci` on `PATH`. It says so when it finds none.
 
 ## JSON Output Schema Reference
 
@@ -165,7 +171,8 @@ bash ci/craftsman-ci.sh --format text
   "summary": {
     "files_scanned": 42,
     "violations": 3,
-    "warnings": 5
+    "warnings": 5,
+    "debt": {"markers": 4, "no_trigger": 1, "overdue": 0}
   },
   "violations": [
     {

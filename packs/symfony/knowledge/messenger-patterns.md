@@ -1,3 +1,10 @@
+---
+type: methodology
+title: "Symfony Messenger Patterns"
+description: "Messages are plain data objects. Handlers contain logic via type-hinted `__invoke()`."
+tags: [php, messaging]
+status: stable
+---
 # Symfony Messenger Patterns
 
 ## Architecture

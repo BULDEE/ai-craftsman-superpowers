@@ -47,7 +47,7 @@ rules_init "$ROOT_DIR" ""
 
 _dogfood_files() {
     {
-        find "$ROOT_DIR/hooks" "$ROOT_DIR/ci" "$ROOT_DIR/adapters" "$ROOT_DIR/scripts" "$ROOT_DIR/.github/scripts" \
+        find "$ROOT_DIR/hooks" "$ROOT_DIR/ci" "$ROOT_DIR/adapters" "$ROOT_DIR/scripts" "$ROOT_DIR/.github/scripts" "$ROOT_DIR/benchmarks" \
              "$ROOT_DIR"/packs/*/hooks "$ROOT_DIR"/packs/*/scripts "$ROOT_DIR"/packs/*/static-analysis \
              "$ROOT_DIR"/packs/*/knowledge/canonical \
             -type f \( -name '*.sh' -o -name '*.py' \) 2>/dev/null
@@ -96,7 +96,7 @@ done < <(_dogfood_files)
 # and is not walked here is a directory the plugin's rules do not reach.
 UNWALKED=$(find "$ROOT_DIR" -type f \( -name '*.sh' -o -name '*.py' \) 2>/dev/null \
     | grep -v -E "/(tests|examples|graphify-out|node_modules|\.git|__pycache__)/" \
-    | grep -v -E "^$ROOT_DIR/(hooks|ci|adapters|scripts|\.github/scripts|packs/[^/]+/(hooks|scripts|static-analysis|knowledge/canonical))/" \
+    | grep -v -E "^$ROOT_DIR/(hooks|ci|adapters|scripts|benchmarks|\.github/scripts|packs/[^/]+/(hooks|scripts|static-analysis|knowledge/canonical))/" \
     | grep -v -E "^$ROOT_DIR/[^/]+\.(sh|py)$" || true)
 if [[ -z "$UNWALKED" ]]; then
     log_pass "every shipped shell and python file is in the dogfood scope"

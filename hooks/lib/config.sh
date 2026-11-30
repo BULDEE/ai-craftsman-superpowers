@@ -376,6 +376,14 @@ config_session_start_max_chars() {
     [[ "$v" =~ ^[0-9]+$ ]] && echo "$v" || echo "4000"
 }
 
+# Subagent types that write nothing and so get no digest (CR-354), as a
+# comma-separated list without spaces. The YAML reader stops a value at its
+# first space, so "Explore, Plan" reads as "Explore,": a digest sent, never
+# one withheld.
+config_subagent_digest_skip_csv() {
+    _config_resolve_nested "context_budget" "subagent_digest_skip" "Explore,Plan,claude-code-guide" | tr -d ' "'"'"
+}
+
 # Comma-separated list of disabled hook ids from hooks.disabled (inline form:
 # disabled: [a, b]). Merged with CRAFTSMAN_DISABLED_HOOKS by hook-profile.sh.
 #

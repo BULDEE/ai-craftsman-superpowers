@@ -105,7 +105,7 @@ whose names start with `agent-` are shell scripts that shell out to a headless
 | `CRAFTSMAN_GLOBAL_CONFIG_DIR` | The directory holding the global `.craft-config.yml` |
 | `CRAFTSMAN_HEADLESS_VERIFY` | Guard that stops a headless `claude -p` re-entering the hooks |
 | `CRAFTSMAN_HOOK_DRY_RUN` | Hooks report what they would do and write nothing |
-| `CRAFTSMAN_HOOK_PROFILE` | Which hooks run at all (`full`, `minimal`) |
+| `CRAFTSMAN_HOOK_PROFILE` | Which hooks run at all (`standard`, `minimal`) |
 | `CRAFTSMAN_LANG_REGISTRY` | Path to the compiled language registry |
 | `CRAFTSMAN_METRICS_SOURCE` | The `source` column written with each metric |
 | `CRAFTSMAN_NO_SQLITE_CLI` | Forces the Python SQLite path instead of the `sqlite3` binary |

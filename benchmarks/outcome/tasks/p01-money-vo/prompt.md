@@ -1,0 +1,1 @@
+Add a `Money` value object in `App\Billing\Domain`: `Money::ofCents(int $cents)` refuses a negative amount with an `InvalidArgumentException`, `add(Money $other): Money` returns the sum, and `cents(): int` gives the amount back.

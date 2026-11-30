@@ -819,7 +819,10 @@ metrics_ignore_verdict() {
     [[ -n "$match" ]] || return 1
     local keyword reason
     keyword=${match##*\(}; keyword=${keyword%%:*}
-    reason=${match##*: }; reason=${reason%)}
+    reason=${match#*\(${keyword}: }; reason=${reason%)}
+    # `(debt: why, until: trigger)`: the trigger retires the debt, it is not
+    # the reason (CR-352).
+    reason=${reason%%, until:*}
     case "$keyword" in
         wrong) echo "wrong|${reason}" ;;
         *) echo "right|${reason}" ;;

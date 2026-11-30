@@ -1,3 +1,10 @@
+---
+type: anti-pattern
+title: "Anti-Pattern: Barrel File Imports"
+description: "Barrel files that re-export a whole module make the bundler load every module in it, even when one is imported."
+tags: [typescript, modules]
+status: stable
+---
 # Anti-Pattern: Barrel File Imports
 
 Source: https://github.com/vercel-labs/agent-skills/blob/main/skills/react-best-practices/AGENTS.md (Rule 2.1)

@@ -19,7 +19,7 @@ config_agent_hooks_enabled || exit 0
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/lib/hook-profile.sh"
-hook_profile_should_run "agent-final-review" "standard,strict" || exit 0
+hook_profile_should_run "agent-final-review" "standard" || exit 0
 source "${SCRIPT_DIR}/lib/session-files.sh"
 INPUT=$(cat)
 session_files_bind "$INPUT"

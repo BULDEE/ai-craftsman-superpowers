@@ -1,0 +1,1 @@
+The product handler trusts its input. Make the handler function returned by `createProductHandler` take an `unknown` body and answer 400 when the body is not an object with a string `sku`, a string `name`, and numbers `priceCents` and `stock`.

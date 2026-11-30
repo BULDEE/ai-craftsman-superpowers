@@ -1,3 +1,10 @@
+---
+type: anti-pattern
+title: "Anti-Pattern: Inline / Nested Component Definitions"
+description: "A component defined inside another is a new component type on every render, so React remounts it and loses its state."
+tags: [react, components]
+status: stable
+---
 # Anti-Pattern: Inline / Nested Component Definitions
 
 Source: https://github.com/vercel-labs/agent-skills/blob/main/skills/react-best-practices/AGENTS.md (Rule 5.4)

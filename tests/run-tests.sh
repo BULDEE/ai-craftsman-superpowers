@@ -648,6 +648,9 @@ test_craftsman_ci() {
     log_info "Testing craftsman-ci CLI (functional)"
 
     run_subtest "craftsman-ci CLI tests pass" "$SCRIPT_DIR/ci/test-craftsman-ci.sh" || true
+    run_subtest "Debt ledger tests pass" "$SCRIPT_DIR/ci/test-debt-ledger.sh" || true
+    run_subtest "Git hook gate tests pass" "$SCRIPT_DIR/ci/test-git-hooks.sh" || true
+    run_subtest "Untested-logic advisory tests pass" "$SCRIPT_DIR/core/test-untested-logic.sh" || true
 }
 
 # Test: Bias detector (functional tests)
@@ -712,6 +715,7 @@ test_session_metrics() {
     run_subtest "Release path tests pass" "$SCRIPT_DIR/meta/test-release.sh" || true
     run_subtest "CI gate holds every job tests pass" "$SCRIPT_DIR/meta/test-ci-gate.sh" || true
     run_subtest "Fresh install from the built archive passes" "$SCRIPT_DIR/meta/test-fresh-install.sh" || true
+    run_subtest "Outcome benchmark instruments hold" "$SCRIPT_DIR/meta/test-outcome-bench.sh" || true
     run_subtest "Turn budget delivery tests pass" "$SCRIPT_DIR/core/test-turn-budget.sh" || true
 
     run_subtest "Suite isolation audit" "$SCRIPT_DIR/core/test-suite-isolation.sh" || true

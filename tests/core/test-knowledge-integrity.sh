@@ -48,21 +48,20 @@ for rel in "${EXPECTED_FILES[@]}"; do
 done
 
 # -----------------------------------------------------------------------------
-# 2. Deprecation stubs are in place and marked deprecated
+# 2. No deprecation promise outlives its version
+# A stub that says "will be removed in vX" and is still shipped past vX is a
+# promise the plugin does not keep: three of them sat from v3.6.0 to v4.19.
 # -----------------------------------------------------------------------------
-STUBS=(
-    "${KNOWLEDGE_DIR}/design-patterns.md"
-    "${ROOT_DIR}/packs/symfony/knowledge/ddd-domain-design.md"
-    "${ROOT_DIR}/packs/symfony/knowledge/ddd-cqrs-architecture.md"
-)
-for stub in "${STUBS[@]}"; do
-    name="$(basename "$(dirname "$stub")")/$(basename "$stub")"
-    if [[ -f "$stub" ]] && grep -qiE 'deprecated|moved|merged' "$stub"; then
-        log_pass "deprecation stub present: ${name}"
-    else
-        log_fail "stub missing or not marked deprecated" "${name}"
-    fi
-done
+PLUGIN_VERSION=$(jq -r .version "${ROOT_DIR}/.claude-plugin/plugin.json")
+OVERDUE=$(grep -rhoE 'removed in v[0-9]+(\.[0-9]+)*' "$KNOWLEDGE_DIR" "${ROOT_DIR}"/packs/*/knowledge 2>/dev/null \
+    | sed -E 's/.*v//' | while IFS= read -r due; do
+        [[ "$(printf '%s\n%s\n' "$due" "$PLUGIN_VERSION" | sort -V | head -1)" == "$due" ]] && echo "$due"
+    done)
+if [[ -z "$OVERDUE" ]]; then
+    log_pass "no knowledge file outlives its announced removal (v${PLUGIN_VERSION})"
+else
+    log_fail "knowledge kept past its announced removal" "$(echo "$OVERDUE" | tr '\n' ' ')"
+fi
 
 # -----------------------------------------------------------------------------
 # 3. No em-dash (U+2014) anywhere in knowledge/ (copywriting rule)
@@ -75,7 +74,7 @@ else
 fi
 
 # -----------------------------------------------------------------------------
-# 4. No live reference to design-patterns.md outside the stub itself
+# 4. No live reference to the removed design-patterns.md
 # -----------------------------------------------------------------------------
 LIVE_REFS=$(grep -rl 'design-patterns\.md\|\[\[design-patterns\]\]' \
     "${ROOT_DIR}/commands" "${ROOT_DIR}/agents" "${ROOT_DIR}/hooks" "${ROOT_DIR}/packs" 2>/dev/null \

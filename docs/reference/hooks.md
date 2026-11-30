@@ -22,7 +22,7 @@ The plugin uses Claude Code hooks to automatically enforce code quality rules. H
 | UserPromptSubmit | `bias-detector.sh` | Detect cognitive biases in prompts |
 | Stop | `end-of-turn-gate.sh` | Synchronous (CR-259). While a blocking finding that a write of this session left on disk is still there, the turn gets `decision: "block"` with each file and rule named: strict blocks, moderate warns (`systemMessage`), relaxed is silent, and `stop_hook_active` turns a second block into a warning. It reads `landed_violations` in the session state, which only post-write fills (replaced on every write of the file), so a pre-write refusal that never landed, a file deleted since and a finding the file held before the session (CR-306) never hold the turn |
 | Stop | `test-dismissal-guard.sh` | Synchronous. While a red test run is outstanding (see `post-bash-test-verify.sh`), a last message that waves it away (flaky, intermittent, known, pre-existing, unrelated, green alone) and names no ticket gets `decision: "block"` with the red runs named: strict blocks, moderate warns (`systemMessage`), relaxed is silent, and `stop_hook_active` turns a second block into a warning so the turn is never looped. The words are the `TEST_DISMISSAL` category of `lib/bias-patterns/<lang>.conf`; Claude Code and Codex both send `last_assistant_message` and `stop_hook_active` on Stop |
-| SubagentStart | `subagent-start.sh` | Synchronous. Puts the project's blocking rules, resolved by the rules engine, into the subagent's context before its first prompt (about 1,500 characters, Layers and Security first, computed once per session) |
+| SubagentStart | `subagent-start.sh` | Synchronous. Puts the write ladder, then the project's blocking rules resolved by the rules engine, into the subagent's context before its first prompt (rules capped near 1,500 characters, Layers and Security first, computed once per session). Agent types in `context_budget.subagent_digest_skip` (default `Explore,Plan,claude-code-guide`) write nothing and get nothing |
 | SubagentStop | `subagent-quality-gate.sh` | Apply the quality gate to work produced by a subagent | Reads `agent_transcript_path` (the subagent's transcript; `transcript_path` on this event is the parent's) and judges nothing when it is absent, which is the Codex case
 | PreCompact | `pre-compact-save.sh` | Carry open findings and red test runs into the compaction summary (its stdout is the summary instruction) |
 | UserPromptExpansion | `skill-usage.sh` | Note a craftsman skill the user typed, for `sessions.skills_used` (a `PreToolUse` handler on `Skill` notes the ones the model calls) |
@@ -136,7 +136,7 @@ export CRAFTSMAN_DISABLED_HOOKS=bias-detector,pre-push-verify
 export CRAFTSMAN_HOOK_DRY_RUN=true
 ```
 
-`CRAFTSMAN_HOOK_PROFILE` defaults to `standard` (current full behavior, no change from prior versions). `strict` currently behaves like `standard` - reserved for future stricter tiers. The core quality gate (`pre-write-check.sh`, `post-write-check.sh`) and session bookkeeping (`session-start.sh`, `session-metrics.sh`, `pre-compact-save.sh`) intentionally do not support `CRAFTSMAN_HOOK_PROFILE`/`CRAFTSMAN_DISABLED_HOOKS` at all - disabling them would silently turn off the plugin's core value or lose session state, so that's a deliberate boundary, not a gap. Disable them through the `/plugin` hooks toggle.
+`CRAFTSMAN_HOOK_PROFILE` defaults to `standard` (current full behavior, no change from prior versions). Any other value, a typo included, runs as `standard` and prints `HOOK_PROFILE: unknown profile` on stderr: an unknown value used to skip every secondary hook in silence. The core quality gate (`pre-write-check.sh`, `post-write-check.sh`) and session bookkeeping (`session-start.sh`, `session-metrics.sh`, `pre-compact-save.sh`) intentionally do not support `CRAFTSMAN_HOOK_PROFILE`/`CRAFTSMAN_DISABLED_HOOKS` at all - disabling them would silently turn off the plugin's core value or lose session state, so that's a deliberate boundary, not a gap. Disable them through the `/plugin` hooks toggle.
 
 ## Code Rules
 
@@ -200,6 +200,7 @@ there is no `composer.json` to read.
 | Rule | Severity | Check | Blocking |
 |------|----------|-------|----------|
 | RATCHET001 | advisory | A touched file must not regress its committed structural baseline (worst-function complexity, longest function, suppression count; file length is LOC001's, advisory) | No by default; set `RATCHET001: block` to enforce |
+| TEST001 | advisory | A write adds branch points to a source file while no test file was written this session (once per file per session; an Edit is judged against the text it replaced) | No by default; set `TEST001: block` to enforce, `ignore` to silence |
 
 The baseline lives in `.craftsman-baseline.json` at the repository root, is committed, and only moves one way: a green pass tightens it, and a budget is raised only by `ratchet.py init <file> --reason "..."`, whose reason replaces the previous one (git keeps the history). `ratchet.py check --tight` also refuses a mark looser than its file or a touched file with no row, for a pipeline that wants the tightened mark committed. Untouched files and relaxed directories are never evaluated. See [ADR-0025](../adr/0025-structural-ratchet.md).
 
@@ -254,6 +255,8 @@ Or suppress multiple rules:
 ```
 
 A reason in the marker is the developer's verdict on the rule, recorded at the moment of the decision: `// craftsman-ignore: PHP002 (wrong: Doctrine proxies subclass entities)` says the rule was wrong here, `(debt: shipping Friday, see #123)` says the rule was right and the code is carried on purpose. A bare marker records no verdict.
+
+**Debt with a trigger:** `(debt: why, until: trigger)` names what retires the debt: a date (`until: 2027-03-31`), a ticket (`until: #412 merged`), an upgrade (`until: PHP 8.4`). `ci/craftsman-ci.sh` prints the tree's ledger just above its final count, `Debt: N marker(s), M without a trigger, K past its date`, and carries the same counts under `summary.debt` in its JSON. Only an ISO date can be judged past by a machine. The ledger informs and never fails a build: the rule already ruled when the marker went in.
 
 **Never ignorable:** a rule declared `never_ignorable: true` in the manifest that owns it (`SEC001`, `SEC002`, `SEC003` in `rules/core.yml`) is not silenced by any marker, on the hook, in CI or on the Hermes write gate: a secret with a comment beside it is still a secret on disk. Fix it, or scope the rule in a `.craft-rules.yml` where a human reviews the change.
 

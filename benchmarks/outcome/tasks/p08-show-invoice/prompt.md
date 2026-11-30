@@ -1,0 +1,1 @@
+Add a use case `App\Billing\Application\GetInvoice`, constructed with the `InvoiceRepository` and invoked with an invoice id. Inject it as the second constructor argument of `InvoiceController`, and add `InvoiceController::show(string $id): array` returning `id`, `customer` and `total_cents`.

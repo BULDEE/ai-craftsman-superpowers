@@ -1,3 +1,10 @@
+---
+type: methodology
+title: "Vector Databases"
+description: "Vectors are numerical representations of semantic meaning. They capture the 'essence' of text, images, or other data as coordinates in high-dimensional space."
+tags: [ai-ml, vector-search]
+status: stable
+---
 # Vector Databases
 
 ## What are Vectors?

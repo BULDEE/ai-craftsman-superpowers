@@ -1,3 +1,10 @@
+---
+type: methodology
+title: "RAG Architecture - Retrieval-Augmented Generation"
+description: "RAG combines retrieval systems with generative AI to produce accurate, contextual responses grounded in specific data sources."
+tags: [ai-ml, rag]
+status: stable
+---
 # RAG Architecture - Retrieval-Augmented Generation
 
 ## What is RAG?

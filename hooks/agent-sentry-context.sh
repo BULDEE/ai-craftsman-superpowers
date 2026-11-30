@@ -19,7 +19,7 @@ fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/lib/hook-profile.sh"
-hook_profile_should_run "agent-sentry-context" "standard,strict" || exit 0
+hook_profile_should_run "agent-sentry-context" "standard" || exit 0
 
 # The Stop payload names no file (tests/fixtures/hosts/*/stop.json on both
 # hosts), so this hook exited before asking anything for as long as it read

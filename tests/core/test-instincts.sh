@@ -437,10 +437,10 @@ export HOME="$_ORIG_HOME"
 cd "$SUITE_PWD"
 
 # Schema file is valid JSON
-if jq -e '.properties.context_budget' "$ROOT_DIR/schemas/craft-config.schema.json" >/dev/null 2>&1; then
-    log_pass "craft-config.schema.json valid and covers context_budget"
+if jq -e '.properties.context_budget.properties.subagent_digest_skip.type == "string"' "$ROOT_DIR/schemas/craft-config.schema.json" >/dev/null 2>&1; then
+    log_pass "craft-config.schema.json valid, covers context_budget and its subagent_digest_skip"
 else
-    log_fail "config schema" "invalid JSON or missing context_budget"
+    log_fail "config schema" "invalid JSON, or context_budget.subagent_digest_skip missing"
 fi
 
 rm -rf "$TEST_DIR"

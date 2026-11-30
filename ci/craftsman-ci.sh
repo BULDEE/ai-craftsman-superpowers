@@ -268,6 +268,15 @@ if [[ "${1:-}" == "baseline" ]]; then
     exit 0
 fi
 
+# `install-hooks`: the same gate from a terminal, as git pre-commit and
+# pre-push hooks (CR-347). Needs no engine of its own: the hooks call back here.
+if [[ "${1:-}" == "install-hooks" ]]; then
+    shift
+    source "${SCRIPT_DIR}/git-hooks.sh"
+    git_hooks_install "$PLUGIN_ROOT" "${1:-}"
+    exit $?
+fi
+
 if [[ "${1:-}" == "init" ]]; then
     shift
     INIT_PROVIDER="github"
@@ -342,12 +351,14 @@ Usage:
   craftsman-ci init [--provider github|gitlab|bitbucket|jenkins]
   craftsman-ci baseline [paths...]
   craftsman-ci export [--target agents-md|cursor|copilot|all]
+  craftsman-ci install-hooks [--force]
 
 Subcommands:
   ci        Run full CI adapter lifecycle (scan, annotate, comment, exit)
   init      Generate CI template for the specified provider
   baseline  Record what this repository already carries, so inherited debt reports without blocking
   export    Render the active rules as agent instruction files (AGENTS.md and friends)
+  install-hooks  Gate commits and pushes made outside Claude Code (git pre-commit, pre-push)
 
 Options:
   --format json|text    Output format (default: text)
@@ -1099,6 +1110,25 @@ scan_paths() {
 # Output: text format
 # =============================================================================
 # craftsman-ignore: SH002 - text formatter is a single cohesive output block
+# The debt the scanned tree carries (CR-352): `(debt: why, until: trigger)`
+# markers, the ones with no trigger and the ones whose date passed. Reported,
+# never gating: the rule already ruled when the marker went in.
+DEBT_MARKERS=0
+DEBT_NO_TRIGGER=0
+DEBT_OVERDUE=0
+_debt_ledger() {
+    command -v python3 >/dev/null 2>&1 || return 0
+    local counts
+    counts=$(python3 "$PLUGIN_ROOT/hooks/lib/debt_ledger.py" "$PWD" "${SCAN_PATHS[@]}" 2>/dev/null \
+        | jq -r '[.debt, .no_trigger, .overdue] | @tsv' 2>/dev/null) || return 0
+    [[ -n "$counts" ]] || return 0
+    IFS=$'\t' read -r DEBT_MARKERS DEBT_NO_TRIGGER DEBT_OVERDUE <<< "$counts"
+}
+
+_debt_line() {
+    echo "Debt: ${DEBT_MARKERS} marker(s), ${DEBT_NO_TRIGGER} without a trigger, ${DEBT_OVERDUE} past its date"
+}
+
 output_text() {
     local total_violations=${#V_FILES[@]}
     local total_warnings=${#W_FILES[@]}
@@ -1109,6 +1139,7 @@ output_text() {
     echo ""
 
     if [[ $total_violations -eq 0 && $total_warnings -eq 0 ]]; then
+        _debt_line
         echo "No issues found in ${FILES_SCANNED} file(s)."
         return
     fi
@@ -1148,6 +1179,8 @@ output_text() {
     done
 
     echo ""
+    # The count stays the last line: pipelines read it with tail -1.
+    _debt_line
     if [[ $total_violations -gt 0 ]]; then
         echo "x ${total_violations} violation(s), ${total_warnings} warning(s) in ${FILES_SCANNED} file(s)"
     else
@@ -1219,7 +1252,8 @@ output_json() {
   "summary": {
     "files_scanned": ${FILES_SCANNED},
     "violations": ${total_violations},
-    "warnings": ${total_warnings}
+    "warnings": ${total_warnings},
+    "debt": {"markers": ${DEBT_MARKERS}, "no_trigger": ${DEBT_NO_TRIGGER}, "overdue": ${DEBT_OVERDUE}}
   },
   "violations": [${violations_json}
   ]
@@ -1247,6 +1281,7 @@ main() {
     _rebuild_registry_for_stack
     apply_changed_only
     scan_paths
+    _debt_ledger
 
     case "$FORMAT" in
         json)  output_json ;;

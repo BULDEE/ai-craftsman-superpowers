@@ -6,7 +6,10 @@
 # for a trivial change".
 #
 # Env vars (read fresh on every call, no caching - cheap string ops only):
-#   CRAFTSMAN_HOOK_PROFILE   minimal | standard (default) | strict
+#   CRAFTSMAN_HOOK_PROFILE   minimal | standard (default). Any other value runs
+#                            as standard and says so on stderr (CR-356): a typo,
+#                            or `full`, which SECURITY.md once advertised, used to
+#                            skip every secondary hook in silence.
 #   CRAFTSMAN_DISABLED_HOOKS comma-separated hook ids, e.g. "bias-detector,pre-push-verify"
 #   CRAFTSMAN_HOOK_DRY_RUN   true|false (default false) - log skip decisions to stderr
 #
@@ -16,7 +19,7 @@
 #
 # Profile tiers a hook can declare (2nd arg, comma-separated):
 #   always            - never skipped by profile (only by CRAFTSMAN_DISABLED_HOOKS)
-#   standard,strict    - skipped when profile=minimal (secondary/costed hooks)
+#   standard          - skipped when profile=minimal (secondary/costed hooks)
 # =============================================================================
 
 # Ensure the config lib (hooks.disabled parsing) is available even for hooks
@@ -47,11 +50,25 @@ _hook_profile_is_disabled() {
     return 0
 }
 
+# minimal or standard, nothing else: an unknown value would match no tier a
+# hook declares, and a guard that never runs is the one outcome a profile
+# must not produce.
+_hook_profile_resolve() {
+    case "${CRAFTSMAN_HOOK_PROFILE:-standard}" in
+        minimal) echo minimal ;;
+        standard) echo standard ;;
+        *)
+            echo "HOOK_PROFILE: unknown profile '${CRAFTSMAN_HOOK_PROFILE}', running as standard" >&2
+            echo standard
+            ;;
+    esac
+}
+
 hook_profile_should_run() {
     local hook_id="$1"
-    local applicable_profiles="${2:-always}"
-    local profile="${CRAFTSMAN_HOOK_PROFILE:-standard}"
+    local applicable_profiles="${2:-always}" profile
     local dry_run="${CRAFTSMAN_HOOK_DRY_RUN:-false}"
+    profile=$(_hook_profile_resolve)
 
     # Explicit per-hook opt-out always wins, regardless of profile
     if _hook_profile_is_disabled "$hook_id" "$dry_run"; then

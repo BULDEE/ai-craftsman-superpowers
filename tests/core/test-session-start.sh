@@ -116,6 +116,52 @@ else
 fi
 rm -rf "$RISK_HOME"
 
+# CR-353: the session context says how to write, from one source, and no
+# budget cut removes it.
+source "$ROOT_DIR/hooks/lib/doctrine-ladder.sh"
+LADDER=$(doctrine_ladder)
+LADDER_HOME=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-ladder.XXXXXX"); mkdir -p "$LADDER_HOME/.claude"
+ladder_ctx=$(echo '{}' | HOME="$LADDER_HOME" bash "$ROOT_DIR/hooks/session-start.sh" 2>/dev/null | jq -r '.hookSpecificOutput.additionalContext // empty')
+if [[ -n "$LADDER" && "$ladder_ctx" == *"$LADDER"* && ${#LADDER} -le 700 ]]; then
+    log_pass "the session context carries the write ladder verbatim (${#LADDER} chars)"
+else
+    log_fail "write ladder" "absent, altered, or over 700 chars (${#LADDER})"
+fi
+if [[ "$LADDER" == *"Smaller never means weaker"*"Value Objects"* && "$LADDER" != *[Ll]azy* && "$LADDER" != *"type conversion"* ]]; then
+    log_pass "the ladder protects Value Objects and carries no lazy framing"
+else
+    log_fail "ladder doctrine" "guard sentence missing, or a banned phrase is present"
+fi
+ladder_sys=$(echo '{}' | HOME="$LADDER_HOME" bash "$ROOT_DIR/hooks/session-start.sh" 2>/dev/null | jq -r '.systemMessage // empty')
+if [[ -n "$ladder_sys" && "$ladder_sys" != *"How to write here"* ]]; then
+    log_pass "the ladder reaches the model, not the user's terminal"
+else
+    log_fail "ladder channel" "the ladder is in systemMessage"
+fi
+printf 'context_budget:\n  session_start_max_chars: 600\n' > "$LADDER_HOME/.claude/.craft-config.yml"
+tight_ctx=$(echo '{}' | HOME="$LADDER_HOME" bash "$ROOT_DIR/hooks/session-start.sh" 2>/dev/null | jq -r '.hookSpecificOutput.additionalContext // empty')
+if [[ "$tight_ctx" == *"$LADDER"* && "$tight_ctx" != *"CRAFTSMAN COMMANDS"* ]]; then
+    log_pass "under a 600-char budget the menu goes and the ladder stays whole"
+else
+    log_fail "ladder under budget" "ladder cut, or the menu survived a budget smaller than the head"
+fi
+rm -rf "$LADDER_HOME"
+
+# CR-353: with the menu folded, behavior outweighs the menu. Measured against
+# the menu and not the whole context: the status line grows with the
+# machine's healthcheck (2,372 characters on a CI runner, 1,946 locally).
+SHARE_HOME=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-share.XXXXXX"); mkdir -p "$SHARE_HOME/.claude"
+share_ctx=$(echo '{}' | HOME="$SHARE_HOME" bash "$ROOT_DIR/hooks/session-start.sh" 2>/dev/null | jq -r '.hookSpecificOutput.additionalContext // empty')
+risk_text=$(printf '%s' "$share_ctx" | grep -o 'A turn that wrote code ends with one line: [^|]*')
+menu_text="${share_ctx#*CRAFTSMAN COMMANDS}"
+share=$(( (${#LADDER} + ${#risk_text}) * 100 / (${#LADDER} + ${#risk_text} + ${#menu_text} + 1) ))
+if [[ -n "$risk_text" && "$share_ctx" == *"CRAFTSMAN COMMANDS"* && "$share" -ge 45 ]]; then
+    log_pass "behavior is ${share} percent of behavior plus menu (menu ${#menu_text} chars)"
+else
+    log_fail "behavioral share" "${share} percent, menu ${#menu_text} chars"
+fi
+rm -rf "$SHARE_HOME"
+
 # Test: the reporting skills read the bridge instead of hardcoding the fallback.
 # The fallback path may still appear, but only as the `|| echo` arm of a bridge
 # read: any line naming it without also naming the bridge is a hardcoded query.

@@ -14,4 +14,4 @@ Curated engineering doctrine consumed by the craftsman plugin's skills, agents, 
 - Legacy: legacy/taking-over-legacy, legacy/characterization-testing, legacy/legacy-techniques, legacy/strangler-fig, legacy/communicating-tech-debt
 - Refactoring: refactoring/code-smells, refactoring/mikado-method, refactoring/refactoring-campaigns, refactoring/refactoring-katas
 - Anti-patterns: anti-patterns/anemic-domain, anti-patterns/god-object, anti-patterns/primitive-obsession, anti-patterns/setter-abuse, anti-patterns/singleton-abuse, anti-patterns/sync-in-async
-- Reference: patterns, design-patterns, stack-specifics, tooling-integration, agent-3p-pattern
+- Reference: patterns, stack-specifics, tooling-integration, agent-3p-pattern

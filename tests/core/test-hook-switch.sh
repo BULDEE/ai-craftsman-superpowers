@@ -44,4 +44,42 @@ for id in $HOOKS; do
     fi
 done
 
+echo ""
+echo "=== An unknown profile never disarms a secondary hook (CR-356) ==="
+
+profile_runs() {
+    ( unset CRAFTSMAN_DISABLED_HOOKS CRAFTSMAN_HOOK_DRY_RUN
+      if [[ "$1" == "-" ]]; then unset CRAFTSMAN_HOOK_PROFILE; else export CRAFTSMAN_HOOK_PROFILE="$1"; fi
+      source "$ROOT_DIR/hooks/lib/hook-profile.sh"
+      hook_profile_should_run "probe-hook" "standard" ) 2>"$WORK/profile.err"
+}
+
+for value in typo full strict STANDARD; do
+    if profile_runs "$value" && grep -q "unknown profile '${value}', running as standard" "$WORK/profile.err"; then
+        log_pass "profile '${value}' runs the secondary hooks and says so on stderr"
+    else
+        log_fail "profile '${value}'" "skipped, or no warning: $(cat "$WORK/profile.err")"
+    fi
+done
+if profile_runs standard && [[ ! -s "$WORK/profile.err" ]] && profile_runs - && [[ ! -s "$WORK/profile.err" ]]; then
+    log_pass "standard and an unset profile run without a warning"
+else
+    log_fail "standard or unset profile" "$(cat "$WORK/profile.err")"
+fi
+if ! profile_runs minimal; then
+    log_pass "minimal still skips a secondary hook"
+else
+    log_fail "minimal" "a secondary hook ran"
+fi
+if ! grep -rn '"standard,strict"' "$ROOT_DIR/hooks" >/dev/null; then
+    log_pass "no hook declares the retired strict tier"
+else
+    log_fail "retired tier" "$(grep -rln '"standard,strict"' "$ROOT_DIR/hooks" | tr '\n' ' ')"
+fi
+if grep -q 'CRAFTSMAN_HOOK_PROFILE.*`standard`, `minimal`' "$ROOT_DIR/SECURITY.md"; then
+    log_pass "SECURITY.md names the two real profile values"
+else
+    log_fail "SECURITY.md profile row" "still names a value the code does not know"
+fi
+
 test_summary

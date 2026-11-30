@@ -8,8 +8,8 @@ the plugin injects competes with the user's code for it.
 
 | Surface | When | Shape |
 |---------|------|-------|
-| SessionStart block | once per session | status line, routing table, learning trends, healthcheck summary |
-| Routing table | inside the SessionStart block | one line per suggested command, plus pack routes |
+| SessionStart block | once per session | status line, write ladder, routing table, learning trends, healthcheck summary |
+| Routing table | inside the SessionStart block | one line per skill the model can invoke, one line for every command the user types, plus pack routes |
 | Hook stderr on violations | only when a gate fires | violation lines for the file just written |
 | Async verifier wake-ups | only when Haiku finds a real issue | findings list, capped at 10 lines of 300 chars |
 | Skill bodies | only when a skill is invoked | the rendered SKILL.md (ADR-0028 measured challenge at 5k to 8k tokens) |

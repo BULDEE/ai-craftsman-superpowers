@@ -8,6 +8,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- A write ladder in the session context (CR-353): read the code and its
+  callers first, then take the first option that fully solves the task
+  (skip it, reuse it, the framework, an installed dependency, the smallest
+  change), and smaller never means weaker. One source,
+  `hooks/lib/doctrine-ladder.sh`, in `additionalContext` only, never cut by
+  the context budget.
+- `craftsman-ci install-hooks [--force]`: git `pre-commit` (the staged
+  files, against `HEAD`) and `pre-push` (the files the pushed commits
+  change, against the remote) run the CI engine, so a commit made outside
+  Claude Code is judged too (CR-347). A blocking violation refuses, a
+  warning never does. An existing hook is replaced only with `--force`,
+  and kept as `<hook>.craftsman-backup`.
+- TEST001 (warn): a write that adds branch points to a source file while
+  no test file was written this session is told once per file (CR-350).
+  Set `TEST001: block` to enforce it or `ignore` to silence it.
+- Debt ledger (CR-352): `(debt: why, until: trigger)` names what retires
+  a carried violation. `craftsman-ci` prints
+  `Debt: N marker(s), M without a trigger, K past its date` just above its
+  final count, which stays the last line, and its JSON
+  carries the same counts under `summary.debt`. The bare `(debt: why)`
+  form keeps working, and a trigger no longer becomes the recorded reason.
+- The 15 pack knowledge files that had no frontmatter are now visible to
+  the doctrine lookup (CR-351): a blocked SH004, TS001 or PHP003 points
+  to the eval, any or anemic-domain doctrine its pack ships.
 - `hooks/subagent-start.sh`: a subagent receives the project's blocking
   rules before its first prompt (SubagentStart `additionalContext`), resolved
   by the same rules engine as the gate, Layers and Security first, about
@@ -25,6 +49,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   transcript: its budget is 1.5 s, and a 310 MB transcript took 5.8 s.
 
 ### Removed
+- `knowledge/design-patterns.md` and the Symfony pack's
+  `ddd-domain-design.md` and `ddd-cqrs-architecture.md`: deprecation stubs
+  that announced their removal in v4.0. Their content lives in
+  `knowledge/patterns.md` and `knowledge/ddd/`.
 - `monitors/monitors.json` and the `test-failures.log` it tailed (red team
   D7). A plugin monitor receives no exported environment, so it tailed a
   fallback file the writer never used (0 bytes on a live install). The
@@ -40,6 +68,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   now `PostToolUseFailure:0:0`, an event Codex does not load.
 
 ### Changed
+- SubagentStart sends the write ladder, then the blocking rules, to the
+  agents that write, and nothing to `Explore`, `Plan` and
+  `claude-code-guide`, which write nothing (CR-354). The list is
+  `context_budget.subagent_digest_skip`. An unknown or missing agent type
+  still gets the digest.
+- The session menu folds the commands the user types into one line, each
+  command once, and the Superpowers note into one line (CR-353). The menu
+  drops from 1,605 to 811 characters and the session context from 2,077 to
+  about 1,950, of which the write ladder and the residual-risk line are 40
+  percent.
 - `pre-compact-save.sh` prints plain text, which Claude Code uses as the
   instruction for the compaction summary: every finding that landed and is
   still open, and every red test run, so they survive a compaction. It
@@ -64,6 +102,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   load `FileChanged`, so no trusted Codex position moves.
 
 ### Fixed
+- An unknown `CRAFTSMAN_HOOK_PROFILE` (a typo, `strict`, or `full`, which
+  SECURITY.md advertised) skipped the ten secondary hooks in silence. It now
+  runs as `standard` with a warning on stderr (CR-356). `minimal` and
+  `standard` are the two profiles.
+- In guided mode, a rule whose doctrine lives in a pack pointed to
+  `knowledge/packs/...`, a file that does not exist. A pack concept id is
+  now its path from the plugin root.
 - `bias-detector` honours `CRAFTSMAN_DISABLED_HOOKS` (CR-339). The hook
   profile documentation used it as its example and it never read the switch.
 

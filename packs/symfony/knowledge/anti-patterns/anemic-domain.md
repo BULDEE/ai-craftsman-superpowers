@@ -1,3 +1,11 @@
+---
+type: anti-pattern
+title: "Anti-Pattern: Anemic Domain Model"
+description: "Entities with only getters/setters and no business logic. All behavior lives in services, turning entities into dumb data bags."
+tags: [php, ddd]
+rules: [PHP003]
+status: stable
+---
 # Anti-Pattern: Anemic Domain Model
 
 ## Problem

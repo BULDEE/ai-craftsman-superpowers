@@ -27,6 +27,7 @@ source "${SCRIPT_DIR}/lib/metrics-db.sh"
 source "${SCRIPT_DIR}/lib/pack-loader.sh"
 source "${SCRIPT_DIR}/lib/healthcheck.sh"
 source "${SCRIPT_DIR}/lib/routing-table.sh"
+source "${SCRIPT_DIR}/lib/doctrine-ladder.sh"
 source "${SCRIPT_DIR}/lib/hook-events.sh"
 lang_registry_warm_known
 
@@ -282,21 +283,23 @@ ROUTING=$(routing_table 2>/dev/null || echo "")
 
 # =============================================================================
 # Context budget assembly (ADR-0021). Priority when over budget:
-# core status + warnings > pending instincts > routing table > trends.
-# Trends are dropped first, then the routing table is truncated.
+# core status + warnings + write ladder > pending instincts > routing table >
+# trends. Trends are dropped first, then the routing table is truncated. The
+# write ladder (CR-353) is part of the head, so no budget cut reaches it.
 # =============================================================================
 BUDGET=$(config_session_start_max_chars)
 # Ponytail gap CG-7: the reviewer learns what the agent did not verify, the
 # cheapest defence against a turn that overclaims. Part of the core status, so
 # no budget cut drops it.
 RESIDUAL_RISK="A turn that wrote code ends with one line: Not checked: <what you did not run or verify>. Risk: <what could still break>."
+LADDER=$(doctrine_ladder)
 
 assemble_msg() {
     local include_trends="$1" routing_text="$2"
     local out="${MSG}"
     [[ "$include_trends" == "yes" && -n "$CORRECTION_TRENDS" ]] && out="${out} | Learning: ${CORRECTION_TRENDS}"
     [[ -n "$PENDING_INSTINCTS" ]] && out="${out} | ${PENDING_INSTINCTS}"
-    out="${out}${WARNINGS} | ${RESIDUAL_RISK}"
+    out="${out}${WARNINGS} | ${RESIDUAL_RISK}"$'\n\n'"${LADDER}"
     [[ -n "$routing_text" ]] && out="${out}
 
 ${routing_text}"
@@ -320,8 +323,10 @@ fi
 # workshop profile, active packs and correction trends to the terminal and
 # nowhere else - so "inject correction trends at session start", the first
 # thing this plugin advertises, never reached the model at all.
-jq -n --arg msg "$FULL" '{
-    systemMessage: $msg,
+# The ladder is for the model: the user's terminal shows the status without it.
+SHOWN="${FULL/$'\n\n'"${LADDER}"/}"
+jq -n --arg msg "$FULL" --arg shown "$SHOWN" '{
+    systemMessage: $shown,
     hookSpecificOutput: {
         hookEventName: "SessionStart",
         additionalContext: $msg

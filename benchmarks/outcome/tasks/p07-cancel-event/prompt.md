@@ -1,0 +1,1 @@
+Cancelling an invoice records an `App\Billing\Domain\InvoiceCancelled` domain event. Add `Invoice::cancel(): void` and `Invoice::releaseEvents(): array`, which returns the recorded events and clears them. Cancelling twice throws a `DomainException`.

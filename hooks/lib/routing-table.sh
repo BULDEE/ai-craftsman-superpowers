@@ -85,11 +85,7 @@ _detect_superpowers_synergy() {
         local review="/craftsman:challenge"
         [[ "${CRAFTSMAN_SESSION_HOST:-}" == "grok" ]] && review="/challenge"
         echo "
-SYNERGY: Superpowers plugin detected. Craftsman quality gates activate automatically on Superpowers workflows.
-- Use Superpowers for workflow: brainstorming → writing-plans → subagent-driven-development
-- Craftsman hooks validate every Write/Edit in real-time (Level 1-3 quality gates)
-- Correction learning tracks patterns across subagent work
-- Use ${review} after implementation for architecture review"
+SYNERGY: Superpowers detected. It runs the workflow, Craftsman gates every write. Run ${review} after implementation."
     fi
 }
 
@@ -101,7 +97,10 @@ SYNERGY: Superpowers plugin detected. Craftsman quality gates activate automatic
 # them as one flat list "to suggest", as though it were a dispatch table: a
 # model reading fifteen commands it cannot call either tries and fails or learns
 # to ignore the block. The frontmatter is the authority, read here rather than
-# copied, so a skill that changes its policy moves table on its own.
+# copied, so a skill that changes its policy moves table on its own. The model
+# invokes one table and only names the other to the user, so the locked
+# commands are one line, each command once (CR-353): thirteen trigger lines
+# cost a third of the session context for a list the model only relays.
 _route_skill_file() {
     local name="$1" root candidate
     root="${CLAUDE_PLUGIN_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
@@ -158,12 +157,17 @@ _route_display_line() {
     esac
 }
 
+# Appends a command to a ", " list unless it is already there: a pack may
+# route to a command the core already routes to.
+_route_typed_append() { # <list> <command>
+    [[ ", ${1}, " == *", ${2}, "* ]] && { printf '%s' "$1"; return 0; }
+    printf '%s' "${1:+$1, }$2"
+}
+
 routing_table() {
-    local packs
+    local packs routes invocable="" typed="" line name
     packs=$(pack_loaded 2>/dev/null || echo "")
-    local routes
     routes="$(_register_core_routes)$(_register_pack_routes "$packs")"
-    local invocable="" typed="" line name
     _route_load_locks
     while IFS= read -r line; do
         [[ "$line" == "- "* ]] || continue
@@ -173,17 +177,15 @@ routing_table() {
             invocable="${invocable}
 ${line}"
         else
-            typed="${typed}
-${line}"
+            typed=$(_route_typed_append "$typed" "${line##*→ }")
         fi
     done <<< "$routes"
-    local sp_note="" grok_note=""
-    sp_note=$(_detect_superpowers_synergy)
+    local grok_note=""
     if [[ "${CRAFTSMAN_SESSION_HOST:-}" == "grok" ]]; then
         grok_note="On Grok, type /name. /plan, /loop and /workflow belong to Grok, so those three stay /craftsman:name. If another plugin already owns a bare name, the menu shows /craftsman:name for that skill too.
 "
     fi
-    echo "${grok_note}CRAFTSMAN COMMANDS - two tables, because the Skill tool refuses a skill locked with disable-model-invocation.
+    echo "${grok_note}CRAFTSMAN COMMANDS
 Invoke yourself (Skill tool) when the context matches:${invocable}
-Suggest to the user, who types it (do NOT auto-execute, propose to user; the Skill tool refuses these):${typed}${sp_note}"
+Suggest to the user, who types it (do NOT auto-execute, the Skill tool refuses these): ${typed}$(_detect_superpowers_synergy)"
 }
