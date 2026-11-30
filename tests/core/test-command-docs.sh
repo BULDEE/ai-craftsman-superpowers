@@ -129,4 +129,17 @@ while IFS= read -r host; do
 done < <(jq -r '.hosts | to_entries[] | select(.value.plugin_hooks_executed == false) | .key' \
             "$ROOT_DIR/hooks/host-capabilities.json")
 
+echo ""
+echo "=== Skills read plugin files from the installation, not the project ==="
+# packs/ and teams/templates/ ship with the plugin. A skill that globbed them
+# relative to the session read the user's project, found nothing, and said
+# "no scaffold types" or "no templates" (red team G5). The installation is
+# reached through craftsman-path, the way the other skills already do.
+REL_MISS=$(grep -nE 'Glob\("(packs|teams/templates)/|from `teams/templates/' "$ROOT_DIR"/skills/*/SKILL.md | sed "s|$ROOT_DIR/||" || true)
+if [[ -z "$REL_MISS" ]]; then
+    log_pass "no skill reads packs/ or teams/templates/ relative to the project"
+else
+    log_fail "a skill reads plugin files relative to the project" "$(printf '%s' "$REL_MISS" | tr '\n' ' ' | cut -c1-400)"
+fi
+
 test_summary
