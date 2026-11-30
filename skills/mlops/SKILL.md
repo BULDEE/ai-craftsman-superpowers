@@ -1,4 +1,5 @@
 ---
+name: mlops
 model: opus
 description: Audit ML projects for production readiness. Use when reviewing ML pipelines, deployments, or infrastructure against MLOps best practices.
 effort: xhigh

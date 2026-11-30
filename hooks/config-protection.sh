@@ -80,7 +80,8 @@ _lower() {
     printf '%s' "$1" | tr '[:upper:]' '[:lower:]'
 }
 PLUGIN_ROOT_LOWER=""
-[[ -n "${CLAUDE_PLUGIN_ROOT:-}" ]] && PLUGIN_ROOT_LOWER=$(_lower "$(cd "$CLAUDE_PLUGIN_ROOT" 2>/dev/null && pwd -P || printf '%s' "$CLAUDE_PLUGIN_ROOT")")
+_plugin_root="${CLAUDE_PLUGIN_ROOT:-${KIMI_PLUGIN_ROOT:-}}"
+[[ -n "$_plugin_root" ]] && PLUGIN_ROOT_LOWER=$(_lower "$(cd "$_plugin_root" 2>/dev/null && pwd -P || printf '%s' "$_plugin_root")")
 
 # The gated party does not reconfigure the gate. Measured by the guardrail
 # review: a Write to .craft-rules.yml, .craft-config.yml,

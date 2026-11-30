@@ -49,12 +49,13 @@ else
     log_fail "invalid effort value: $effort_val" "must be low|medium|high|xhigh|max"
 fi
 
-# --- No name field (per plugin convention) ---
+# --- Name field (required since the Kimi host support: Kimi's SKILL.md
+# parser refuses a directory skill without name and description) ---
 
-if ! grep -q '^name:' "$WORKFLOW_CMD"; then
-    log_pass "no name field (correct per plugin convention)"
+if grep -q '^name: workflow$' "$WORKFLOW_CMD"; then
+    log_pass "name field matches the directory (required by Kimi's parser)"
 else
-    log_fail "has name field (should not per plugin convention)"
+    log_fail "name field missing or not 'workflow'" "Kimi's SKILL.md parser refuses nameless directory skills"
 fi
 
 # --- Pipeline Steps ---

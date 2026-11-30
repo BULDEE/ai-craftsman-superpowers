@@ -14,12 +14,14 @@
   <a href="#claude-code"><img src="https://raw.githubusercontent.com/BULDEE/ai-craftsman-superpowers/main/.github/assets/hosts/claude-code.svg" width="48" height="48" alt="Claude Code"></a>&nbsp;&nbsp;&nbsp;
   <a href="#codex"><img src="https://raw.githubusercontent.com/BULDEE/ai-craftsman-superpowers/main/.github/assets/hosts/codex.svg" width="48" height="48" alt="Codex"></a>&nbsp;&nbsp;&nbsp;
   <a href="#grok"><img src="https://raw.githubusercontent.com/BULDEE/ai-craftsman-superpowers/main/.github/assets/hosts/grok.svg" width="48" height="48" alt="Grok"></a>&nbsp;&nbsp;&nbsp;
-  <a href="#hermes"><img src="https://raw.githubusercontent.com/BULDEE/ai-craftsman-superpowers/main/.github/assets/hosts/hermes.svg" width="48" height="48" alt="Hermes"></a>
+  <a href="#hermes"><img src="https://raw.githubusercontent.com/BULDEE/ai-craftsman-superpowers/main/.github/assets/hosts/hermes.svg" width="48" height="48" alt="Hermes"></a>&nbsp;&nbsp;&nbsp;
+  <a href="#kimi"><img src="https://raw.githubusercontent.com/BULDEE/ai-craftsman-superpowers/main/.github/assets/hosts/kimi.svg" width="48" height="48" alt="Kimi"></a>
 </p>
 
 [![Claude Code](https://img.shields.io/badge/Claude%20Code-%E2%89%A52.1.218-blueviolet)](#claude-code)
 [![Codex](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2FBULDEE%2Fai-craftsman-superpowers%2Fmain%2Fhooks%2Fhost-capabilities.json&query=%24.hosts.codex.version&prefix=v&label=Codex%20qualified&color=412991)](docs/guides/codex-quickstart.md)
 [![Grok](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2FBULDEE%2Fai-craftsman-superpowers%2Fmain%2Fhooks%2Fhost-capabilities.json&query=%24.hosts.grok.version&prefix=v&label=Grok%20qualified&color=000000)](docs/guides/grok-quickstart.md)
+[![Kimi](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2FBULDEE%2Fai-craftsman-superpowers%2Fmain%2Fhooks%2Fhost-capabilities.json&query=%24.hosts.kimi.version&prefix=v&label=Kimi%20qualified&color=1E6FFF)](docs/guides/kimi-quickstart.md)
 [![Hermes](https://img.shields.io/badge/Hermes-native%20plugin-6f42c1)](docs/guides/hermes-quickstart.md)
 
 **Your agent writes the code. Your architecture rules decide what lands.**
@@ -134,6 +136,20 @@ hermes plugins enable craftsman
 The gate applies at the conclusion: the agent cannot conclude a coding turn
 that leaves critical violations. Detail: [Hermes quickstart](docs/guides/hermes-quickstart.md).
 
+### Kimi
+
+```bash
+git clone https://github.com/BULDEE/ai-craftsman-superpowers ~/src/ai-craftsman-superpowers
+kimi-daimon kimi-plugin register-personal ~/src/ai-craftsman-superpowers \
+  --share-dir "$HOME/Library/Application Support/kimi-desktop/daimon-share"
+# then Plugins page → Personal tab → ＋ install (no restart)
+```
+
+The root-level `kimi.plugin.json` is the native manifest: the daemon runs the
+plugin's hooks with `KIMI_PLUGIN_ROOT` set and refuses bad writes at
+`PreToolUse`, the one blocking gate Kimi honours for tool calls. Detail and
+limits: [Kimi quickstart](docs/guides/kimi-quickstart.md).
+
 ### Check it worked
 
 Run `/craftsman:healthcheck` (on Grok: `/healthcheck`), or from a shell
@@ -204,19 +220,19 @@ examples.
 
 ## Host support
 
-Four hosts, one engine. What each host loads and observes is measured on the
+Five hosts, one engine. What each host loads and observes is measured on the
 real CLI and recorded in [`hooks/host-capabilities.json`](hooks/host-capabilities.json)
 (provenance: [`tests/fixtures/hosts/PROVENANCE.md`](tests/fixtures/hosts/PROVENANCE.md)).
 
-| | Claude Code | Codex | Grok | Hermes |
-|---|---|---|---|---|
-| Install | `/plugin install` | `codex plugin add` | `craftsman-grok-install` | `hermes plugins enable` |
-| Extra step | none | trust hooks in `/hooks` | none (global gate) | none |
-| Write gate before disk | `Write`, `Edit` | `apply_patch` | `write`, `search_replace` | opt-in `write_gate: on`, SEC001 and LAYER001 |
-| Evidence gate before a task completes | yes (`TaskCompleted`) | no, event not fired | no, event not fired | yes (`pre_verify`) |
-| `ask` decision | yes | no, denies instead | yes | not applicable |
-| Test evidence (grant and revoke) | yes | no, no exit code in the shell event | yes | not applicable |
-| Skills | 22 | 22 | 22 (`/name`) | 7 plus `/craftsman` |
+| | Claude Code | Codex | Grok | Hermes | Kimi |
+|---|---|---|---|---|---|
+| Install | `/plugin install` | `codex plugin add` | `craftsman-grok-install` | `hermes plugins enable` | `register-personal` + Personal tab |
+| Extra step | none | trust hooks in `/hooks` | none (global gate) | none | none |
+| Write gate before disk | `Write`, `Edit` | `apply_patch` | `write`, `search_replace` | opt-in `write_gate: on`, SEC001 and LAYER001 | `Write`, `Edit` |
+| Evidence gate before a task completes | yes (`TaskCompleted`) | no, event not fired | no, event not fired | yes (`pre_verify`) | no, event not fired |
+| `ask` decision | yes | no, denies instead | yes | not applicable | no, denies instead |
+| Test evidence (grant and revoke) | yes | no, no exit code in the shell event | yes | not applicable | yes, surfaces at the blocking gates (`Stop`) |
+| Skills | 22 | 22 | 22 (`/name`) | 7 plus `/craftsman` | 22 |
 
 On every host, the gate judges the host's write tools. A file written by a
 shell command the model runs (`printf > file`, `sed -i`, a script) is not

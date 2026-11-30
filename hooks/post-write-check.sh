@@ -744,7 +744,7 @@ if [[ $CRITICAL_COUNT -gt 0 ]]; then
     FIRST_RULE=$(echo -e "$CRITICAL_VIOLATIONS" | head -1 | cut -d: -f1)
     if [[ -n "$FIRST_RULE" ]] && command -v python3 >/dev/null 2>&1; then
         DOCTRINE=$(python3 "${SCRIPT_DIR}/lib/knowledge_lookup.py" \
-            "${CLAUDE_PLUGIN_ROOT:-$(dirname "$SCRIPT_DIR")}/knowledge" by-rule "$FIRST_RULE" 2>/dev/null | head -2)
+            "${CLAUDE_PLUGIN_ROOT:-${KIMI_PLUGIN_ROOT:-$(dirname "$SCRIPT_DIR")}}/knowledge" by-rule "$FIRST_RULE" 2>/dev/null | head -2)
         if [[ -n "$DOCTRINE" ]]; then
             echo "Doctrine (knowledge/):" >&2
             echo "$DOCTRINE" | sed 's/^/  → /' >&2

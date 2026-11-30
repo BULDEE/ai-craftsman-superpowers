@@ -10,14 +10,15 @@
 # the CLAUDE_* variables (its shell policy scrubs them), so the environment
 # alone would still be right, but the payload is what the host signed.
 #
-#   host_detect "$INPUT"          -> claude-code | codex | grok | copilot | unknown
+#   host_detect "$INPUT"          -> claude-code | codex | grok | copilot | kimi | unknown
 #   host_supports_ask "$HOST"     -> 0 when PreToolUse `ask` is honoured
 #
 # `ask` is a Claude Code decision, and a Grok one (its hooks guide: allow,
 # deny, ask, defer, read from `hookSpecificOutput.permissionDecision` first).
 # Codex documents it as parsed and not implemented (the tool proceeds after an
-# error), and Copilot's cloud surface denies it, so a gate that emits it there
-# has decided nothing: the caller downgrades to deny.
+# error), Copilot's cloud surface denies it, and Kimi's hook output schema
+# honours `deny` only (kernel structuredOutput, daimon-bundle 1.0.15), so a
+# gate that emits it there has decided nothing: the caller downgrades to deny.
 # =============================================================================
 
 # The payload's own marks, in the order a stronger mark beats a weaker one.
@@ -48,9 +49,17 @@
 # carries a `timestamp`, so it was read as Copilot until it was captured
 # (audit of 2026-09-15). A raw Copilot envelope carries a `timestamp` with
 # neither of those, which neither Claude Code nor Codex sends.
+#
+# Kimi snake_cases its whole envelope (kernel toHookInputData, daimon-bundle
+# 1.0.15): `session_id`, `hook_event_name`, and two fields no other host
+# sends — `session_title` on every session-scoped event and `tool_call_id`
+# on tool events (Claude Code's is `tool_use_id`). Its SessionStart also
+# carries `model`, Codex's mark, so the kimi branch must come before the
+# payload falls through to the codex rule below.
 _host_from_payload() {
     printf '%s' "$1" | jq -r '
         if (.craftsman_host // "") != "" then .craftsman_host
+        elif has("session_title") or has("tool_call_id") then "kimi"
         elif has("workspaceRoot") and has("hookEventName") then "grok"
         elif has("timestamp") and (has("toolName") or has("tool_name") or has("sessionId")) then "copilot"
         elif has("scratchpad_dir") then "claude-code"
@@ -75,6 +84,12 @@ _host_from_payload() {
 # Without this, `craftsman-healthcheck` in a Codex session reported "unknown
 # host" about Codex (measured 2026-09-20).
 _host_from_environment() {
+    # Kimi's daemon spawns plugin hooks with KIMI_PLUGIN_ROOT and
+    # KIMI_CODE_HOME in their environment (kernel externalHooksRunnerService,
+    # daimon-bundle 1.0.15). Read first, like Grok's own variables: a Kimi
+    # session started from a Claude Code shell would inherit CLAUDECODE while
+    # carrying its own KIMI_* marks.
+    [[ -n "${KIMI_PLUGIN_ROOT:-}" || -n "${KIMI_CODE_HOME:-}" ]] && { echo kimi; return 0; }
     [[ -n "${GROK_SESSION_ID:-}" || -n "${GROK_HOOK_EVENT:-}" ]] && { echo grok; return 0; }
     [[ -n "${CODEX_SESSION_ID:-}" || -n "${CODEX_THREAD_ID:-}" ]] && { echo codex; return 0; }
     [[ "${CLAUDECODE:-}" == "1" || -n "${CLAUDE_CODE_SESSION_ID:-}" ]] && { echo claude-code; return 0; }

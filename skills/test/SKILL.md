@@ -1,4 +1,5 @@
 ---
+name: test
 model: sonnet
 description: Pragmatic testing following Fowler/Martin principles. Use when writing or reviewing tests, deciding what to test, or improving test coverage strategically.
 paths:

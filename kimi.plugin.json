@@ -1,0 +1,148 @@
+{
+  "$schema": "https://catalog.msh.team/misc/kimi.plugin.schema.json",
+  "name": "craftsman",
+  "version": "4.20.0",
+  "description": "Refuses any edit that breaks your architecture rules, before it reaches disk. A prompt asks; this enforces. SOLID, Clean Architecture, hexagonal, DDD and legacy rescue, with the same rules in your editor and your CI.",
+  "keywords": [
+    "ddd",
+    "domain-driven-design",
+    "clean-architecture",
+    "tdd",
+    "craftsman",
+    "software-engineering",
+    "code-quality",
+    "symfony",
+    "react",
+    "typescript",
+    "php",
+    "testing",
+    "refactoring",
+    "methodology",
+    "quality-metrics",
+    "static-analysis",
+    "sentry"
+  ],
+  "author": "Alexandre Mallet",
+  "license": "Apache-2.0",
+  "homepage": "https://github.com/BULDEE/ai-craftsman-superpowers",
+  "interface": {
+    "displayName": "AI Craftsman Superpowers",
+    "shortDescription": "Refuses any edit that breaks your architecture rules, before it reaches disk.",
+    "longDescription": "Refuses any edit that breaks your architecture rules, before it reaches disk. A prompt asks; this enforces. SOLID, Clean Architecture, hexagonal, DDD and legacy rescue, with the same rules in your editor and your CI.",
+    "developerName": "Alexandre Mallet",
+    "category": "DEVELOPER",
+    "websiteURL": "https://github.com/BULDEE/ai-craftsman-superpowers",
+    "defaultLocale": "en-US",
+    "tryPrompts": [
+      "Review the architecture of this repository",
+      "Refactor this class without changing its behaviour",
+      "Why was my last write refused?"
+    ]
+  },
+  "skills": "./skills/",
+  "agents": [
+    "./agents/"
+  ],
+  "hooks": [
+    {
+      "event": "SessionStart",
+      "command": "bash \"${KIMI_PLUGIN_ROOT}/hooks/session-start.sh\"",
+      "timeout": 60
+    },
+    {
+      "event": "PreToolUse",
+      "command": "bash \"${KIMI_PLUGIN_ROOT}/hooks/config-protection.sh\"",
+      "matcher": "Write|Edit|write|search_replace"
+    },
+    {
+      "event": "PreToolUse",
+      "command": "bash \"${KIMI_PLUGIN_ROOT}/hooks/pre-write-check.sh\"",
+      "matcher": "Write|Edit|write|search_replace"
+    },
+    {
+      "event": "PreToolUse",
+      "command": "bash \"${KIMI_PLUGIN_ROOT}/hooks/git-bypass-guard.sh\"",
+      "matcher": "Bash|run_terminal_command"
+    },
+    {
+      "event": "PreToolUse",
+      "command": "bash \"${KIMI_PLUGIN_ROOT}/hooks/pre-push-verify.sh\"",
+      "matcher": "Bash|run_terminal_command"
+    },
+    {
+      "event": "PreToolUse",
+      "command": "bash \"${KIMI_PLUGIN_ROOT}/hooks/skill-usage.sh\"",
+      "matcher": "Skill"
+    },
+    {
+      "event": "PostToolUse",
+      "command": "bash \"${KIMI_PLUGIN_ROOT}/hooks/post-write-check.sh\"",
+      "matcher": "Write|Edit|write|search_replace",
+      "timeout": 60
+    },
+    {
+      "event": "PostToolUse",
+      "command": "bash \"${KIMI_PLUGIN_ROOT}/hooks/agent-ddd-verifier.sh\"",
+      "matcher": "Write|Edit|write|search_replace",
+      "timeout": 300
+    },
+    {
+      "event": "PostToolUse",
+      "command": "bash \"${KIMI_PLUGIN_ROOT}/hooks/post-write-check.sh\"",
+      "matcher": "Bash",
+      "timeout": 60
+    },
+    {
+      "event": "PostToolUse",
+      "command": "bash \"${KIMI_PLUGIN_ROOT}/hooks/post-bash-test-verify.sh\"",
+      "matcher": "Bash|TaskOutput|run_terminal_command"
+    },
+    {
+      "event": "PostToolUseFailure",
+      "command": "bash \"${KIMI_PLUGIN_ROOT}/hooks/post-bash-test-verify.sh\"",
+      "matcher": "Write|Edit|Bash|write|search_replace|run_terminal_command"
+    },
+    {
+      "event": "UserPromptSubmit",
+      "command": "bash \"${KIMI_PLUGIN_ROOT}/hooks/bias-detector.sh\""
+    },
+    {
+      "event": "UserPromptSubmit",
+      "command": "bash \"${KIMI_PLUGIN_ROOT}/hooks/post-bash-test-verify.sh\""
+    },
+    {
+      "event": "SubagentStop",
+      "command": "bash \"${KIMI_PLUGIN_ROOT}/hooks/subagent-quality-gate.sh\""
+    },
+    {
+      "event": "PreCompact",
+      "command": "bash \"${KIMI_PLUGIN_ROOT}/hooks/pre-compact-save.sh\""
+    },
+    {
+      "event": "Stop",
+      "command": "bash \"${KIMI_PLUGIN_ROOT}/hooks/end-of-turn-gate.sh\""
+    },
+    {
+      "event": "Stop",
+      "command": "bash \"${KIMI_PLUGIN_ROOT}/hooks/test-dismissal-guard.sh\""
+    },
+    {
+      "event": "Stop",
+      "command": "bash \"${KIMI_PLUGIN_ROOT}/hooks/agent-sentry-context.sh\"",
+      "timeout": 120
+    },
+    {
+      "event": "Stop",
+      "command": "bash \"${KIMI_PLUGIN_ROOT}/hooks/agent-final-review.sh\"",
+      "timeout": 300
+    },
+    {
+      "event": "SessionEnd",
+      "command": "bash \"${KIMI_PLUGIN_ROOT}/hooks/session-metrics.sh\""
+    },
+    {
+      "event": "SubagentStart",
+      "command": "bash \"${KIMI_PLUGIN_ROOT}/hooks/subagent-start.sh\""
+    }
+  ]
+}
