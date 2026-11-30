@@ -286,13 +286,17 @@ ROUTING=$(routing_table 2>/dev/null || echo "")
 # Trends are dropped first, then the routing table is truncated.
 # =============================================================================
 BUDGET=$(config_session_start_max_chars)
+# Ponytail gap CG-7: the reviewer learns what the agent did not verify, the
+# cheapest defence against a turn that overclaims. Part of the core status, so
+# no budget cut drops it.
+RESIDUAL_RISK="A turn that wrote code ends with one line: Not checked: <what you did not run or verify>. Risk: <what could still break>."
 
 assemble_msg() {
     local include_trends="$1" routing_text="$2"
     local out="${MSG}"
     [[ "$include_trends" == "yes" && -n "$CORRECTION_TRENDS" ]] && out="${out} | Learning: ${CORRECTION_TRENDS}"
     [[ -n "$PENDING_INSTINCTS" ]] && out="${out} | ${PENDING_INSTINCTS}"
-    out="${out}${WARNINGS}"
+    out="${out}${WARNINGS} | ${RESIDUAL_RISK}"
     [[ -n "$routing_text" ]] && out="${out}
 
 ${routing_text}"

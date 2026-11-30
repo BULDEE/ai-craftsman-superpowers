@@ -105,6 +105,17 @@ else
 fi
 rm -rf "$STALE_HOME"
 
+# Ponytail gap CG-7: the doctrine asks for a residual-risk line on a turn that
+# wrote code, in the model's channel.
+RISK_HOME=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-risk.XXXXXX"); mkdir -p "$RISK_HOME/.claude"
+risk_ctx=$(echo '{}' | HOME="$RISK_HOME" bash "$ROOT_DIR/hooks/session-start.sh" 2>/dev/null | jq -r '.hookSpecificOutput.additionalContext // empty')
+if [[ "$risk_ctx" == *"Not checked:"*"Risk:"* ]]; then
+    log_pass "the session doctrine asks a writing turn for a Not checked / Risk line"
+else
+    log_fail "residual-risk line" "absent from additionalContext"
+fi
+rm -rf "$RISK_HOME"
+
 # Test: the reporting skills read the bridge instead of hardcoding the fallback.
 # The fallback path may still appear, but only as the `|| echo` arm of a bridge
 # read: any line naming it without also naming the bridge is a hardcoded query.
