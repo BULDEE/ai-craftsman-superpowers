@@ -749,7 +749,8 @@ if [[ $CRITICAL_COUNT -gt 0 ]]; then
             if config_guided; then
                 DOCTRINE_TITLE=$(echo "$DOCTRINE" | head -1 | cut -f2)
                 DOCTRINE_ID=$(echo "$DOCTRINE" | head -1 | cut -f1)
-                echo "Why this matters: ${DOCTRINE_TITLE}. Fixing it now costs one edit; fixing it in six months costs an afternoon. Read: knowledge/${DOCTRINE_ID}.md" >&2
+                [[ "$DOCTRINE_ID" == packs/* ]] || DOCTRINE_ID="knowledge/${DOCTRINE_ID}"
+                echo "Why this matters: ${DOCTRINE_TITLE}. Fixing it now costs one edit; fixing it in six months costs an afternoon. Read: ${DOCTRINE_ID}.md" >&2
             fi
         fi
     fi
