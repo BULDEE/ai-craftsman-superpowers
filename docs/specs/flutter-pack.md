@@ -211,7 +211,7 @@ Le pack `python` a été chargé parce que son `compatibility.stack` contient `f
 
 ### 2.1 Le problème, factuellement
 
-`pack_run_validators` (`hooks/lib/pack-loader.sh:195-202`) résout dynamiquement `pack_validate_<lang>`. Aucun appelant ne dérive `<lang>` d'un manifeste. Tous les call sites sont des `case "$EXT"` littéraux, dupliqués verbatim.
+`pack_run_validators` (retiré le 2026-11-30 faute d'appelant, il était dans `hooks/lib/pack-loader.sh:195-202`) résolvait dynamiquement `pack_validate_<lang>`. Aucun appelant ne dérive `<lang>` d'un manifeste. Tous les call sites sont des `case "$EXT"` littéraux, dupliqués verbatim.
 
 Inventaire des touchpoints (références de ligne au commit `9e894d5`, **à revérifier au moment de l'implémentation**) :
 
@@ -220,7 +220,6 @@ Inventaire des touchpoints (références de ligne au commit `9e894d5`, **à rev�
 | Fichier | Lignes |
 |---|---|
 | `hooks/post-write-check.sh` | 264, 298 |
-| `hooks/file-changed.sh` | 31, 61 |
 | `hooks/pre-write-check.sh` | 27 |
 | `hooks/subagent-quality-gate.sh` | 133 |
 | `hooks/agent-ddd-verifier.sh` | 29 |

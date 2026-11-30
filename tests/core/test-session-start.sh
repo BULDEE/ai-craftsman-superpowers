@@ -90,6 +90,32 @@ else
 fi
 rm -rf "$BRIDGE_HOME"
 
+# Red team D9: four bridges duplicated craftsman-helper subcommands and had no
+# reader. A session start removes the copies an earlier version left, and
+# keeps writing the two bridges that skills do read.
+STALE_HOME=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-stale.XXXXXX")
+mkdir -p "$STALE_HOME/.claude"
+for stale in set-verified knowledge dashboard conventions; do printf '#!/bin/sh\n' > "$STALE_HOME/.claude/craftsman-${stale}.sh"; done
+echo '{}' | HOME="$STALE_HOME" bash "$ROOT_DIR/hooks/session-start.sh" >/dev/null 2>&1
+left=$(ls "$STALE_HOME/.claude" | grep -E 'craftsman-(set-verified|knowledge|dashboard|conventions)\.sh' | tr '\n' ' ')
+if [[ -z "$left" && -x "$STALE_HOME/.claude/craftsman-codemap.sh" && -x "$STALE_HOME/.claude/craftsman-instincts.sh" ]]; then
+    log_pass "stale duplicate bridges are removed, the codemap and instincts bridges stay"
+else
+    log_fail "bridge cleanup" "left: ${left:-none}, codemap: $([[ -x "$STALE_HOME/.claude/craftsman-codemap.sh" ]] && echo yes || echo no)"
+fi
+rm -rf "$STALE_HOME"
+
+# Ponytail gap CG-7: the doctrine asks for a residual-risk line on a turn that
+# wrote code, in the model's channel.
+RISK_HOME=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-risk.XXXXXX"); mkdir -p "$RISK_HOME/.claude"
+risk_ctx=$(echo '{}' | HOME="$RISK_HOME" bash "$ROOT_DIR/hooks/session-start.sh" 2>/dev/null | jq -r '.hookSpecificOutput.additionalContext // empty')
+if [[ "$risk_ctx" == *"Not checked:"*"Risk:"* ]]; then
+    log_pass "the session doctrine asks a writing turn for a Not checked / Risk line"
+else
+    log_fail "residual-risk line" "absent from additionalContext"
+fi
+rm -rf "$RISK_HOME"
+
 # Test: the reporting skills read the bridge instead of hardcoding the fallback.
 # The fallback path may still appear, but only as the `|| echo` arm of a bridge
 # read: any line naming it without also naming the bridge is a hardcoded query.

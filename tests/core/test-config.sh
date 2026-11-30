@@ -266,61 +266,9 @@ test_stack_resolution() {
 
 test_stack_resolution
 # =============================================================================
-# 6. Stop review enabled (config_stop_review_enabled)
 # =============================================================================
-test_stop_review_strict() {
-    echo ""
-    echo "=== Stop Review Enabled ==="
-
-    rm -f "$TEST_DIR/.craft-config.yml"
-    unset CLAUDE_PLUGIN_OPTION_strictness 2>/dev/null || true
-    unset CLAUDE_PLUGIN_OPTION_stack 2>/dev/null || true
-
-    # strict: stop review enabled
-    export CLAUDE_PLUGIN_OPTION_strictness="strict"
-
-    if config_stop_review_enabled; then
-        log_pass "strict: stop review enabled"
-    else
-        log_fail "strict: stop review should be enabled" "returned false"
-    fi
-}
-
-test_stop_review_moderate_relaxed() {
-    # moderate: stop review disabled
-    export CLAUDE_PLUGIN_OPTION_strictness="moderate"
-
-    if ! config_stop_review_enabled; then
-        log_pass "moderate: stop review disabled"
-    else
-        log_fail "moderate: stop review should be disabled" "returned true"
-    fi
-
-    # relaxed: stop review disabled
-    export CLAUDE_PLUGIN_OPTION_strictness="relaxed"
-
-    if ! config_stop_review_enabled; then
-        log_pass "relaxed: stop review disabled"
-    else
-        log_fail "relaxed: stop review should be disabled" "returned true"
-    fi
-}
-
-test_stop_review_default() {
-    # default (no env var): strict enabled
-    unset CLAUDE_PLUGIN_OPTION_strictness 2>/dev/null || true
-
-    if config_stop_review_enabled; then
-        log_pass "default (strict): stop review enabled"
-    else
-        log_fail "default should enable stop review" "returned false"
-    fi
-
-    unset CLAUDE_PLUGIN_OPTION_strictness 2>/dev/null || true
-}
-
 # =============================================================================
-# 7. Sentry config (config_sentry_org, config_sentry_project, config_sentry_enabled)
+# 7. Sentry config (config_sentry_org)
 # =============================================================================
 test_sentry_defaults() {
     echo ""
@@ -328,7 +276,6 @@ test_sentry_defaults() {
 
     rm -f "$TEST_DIR/.craft-config.yml"
     unset CLAUDE_PLUGIN_OPTION_sentry_org 2>/dev/null || true
-    unset CLAUDE_PLUGIN_OPTION_sentry_project 2>/dev/null || true
 
     # Default: empty (opt-in)
     result=$(config_sentry_org)
@@ -338,49 +285,11 @@ test_sentry_defaults() {
         log_fail "Default sentry_org should be empty" "got '$result'"
     fi
 
-    result=$(config_sentry_project)
-    if [[ -z "$result" ]]; then
-        log_pass "Default sentry_project is empty"
-    else
-        log_fail "Default sentry_project should be empty" "got '$result'"
-    fi
-}
-
-test_sentry_gating() {
-    # Not enabled when both empty
-    if ! config_sentry_enabled; then
-        log_pass "config_sentry_enabled returns false when both empty"
-    else
-        log_fail "config_sentry_enabled should be false" "returned true"
-    fi
-
-    # Not enabled when only org set
-    export CLAUDE_PLUGIN_OPTION_sentry_org="my-org"
-    if ! config_sentry_enabled; then
-        log_pass "config_sentry_enabled returns false when only org set"
-    else
-        log_fail "config_sentry_enabled should be false (no project)" "returned true"
-    fi
-
-    # Not enabled when only project set
-    unset CLAUDE_PLUGIN_OPTION_sentry_org 2>/dev/null || true
-    export CLAUDE_PLUGIN_OPTION_sentry_project="my-project"
-    if ! config_sentry_enabled; then
-        log_pass "config_sentry_enabled returns false when only project set"
-    else
-        log_fail "config_sentry_enabled should be false (no org)" "returned true"
-    fi
 }
 
 test_sentry_env_values() {
     # Enabled when both set via env vars
     export CLAUDE_PLUGIN_OPTION_sentry_org="my-org"
-    export CLAUDE_PLUGIN_OPTION_sentry_project="my-project"
-    if config_sentry_enabled; then
-        log_pass "config_sentry_enabled returns true when both set"
-    else
-        log_fail "config_sentry_enabled should be true" "returned false"
-    fi
 
     result=$(config_sentry_org)
     if [[ "$result" == "my-org" ]]; then
@@ -389,19 +298,12 @@ test_sentry_env_values() {
         log_fail "config_sentry_org env var" "got '$result'"
     fi
 
-    result=$(config_sentry_project)
-    if [[ "$result" == "my-project" ]]; then
-        log_pass "config_sentry_project reads env var"
-    else
-        log_fail "config_sentry_project env var" "got '$result'"
-    fi
 }
 
 test_sentry_yml_override() {
     # .craft-config.yml overrides env var
     cat > "$TEST_DIR/.craft-config.yml" <<'YAML'
 sentry_org: yml-org
-sentry_project: yml-project
 YAML
 
     result=$(config_sentry_org)
@@ -411,23 +313,12 @@ YAML
         log_fail "config_sentry_org yml override" "got '$result'"
     fi
 
-    result=$(config_sentry_project)
-    if [[ "$result" == "yml-project" ]]; then
-        log_pass "config_sentry_project reads .craft-config.yml"
-    else
-        log_fail "config_sentry_project yml override" "got '$result'"
-    fi
 
     rm -f "$TEST_DIR/.craft-config.yml"
     unset CLAUDE_PLUGIN_OPTION_sentry_org 2>/dev/null || true
-    unset CLAUDE_PLUGIN_OPTION_sentry_project 2>/dev/null || true
 }
 
-test_stop_review_strict
-test_stop_review_moderate_relaxed
-test_stop_review_default
 test_sentry_defaults
-test_sentry_gating
 test_sentry_env_values
 test_sentry_yml_override
 
@@ -439,7 +330,6 @@ export HOME="$ORIGINAL_HOME"
 unset CLAUDE_PLUGIN_OPTION_strictness 2>/dev/null || true
 unset CLAUDE_PLUGIN_OPTION_stack 2>/dev/null || true
 unset CLAUDE_PLUGIN_OPTION_sentry_org 2>/dev/null || true
-unset CLAUDE_PLUGIN_OPTION_sentry_project 2>/dev/null || true
 # --- The one key that consents to running a cloned repository's code ---------
 #
 # `trust_project_tools` lets Level 2 run vendor/bin/phpstan and an eslint flat

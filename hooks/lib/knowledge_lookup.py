@@ -37,7 +37,28 @@ def _parse_frontmatter(text: str) -> dict:
     return fields
 
 
+def _bundles(bundle: Path):
+    """The core bundle, then every pack's own knowledge/ next to it.
+
+    The packs ship anti-patterns with rules frontmatter (PY005, PY004, the Go
+    and Rust ones), and a lookup confined to the core bundle never found them:
+    a blocked PY005 got no pointer while its doctrine sat in the pack
+    (red team G3). Pack concepts are named from the plugin root.
+    """
+    yield bundle, ""
+    packs = bundle.parent / "packs"
+    if packs.is_dir():
+        for pack_knowledge in sorted(packs.glob("*/knowledge")):
+            if pack_knowledge.is_dir():
+                yield pack_knowledge, f"packs/{pack_knowledge.parent.name}/"
+
+
 def _concepts(bundle: Path):
+    for root, prefix in _bundles(bundle):
+        yield from _concepts_in(root, prefix)
+
+
+def _concepts_in(bundle: Path, prefix: str):
     for path in sorted(bundle.rglob("*.md")):
         if path.name in RESERVED:
             continue
@@ -48,7 +69,7 @@ def _concepts(bundle: Path):
             continue
         fields = _parse_frontmatter(path.read_text(errors="ignore"))
         if fields:
-            concept_id = str(path.relative_to(bundle))[:-3]
+            concept_id = prefix + str(path.relative_to(bundle))[:-3]
             yield concept_id, fields
 
 

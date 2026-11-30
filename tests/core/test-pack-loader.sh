@@ -127,61 +127,6 @@ else
 fi
 
 # =============================================================================
-# 4. Validator delegation - pack_run_validators calls sourced function
-# =============================================================================
-echo ""
-echo "=== Validator Delegation ==="
-
-_pack_reset
-export CLAUDE_PLUGIN_OPTION_stack="symfony"
-
-VALIDATOR_CALLED=""
-_make_pack "test-validator" '["symfony"]' '' \
-    'pack_validate_php() { export VALIDATOR_CALLED="yes:$1"; }'
-
-pack_loader_init "$TEST_PACKS_DIR"
-pack_run_validators "/some/file.php" "php"
-
-if [[ "${VALIDATOR_CALLED:-}" == "yes:/some/file.php" ]]; then
-    log_pass "pack_run_validators delegated to pack_validate_php with correct file arg"
-else
-    log_fail "Validator delegation" "VALIDATOR_CALLED='${VALIDATOR_CALLED:-}', expected 'yes:/some/file.php'"
-fi
-
-# Verify no call for unknown lang
-VALIDATOR_CALLED=""
-pack_run_validators "/some/file.rb" "ruby"
-if [[ -z "${VALIDATOR_CALLED:-}" ]]; then
-    log_pass "pack_run_validators is a no-op for unknown lang (ruby)"
-else
-    log_fail "Unknown lang should be no-op" "VALIDATOR_CALLED='${VALIDATOR_CALLED}'"
-fi
-
-# =============================================================================
-# 5. pack_list_scaffold_types - returns pack_name:type per loaded pack
-# =============================================================================
-echo ""
-echo "=== Scaffold Types ==="
-
-_pack_reset
-export CLAUDE_PLUGIN_OPTION_stack="symfony"
-
-_make_pack "test-scaffold" '["symfony"]' '"entity", "usecase"'
-pack_loader_init "$TEST_PACKS_DIR"
-
-types=$(pack_list_scaffold_types)
-if echo "$types" | grep -q "test-scaffold:entity"; then
-    log_pass "Scaffold type 'entity' listed as test-scaffold:entity"
-else
-    log_fail "Scaffold types" "entity not found in: '$types'"
-fi
-if echo "$types" | grep -q "test-scaffold:usecase"; then
-    log_pass "Scaffold type 'usecase' listed as test-scaffold:usecase"
-else
-    log_fail "Scaffold types" "usecase not found in: '$types'"
-fi
-
-# =============================================================================
 # 6. pack_sync_symlinks - creates and cleans symlinks
 # =============================================================================
 echo ""
@@ -321,12 +266,6 @@ else
     log_fail "_pack_reset" "loaded packs not empty after reset: '$loaded'"
 fi
 
-types=$(pack_list_scaffold_types)
-if [[ -z "$types" ]]; then
-    log_pass "_pack_reset clears scaffold types"
-else
-    log_fail "_pack_reset" "scaffold types not empty after reset: '$types'"
-fi
 
 # =============================================================================
 # 8. Integration: Symlink creation for agents and commands

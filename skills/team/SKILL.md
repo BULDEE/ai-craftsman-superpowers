@@ -116,7 +116,7 @@ How do you want to build your team?
 
 If a template is selected (1 through 4):
 
-1. Load the template from `teams/templates/<name>.yml`
+1. Load the template from the plugin, not the project: `craftsman-path teams/templates/<name>.yml` (Bash tool) prints its absolute path, then **Read** it
 2. Display the template summary:
    ```
    Template: <name>
@@ -411,7 +411,7 @@ or let me generate a custom config based on this analysis.
 
 ### Step 1: List Built-in Templates
 
-Use the **Glob** tool: `Glob("teams/templates/*.yml")`. Extract template names from the file paths. If no files found, say "No templates directory found."
+The templates ship with the plugin: run `craftsman-path teams/templates` with the **Bash** tool, then use the **Glob** tool on `<that directory>/*.yml`. Extract template names from the file paths. If no files found, say "No templates directory found."
 
 For each template found, read and display:
 - Name and description

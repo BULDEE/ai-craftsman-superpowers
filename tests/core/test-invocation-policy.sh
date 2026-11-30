@@ -248,4 +248,28 @@ else
     log_pass "no call to or conditional on TeamCreate/TeamDelete"
 fi
 
+echo ""
+echo "=== No hook tells the model to start a locked skill ==="
+
+# A hook's text reaches the model (additionalContext, a refusal reason, the
+# stderr of exit 2). "Consider running /craftsman:verify" told it to start a
+# skill the Skill tool refuses (red team A1), and this test read skill bodies
+# only. A line naming a locked skill after run/running/invoke must address
+# the user ("ask the user", "the user").
+HOOK_MISS=""
+for hook in "$ROOT_DIR"/hooks/*.sh; do
+    while IFS= read -r hit; do
+        [[ -z "$hit" ]] && continue
+        name="craftsman:$(printf '%s' "$hit" | grep -oE '/craftsman:[a-z-]+' | head -1 | cut -d: -f2)"
+        skill_is_locked "$name" || continue
+        printf '%s' "$hit" | grep -qiE 'the user|ask (them|the)' && continue
+        HOOK_MISS+=" [${hook##*/}: ${hit:0:90}]"
+    done <<< "$(grep -iE '(run|running|invoke|use) /craftsman:[a-z-]+' "$hook" | grep -vE '^[[:space:]]*#')"
+done
+if [[ -z "$HOOK_MISS" ]]; then
+    log_pass "every hook line that names a locked skill addresses the user"
+else
+    log_fail "a hook tells the model to start a locked skill" "$HOOK_MISS"
+fi
+
 test_summary

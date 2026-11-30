@@ -134,9 +134,9 @@ runtime, and no background process to install. Your own memory tooling
 (Obsidian, claude-mem, any MCP-connected source) plugs into Claude Code
 directly and the plugin consumes it rather than duplicating it.
 
-**Sentry** (channel) - Error context injection from Sentry when editing files
-with known issues. Configured through the plugin's `sentry_org`,
-`sentry_project`, and `sentry_token` settings.
+**Sentry** - At the end of a turn, asks the model to look up recent Sentry
+errors for the files it wrote, through the Sentry MCP server if one is
+connected. Enabled by the plugin's `sentry_org` setting.
 
 ## The Bias Protection System
 

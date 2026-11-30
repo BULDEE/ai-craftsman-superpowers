@@ -174,7 +174,37 @@ _ask_if_pending() {
 # that ships the analyser is the one that knows what configures it. The literal
 # list this replaces protected PHP and TypeScript only, so a pack could ship a
 # blocking Level 2 gate and leave its config freely relaxable.
+# Fast path (CR-325): loading the packs for the project's stack cost about
+# 240 ms of the 320 this hook took on an ordinary source file. A protected
+# config is named literally in some pack.yml, installed or external, so a
+# file name that no manifest contains is protected under no stack: one grep,
+# no interpreter. Anything a manifest mentions takes the full path below,
+# which also refuses when the registry cannot be built.
 source "${SCRIPT_DIR}/lib/config.sh"
+_pack_manifests() {
+    local external
+    printf '%s\n' "${SCRIPT_DIR}/../packs"/*/pack.yml
+    while IFS= read -r external; do
+        [[ -n "$external" ]] && printf '%s\n' "$external/pack.yml"
+    done <<< "$(config_external_packs 2>/dev/null)"
+}
+_manifests_mention() {
+    local manifests=() manifest
+    while IFS= read -r manifest; do
+        [[ -f "$manifest" ]] && manifests+=("$manifest")
+    done <<< "$(_pack_manifests)"
+    [[ ${#manifests[@]} -gt 0 ]] || return 0
+    grep -qiF -- "$1" "${manifests[@]}" 2>/dev/null
+}
+_any_manifest_mentions() {
+    local path
+    while IFS= read -r path; do
+        [[ -n "$path" ]] && _manifests_mention "${path##*/}" && return 0
+    done <<< "$FILE_PATHS"
+    return 1
+}
+_any_manifest_mentions || { _ask_if_pending; exit 0; }
+
 source "${SCRIPT_DIR}/lib/pack-loader.sh"
 pack_loader_init
 
@@ -183,7 +213,7 @@ pack_loader_init
 # the write is refused rather than judged against nothing.
 if [[ -n "$(pack_loaded 2>/dev/null)" ]] && ! _lang_registry_ready; then
     _deny "" "the language registry could not be built, so which files configure the quality gate is unknown." \
-        "The quality gate could not build its language registry (python3 missing, or no writable cache), so it cannot tell which files configure it. The write is refused; run /craftsman:healthcheck."
+        "The quality gate could not build its language registry (python3 missing, or no writable cache), so it cannot tell which files configure it. The write is refused. Ask the user to run /craftsman:healthcheck."
 fi
 PROTECTED_LIST=$(lang_all_capability protected_configs 2>/dev/null | tr '[:upper:]' '[:lower:]')
 PROTECTED=""

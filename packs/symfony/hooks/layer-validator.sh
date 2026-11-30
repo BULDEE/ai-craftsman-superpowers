@@ -3,7 +3,7 @@
 # PHP Layer Validator - Symfony Pack
 # Provides pack_validate_php_layers() for DDD layer enforcement.
 #
-# Rules: LAYER001, LAYER002, LAYER003
+# Rules: LAYER001, LAYER002, LAYER003, LAYER005
 # Requires: add_violation()
 #   These are provided by the orchestrator (post-write-check.sh) before sourcing.
 # =============================================================================
@@ -27,26 +27,29 @@ _layer_is() {
     grep -qE "namespace\s+${ns}\\\\${layer}" "$file" 2>/dev/null
 }
 
+# A reference to $layer anywhere under the root: `use` (plain, grouped or
+# aliased) or a fully qualified name written inline, and inside a bounded
+# context as much as at the root (`App\Billing\Infrastructure`). The import
+# regex read `use App\<Layer>` only, so both escaped (CR-343, known-bad canary).
 _layer_imports() {
     local file="$1" ns="$2" layer="$3"
-    grep -qE "use\s+${ns}\\\\${layer}" "$file" 2>/dev/null
+    grep -qE "(use[[:space:]]+|\\\\)(${ns})\\\\([A-Za-z0-9_]+\\\\)*${layer}([\\\\;{[:space:]]|\$)" "$file" 2>/dev/null
+}
+
+_layer_check() { # $1 file, $2 ns, $3 importing layer, $4 imported layer, $5 rule, $6 message
+    _layer_is "$1" "$2" "$3" && _layer_imports "$1" "$2" "$4" && add_violation "$5" "$6"
+    return 0
 }
 
 pack_validate_php_layers() {
     local file="$1"
     local ns
     ns=$(_layer_ns_regex "$file")
-
-    if _layer_is "$file" "$ns" "Domain"; then
-        _layer_imports "$file" "$ns" "Infrastructure" \
-            && add_violation "LAYER001" "Domain imports Infrastructure - DDD layer violation"
-        _layer_imports "$file" "$ns" "Presentation" \
-            && add_violation "LAYER002" "Domain imports Presentation - DDD layer violation"
-    fi
-
-    if _layer_is "$file" "$ns" "Application"; then
-        _layer_imports "$file" "$ns" "Presentation" \
-            && add_violation "LAYER003" "Application imports Presentation - DDD layer violation"
-    fi
-    return 0
+    _layer_check "$file" "$ns" Domain Infrastructure LAYER001 "Domain imports Infrastructure - DDD layer violation"
+    _layer_check "$file" "$ns" Domain Presentation LAYER002 "Domain imports Presentation - DDD layer violation"
+    _layer_check "$file" "$ns" Application Presentation LAYER003 "Application imports Presentation - DDD layer violation"
+    # Advisory by default (rules/core.yml): Clean Architecture keeps
+    # Infrastructure behind a port, but a project without ports yet would be
+    # refused on every legacy edit. `LAYER005: block` enforces it.
+    _layer_check "$file" "$ns" Application Infrastructure LAYER005 "Application imports Infrastructure - depend on a port instead"
 }

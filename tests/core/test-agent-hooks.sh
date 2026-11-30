@@ -825,6 +825,18 @@ if [[ "$FR_ALL" == *"src/NewOne.php"* && "$FR_ALL" == *"src/Staged.php"* && "$FR
 else
     log_fail "final review scope (mixed)" "prompt lists: $(printf '%s' "$FR_ALL" | grep -oE 'src/[A-Za-z]+\.php' | tr '\n' ' ')"
 fi
+# CR-338: the session's own writes are the scope, wherever they landed. A
+# write in a sibling worktree under a directory with a space reaches the
+# review, a file edited outside the session in the session's checkout does not.
+printf '%s\n' "$FR_DIR/sib ling/src/Written.php" > "$FR_DIR/data/session-writes-fr"
+( cd "$FR_DIR/proj" && git worktree add -q "$FR_DIR/sib ling" -b feature ) >/dev/null 2>&1
+printf '<?php\ndeclare(strict_types=1);\nfinal class Written\n{\n}\n' > "$FR_DIR/sib ling/src/Written.php"
+FR_WRITES=$(_fr_run)
+if [[ "$FR_WRITES" == *"sib ling/src/Written.php"* && "$FR_WRITES" != *"src/Tracked.php"* ]]; then
+    log_pass "final review: the files the session wrote are the scope, a sibling worktree included"
+else
+    log_fail "final review scope (session writes)" "prompt lists: $(printf '%s' "$FR_WRITES" | grep -oE '[A-Za-z ]*/src/[A-Za-z]+\.php' | tr '\n' ' ')"
+fi
 rm -rf "$FR_DIR"
 
 test_summary

@@ -122,16 +122,6 @@ hc_check_metrics_db() {
     fi
 }
 
-hc_check_channels() {
-    if type channel_health &>/dev/null 2>&1; then
-        local sentry_health
-        sentry_health=$(channel_health "sentry" 2>/dev/null || echo "unknown")
-        _hc_record "channels" "ok" "sentry:${sentry_health}"
-    else
-        _hc_record "channels" "ok" "no channels configured"
-    fi
-}
-
 hc_check_superpowers() {
     local sp_dir=""
     for d in "${HOME}/.claude/plugins/cache/claude-plugins-official/superpowers"/* "${HOME}/.claude/plugins/superpowers"; do
@@ -261,9 +251,9 @@ hc_check_host() {
 
 # Declared is not loaded, loaded is not triggered. hooks.json declares N
 # handlers on M events; which of those events the host loads is measured per
-# host in hooks/host-capabilities.json (Codex 0.154.0 loads 11 of the 12 kinds
-# this plugin declares on: not TaskCompleted, PostToolUseFailure or
-# FileChanged, audit CR-117 C10). A handler on an event the host does not load
+# host in hooks/host-capabilities.json (Codex 0.154.0 loads 9 of the 11 kinds
+# this plugin declares on: not TaskCompleted or PostToolUseFailure, audit
+# CR-117 C10). A handler on an event the host does not load
 # is named here with the function it carries, so a declaration ignored never
 # counts as an active function. Triggered is this session's evidence only.
 # Grok (and any host whose matrix sets plugin_hooks_executed to false) lists
@@ -569,7 +559,6 @@ hc_run_all() {
     hc_check_packs
     hc_check_skills
     hc_check_metrics_db
-    hc_check_channels
     hc_check_lsp
     hc_check_superpowers
     hc_check_agent_teams

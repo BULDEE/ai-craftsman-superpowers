@@ -27,8 +27,7 @@
     "methodology",
     "quality-metrics",
     "static-analysis",
-    "sentry",
-    "channels"
+    "sentry"
   ],
   "userConfig": {
     "strictness": {
@@ -49,27 +48,10 @@
       "description": "Enable background Haiku verification (DDD verifier on Write/Edit, final architecture review on Stop). Runs headless claude -p subprocesses on the Haiku tier: no main-context cost, wakes the session only when a violation is found. Disable to skip all model-based verification.",
       "default": true
     },
-    "packs": {
-      "type": "string",
-      "title": "Active Packs",
-      "description": "Comma-separated pack names to load (e.g., 'symfony,react,ai-ml'). Auto-detected from stack if not set.",
-      "default": ""
-    },
     "sentry_org": {
       "type": "string",
       "title": "Sentry Organization",
       "description": "Sentry organization slug for error context injection"
-    },
-    "sentry_project": {
-      "type": "string",
-      "title": "Sentry Project",
-      "description": "Sentry project slug to query errors from"
-    },
-    "sentry_token": {
-      "type": "string",
-      "title": "Sentry Token",
-      "description": "Sentry auth token (stored securely in keychain)",
-      "sensitive": true
     }
   },
   "hooks": "./hooks/claude-code.json",

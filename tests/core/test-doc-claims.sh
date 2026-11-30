@@ -165,7 +165,7 @@ fi
 # README, SECURITY.md and three guides said "CI and the pre-push gate catch"
 # shell-written files, and ADR-0023 calls pre-push-verify.sh "the last
 # deterministic gate" and announces phpstan/vitest watchers. The hook reads no
-# file and always allows the push; monitors.json tails one log (CR-178, M17).
+# file and always allows the push (CR-178, M17).
 # The Hermes terminal gate, which does refuse a push, is described as such.
 PUSH_HOOK="$ROOT_DIR/hooks/pre-push-verify.sh"
 if grep -q 'Warning only - do not block the push' "$PUSH_HOOK" && ! grep -qE '^[^#]*exit 2' "$PUSH_HOOK"; then
@@ -181,15 +181,6 @@ else
     log_pass "pre-push-verify.sh blocks, and a gate is what the documents may call it"
 fi
 
-ADR23="$ROOT_DIR/docs/adr/0023-deterministic-verification-loop.md"
-AMENDMENT=$(awk '/^## Amendment/{inside=1} inside' "$ADR23")
-watchers_shipped=$(jq -r '.[].command' "$ROOT_DIR/monitors/monitors.json" 2>/dev/null | grep -ciE 'phpstan|vitest|--watch' || true)
-if [[ "$watchers_shipped" -gt 0 ]] \
-    || { [[ "$AMENDMENT" == *pre-push-verify.sh* && "$AMENDMENT" == *monitors.json* && "$AMENDMENT" == *session-writes* ]]; }; then
-    log_pass "ADR-0023 carries an amendment for the push warning, the single monitor and the evidence it reads"
-else
-    log_fail "ADR-0023 amendment" "no '## Amendment' naming pre-push-verify.sh, monitors.json and the session-writes evidence"
-fi
 
 # -----------------------------------------------------------------------------
 # 9. A command a guide hands to a terminal runs, and a reference page says what

@@ -19,8 +19,8 @@
       "enum": ["symfony", "react", "fullstack", "other"]
     },
     "packs": {
-      "type": ["string", "object"],
-      "description": "Comma-separated pack names, or a mapping with an external list."
+      "type": "object",
+      "description": "A mapping with an external list of pack directories. Which packs load follows the stack."
     },
     "context_budget": {
       "type": "object",
@@ -30,12 +30,6 @@
           "minimum": 0,
           "default": 4000,
           "description": "Hard cap on session-start injection. 0 disables the injection entirely."
-        },
-        "max_learned_skills": {
-          "type": "integer",
-          "minimum": 0,
-          "default": 6,
-          "description": "Maximum learned-instinct skills surfaced per session (ADR-0020)."
         }
       },
       "additionalProperties": false
@@ -74,8 +68,7 @@
       "type": "object",
       "description": "Rule overrides, short form (PHP001: warn) or long form. See rules engine docs."
     },
-    "sentry_org": { "type": "string" },
-    "sentry_project": { "type": "string" }
+    "sentry_org": { "type": "string" }
   },
   "additionalProperties": true
 }

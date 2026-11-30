@@ -33,7 +33,7 @@ than inheriting the full tool pool:
 - ✅ Follow domain-specific best practices
 - ✅ Operate within Claude Code's permission system
 
-### Hooks (20 scripts, 12 events)
+### Hooks (19 scripts, 12 events)
 
 Every hook is a `command` hook: a shell script this repository ships. There
 are no native `agent` or `prompt` hooks (see
@@ -52,12 +52,11 @@ whose names start with `agent-` are shell scripts that shell out to a headless
 | `agent-ddd-verifier.sh` | PostToolUse | Semantic architecture check | Metrics DB |
 | `post-bash-test-verify.sh` | PostToolUse | Reads test results off a Bash run | Session state |
 | `task-completed-verify.sh` | TaskCompleted | Evidence gate before a task closes | Session state |
-| `tool-failure-tracker.sh` | PostToolUseFailure | Records repeated tool failures | Session state |
 | `bias-detector.sh` | UserPromptSubmit | Cognitive bias detection | None |
-| `file-changed.sh` | FileChanged | Tracks external file modifications | Session state |
+| `skill-usage.sh` | UserPromptExpansion, PreToolUse (Skill) | Notes the craftsman skills a session uses | Session state |
+| `subagent-start.sh` | SubagentStart | Hands the project's blocking rules to a subagent before its first prompt | Session cache |
 | `subagent-quality-gate.sh` | SubagentStop | Validates the subagent's written files through the pack validators | Session state, Metrics DB |
-| `pre-compact-save.sh` | PreCompact | Saves state before compaction | Session state |
-| `post-compact-verify.sh` | PostCompact | Restores state after compaction | Session state |
+| `pre-compact-save.sh` | PreCompact | Carries open findings and red test runs into the compaction summary | Session state |
 | `end-of-turn-gate.sh` | Stop | Sends the turn back while a blocking finding a write of this session left on disk is still there (reads the session state only) | None |
 | `test-dismissal-guard.sh` | Stop | Sends the turn back when a red test run is still outstanding and the last message waves it away (flaky, passes alone, pre-existing) without a ticket | None |
 | `agent-sentry-context.sh` | Stop | Error context from Sentry MCP | None |

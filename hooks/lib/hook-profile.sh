@@ -7,7 +7,7 @@
 #
 # Env vars (read fresh on every call, no caching - cheap string ops only):
 #   CRAFTSMAN_HOOK_PROFILE   minimal | standard (default) | strict
-#   CRAFTSMAN_DISABLED_HOOKS comma-separated hook ids, e.g. "bias-detector,file-changed"
+#   CRAFTSMAN_DISABLED_HOOKS comma-separated hook ids, e.g. "bias-detector,pre-push-verify"
 #   CRAFTSMAN_HOOK_DRY_RUN   true|false (default false) - log skip decisions to stderr
 #
 # Usage (from any hook, right after sourcing):

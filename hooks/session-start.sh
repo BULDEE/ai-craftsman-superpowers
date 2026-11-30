@@ -104,19 +104,15 @@ session_files_sweep 7
 # the next session counted this one's violations as its own: two writes then
 # one produced three. The duration is already measured from this line, so
 # counting over any other window was incoherent regardless of the crash.
-$_session_goes_on || rm -f "$(session_file session-violations)" "$(session_file session-writes)" 2>/dev/null || true
+$_session_goes_on || rm -f "$(session_file session-violations)" "$(session_file session-writes)" "$(session_file skills-used)" 2>/dev/null || true
 
-# Generate a self-contained verify wrapper at a well-known path.
-# Skills run via the Bash tool without CLAUDE_PLUGIN_ROOT, so they cannot
-# locate session_state.py directly. This wrapper bakes in the resolved path
-# at session start, making the verify skill a one-liner call.
+# Bridges at well-known paths, for skills run through the Bash tool without
+# CLAUDE_PLUGIN_ROOT. Four more (set-verified, knowledge, dashboard,
+# conventions) duplicated `craftsman-helper` subcommands and had no reader
+# (red team D9): the copies an earlier version wrote are removed once.
 if _writes_claude_bridge; then
-cat > "${HOME}/.claude/craftsman-set-verified.sh" <<WRAPPER
-#!/usr/bin/env bash
-set -uo pipefail
-exec python3 "${SCRIPT_DIR}/lib/session_state.py" set-verified
-WRAPPER
-chmod +x "${HOME}/.claude/craftsman-set-verified.sh" 2>/dev/null || true
+rm -f "${HOME}/.claude/craftsman-set-verified.sh" "${HOME}/.claude/craftsman-knowledge.sh" \
+    "${HOME}/.claude/craftsman-dashboard.sh" "${HOME}/.claude/craftsman-conventions.sh" 2>/dev/null || true
 
 # Same bridge pattern for the instinct pipeline (ADR-0020): /craftsman:metrics
 # runs via the Bash tool without CLAUDE_PLUGIN_ROOT, so bake resolved paths in.
@@ -164,30 +160,6 @@ printf '%s' "\$CURRENT_HASH" > "\$HASH_FILE" 2>/dev/null || true
 WRAPPER
 chmod +x "${HOME}/.claude/craftsman-codemap.sh" 2>/dev/null || true
 
-# Knowledge bridge (ADR-0024): deterministic OKF lookup for skills.
-cat > "${HOME}/.claude/craftsman-knowledge.sh" <<WRAPPER
-#!/usr/bin/env bash
-set -uo pipefail
-exec python3 "${SCRIPT_DIR}/lib/knowledge_lookup.py" "${SCRIPT_DIR}/../knowledge" "\$@"
-WRAPPER
-chmod +x "${HOME}/.claude/craftsman-knowledge.sh" 2>/dev/null || true
-
-# Dashboard bridge: aggregates the metrics database into a local HTML report.
-cat > "${HOME}/.claude/craftsman-dashboard.sh" <<WRAPPER
-#!/usr/bin/env bash
-set -uo pipefail
-DB="$METRICS_DB"
-exec python3 "${SCRIPT_DIR}/lib/dashboard.py" "\$DB" "\$@"
-WRAPPER
-chmod +x "${HOME}/.claude/craftsman-dashboard.sh" 2>/dev/null || true
-
-# Conventions bridge (ADR-0022): used by /craftsman:setup
-cat > "${HOME}/.claude/craftsman-conventions.sh" <<WRAPPER
-#!/usr/bin/env bash
-set -uo pipefail
-exec python3 "${SCRIPT_DIR}/lib/conventions.py" "\${1:-analyze}" "\$PWD" "\${@:2}"
-WRAPPER
-chmod +x "${HOME}/.claude/craftsman-conventions.sh" 2>/dev/null || true
 fi
 
 # The languages present in the working directory, one per line, from the
@@ -250,7 +222,7 @@ if $HAS_PYTHON3; then
         "$METRICS_DB" \
         "$(metrics_project_hash)" 2>/dev/null || echo 0)
     if [[ "$_pending" =~ ^[0-9]+$ ]] && [[ "$_pending" -gt 0 ]]; then
-        PENDING_INSTINCTS="Instincts: ${_pending} candidate(s) pending review - run /craftsman:metrics"
+        PENDING_INSTINCTS="Instincts: ${_pending} candidate(s) pending review - the user can run /craftsman:metrics"
     fi
 fi
 
@@ -286,14 +258,14 @@ if [[ -n "$DETECTED_PACKS" && "$STACK" != "fullstack" ]]; then
         [[ "$_pack" == "$STACK" ]] && continue
         OTHER_PACKS="${OTHER_PACKS:+$OTHER_PACKS, }${_pack}"
     done
-    [[ -n "$OTHER_PACKS" ]] && WARNINGS="${WARNINGS} | Warning: config says '${STACK}' but this project carries ${OTHER_PACKS}. Run /craftsman:setup to update."
+    [[ -n "$OTHER_PACKS" ]] && WARNINGS="${WARNINGS} | Warning: config says '${STACK}' but this project carries ${OTHER_PACKS}. The user can run /craftsman:setup to update."
 fi
 
 # Auto-setup gate - check both global and project config
 if [[ ! -f "${HOME}/.claude/.craft-config.yml" ]] && [[ ! -f "${PWD}/.craft-config.yml" ]]; then
-    WARNINGS="${WARNINGS} | First time? Run /craftsman:setup to configure your profile and project. The plugin works with defaults, but setup unlocks full customization."
+    WARNINGS="${WARNINGS} | First time? The user can run /craftsman:setup to configure your profile and project. The plugin works with defaults, but setup unlocks full customization."
 elif [[ ! -f "${PWD}/.craft-config.yml" ]]; then
-    WARNINGS="${WARNINGS} | No project .craft-config.yml found. Run /craftsman:setup to configure this project."
+    WARNINGS="${WARNINGS} | No project .craft-config.yml found. The user can run /craftsman:setup to configure this project."
 fi
 
 # The global gate is refreshed only when its marker names this install.
@@ -314,13 +286,17 @@ ROUTING=$(routing_table 2>/dev/null || echo "")
 # Trends are dropped first, then the routing table is truncated.
 # =============================================================================
 BUDGET=$(config_session_start_max_chars)
+# Ponytail gap CG-7: the reviewer learns what the agent did not verify, the
+# cheapest defence against a turn that overclaims. Part of the core status, so
+# no budget cut drops it.
+RESIDUAL_RISK="A turn that wrote code ends with one line: Not checked: <what you did not run or verify>. Risk: <what could still break>."
 
 assemble_msg() {
     local include_trends="$1" routing_text="$2"
     local out="${MSG}"
     [[ "$include_trends" == "yes" && -n "$CORRECTION_TRENDS" ]] && out="${out} | Learning: ${CORRECTION_TRENDS}"
     [[ -n "$PENDING_INSTINCTS" ]] && out="${out} | ${PENDING_INSTINCTS}"
-    out="${out}${WARNINGS}"
+    out="${out}${WARNINGS} | ${RESIDUAL_RISK}"
     [[ -n "$routing_text" ]] && out="${out}
 
 ${routing_text}"

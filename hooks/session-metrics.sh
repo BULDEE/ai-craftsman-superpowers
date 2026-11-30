@@ -134,10 +134,15 @@ elif [[ "${AGENT_COUNT:-0}" -gt 0 ]]; then
     AGENTS_JSON="[{\"count\":${AGENT_COUNT}}]"
 fi
 
-# skills_used has no source in this hook: no event carries a skill name, and
-# inventing one from the team type wrote "team:" plus an empty string on every
-# row. It stays empty until a hook can name the skills a session used.
+# skills_used: the craftsman skills skill-usage.sh noted as they were used
+# (CR-342). Read from that note, never from the transcript: SessionEnd runs
+# under a 1.5 s budget and a 310 MB transcript took 5.8 s to scan.
+SKILLS_FILE=$(session_file skills-used)
 SKILLS_JSON="[]"
+if [[ -s "$SKILLS_FILE" ]]; then
+    SKILLS_JSON=$(sort -u "$SKILLS_FILE" 2>/dev/null | jq -R . | jq -sc . 2>/dev/null) || SKILLS_JSON="[]"
+    [[ -n "$SKILLS_JSON" ]] || SKILLS_JSON="[]"
+fi
 
 # Record session with agent/team stats and write exposure
 metrics_record_session "${SESSION_DURATION:-0}" "$SKILLS_JSON" "$AGENTS_JSON" "$BLOCKED" "$WARNED" "$WRITES_COUNT" 2>/dev/null || true
@@ -145,12 +150,12 @@ metrics_record_session "${SESSION_DURATION:-0}" "$SKILLS_JSON" "$AGENTS_JSON" "$
 # Output summary as systemMessage (non-blocking)
 SUMMARY_MSG=$(build_summary_message)
 if [[ -n "$SUMMARY_MSG" ]]; then
-    jq -n --arg msg "Session summary: ${SUMMARY_MSG}. Run /craftsman:metrics for details." '{
+    jq -n --arg msg "Session summary: ${SUMMARY_MSG}. Details: /craftsman:metrics (the user runs it)." '{
         systemMessage: $msg
     }'
 fi
 
 # Clear session state for correction learning + start-time marker + writes counter
-rm -f "$SESSION_STATE" "$START_TS_FILE" "$WRITES_FILE" "$VIOLATIONS_FILE"
+rm -f "$SESSION_STATE" "$START_TS_FILE" "$WRITES_FILE" "$VIOLATIONS_FILE" "$SKILLS_FILE"
 
 exit 0

@@ -46,6 +46,17 @@
             "statusMessage": "Craftsman: checking verification evidence before the push"
           }
         ]
+      },
+      {
+        "matcher": "Skill",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/skill-usage.sh\"",
+            "async": true,
+            "statusMessage": "Craftsman: noting the skill the model called"
+          }
+        ]
       }
     ],
     "PostToolUse": [
@@ -106,12 +117,6 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/tool-failure-tracker.sh\"",
-            "async": true,
-            "statusMessage": "Craftsman: recording the failed tool call"
-          },
-          {
-            "type": "command",
             "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/post-bash-test-verify.sh\"",
             "async": true,
             "asyncRewake": true,
@@ -138,19 +143,6 @@
         ]
       }
     ],
-    "FileChanged": [
-      {
-        "matcher": "src/|app/|lib/|libs/|packages/|apps/",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/file-changed.sh\"",
-            "async": true,
-            "statusMessage": "Craftsman: tracking an external file change"
-          }
-        ]
-      }
-    ],
     "SubagentStop": [
       {
         "hooks": [
@@ -170,17 +162,6 @@
             "type": "command",
             "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/pre-compact-save.sh\"",
             "statusMessage": "Craftsman: saving session state before compaction"
-          }
-        ]
-      }
-    ],
-    "PostCompact": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/post-compact-verify.sh\"",
-            "statusMessage": "Craftsman: restoring session state after compaction"
           }
         ]
       }
@@ -221,6 +202,30 @@
             "type": "command",
             "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/session-metrics.sh\"",
             "statusMessage": "Craftsman: recording session metrics and cleaning up"
+          }
+        ]
+      }
+    ],
+    "UserPromptExpansion": [
+      {
+        "matcher": "^craftsman:",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/skill-usage.sh\"",
+            "async": true,
+            "statusMessage": "Craftsman: noting the skill you typed"
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/subagent-start.sh\"",
+            "statusMessage": "Craftsman: briefing the subagent on the blocking rules"
           }
         ]
       }

@@ -314,7 +314,12 @@ echo "--- D. Declared capabilities reach their consumer ---"
 
 export CLAUDE_PLUGIN_DATA="$TMPDIR_BASE/plugin-data"
 mkdir -p "$CLAUDE_PLUGIN_DATA"
-FAILURE_LOG="$CLAUDE_PLUGIN_DATA/test-failures.log"
+# The verification loop's own record of a red run: failed_test_runs in the
+# session state, what the end-of-turn and dismissal gates read.
+recorded_failures() {
+    cat "$CLAUDE_PLUGIN_DATA"/session-state*.json 2>/dev/null | jq -r '.failed_test_runs // [] | .[].command' 2>/dev/null
+}
+reset_failures() { rm -f "$CLAUDE_PLUGIN_DATA"/session-state*.json; }
 
 # run_failing_test <command> - feed a failed Bash run to the verification hook,
 # in the shape Claude Code sends one (a PostToolUseFailure whose `error` names
@@ -326,14 +331,14 @@ run_failing_test() {
     return 0
 }
 
-: > "$FAILURE_LOG"
+reset_failures
 run_failing_test "pytest tests/"
-if grep -q 'pytest' "$FAILURE_LOG" 2>/dev/null; then
+if recorded_failures | grep -q 'pytest'; then
     log_pass "control: a failing known test command is recorded (ADR-0023 loop is live)"
 
-    : > "$FAILURE_LOG"
+    reset_failures
     run_failing_test "gotestsum ./..."
-    if grep -q 'gotestsum' "$FAILURE_LOG" 2>/dev/null; then
+    if recorded_failures | grep -q 'gotestsum'; then
         log_pass "test_commands declared by a pack drive the verification loop"
     else
         log_fail "test_commands is consumed" \

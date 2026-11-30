@@ -121,10 +121,15 @@ The 7-day violation history is already inlined in the Live Context section above
 2. **Read what the scope names**, not the repository. The codemap and the diff
    are already injected above; re-reading the tree to rediscover them is the
    single most common way this review runs out of budget before it concludes.
-3. **Check against rules** from user's CLAUDE.md
-4. **Categorize issues** by severity
-5. **Provide fixes** not just complaints
-6. **Acknowledge good practices**
+3. **Blast radius**: for every signature, return value or public behaviour the
+   scope changes, grep its callers outside the diff and read them. A review
+   confined to the diff misses the breakage it causes elsewhere.
+4. **Check against rules** from user's CLAUDE.md
+5. **Categorize issues** by severity
+6. **Provide fixes** not just complaints. Every finding states a concrete
+   failing case (this input or state, this wrong output or crash). A finding
+   you cannot make fail is a question, not a finding.
+7. **Acknowledge good practices**
 
 ### Delivery Is Not Optional
 
@@ -147,6 +152,7 @@ and teaches the user to distrust the command. So:
 
 #### 1. [File:Line] - [Issue]
 **Problem:** [Description]
+**Failing case:** [Concrete input or state → wrong output or crash]
 **Why it matters:** [Impact]
 **Fix:**
 ```diff

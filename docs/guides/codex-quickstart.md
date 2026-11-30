@@ -64,9 +64,9 @@ bash /path/to/ai-craftsman-superpowers/ci/craftsman-ci.sh export \
   (`printf > file`, `sed -i`, a script) is not gated before disk: CI
   (`ci/craftsman-ci.sh`) catches it. The pre-push hook reads no file and only
   warns.
-- `FileChanged`, `PostToolUseFailure` and `TaskCompleted` are not fired by
-  this host, so external-edit tracking, failed-tool tracking and the
-  evidence gate before a task completes do not run there.
+- `PostToolUseFailure` and `TaskCompleted` are not fired by this host, so
+  test-failure revocation and the evidence gate before a task completes do
+  not run there.
 - A background hook cannot wake an idle Codex session.
 
 ## Upgrade and uninstall

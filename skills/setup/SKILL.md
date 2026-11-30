@@ -525,7 +525,7 @@ Default recommendation: All enabled. Record the answers by id: `acceleration`, `
 
 Detect available packs and their descriptions:
 
-Use the **Glob** tool: `Glob("packs/*/pack.yml")`. For each found file, use the **Read** tool to read it and extract the `description:` field. Display each pack as `- **<pack-name>**: <description>`. If no packs found, say "No packs found." Every shipped pack declares `stack: ["*"]` and judges its own file types, so there is nothing to switch on or off: the question is which stack this project is.
+The packs ship with the plugin, not with the project: run `craftsman-path packs` with the **Bash** tool to get their absolute directory, then use the **Glob** tool on `<that directory>/*/pack.yml`. For each found file, use the **Read** tool to read it and extract the `description:` field. Display each pack as `- **<pack-name>**: <description>`. If no packs found, say "No packs found." Every shipped pack declares `stack: ["*"]` and judges its own file types, so there is nothing to switch on or off: the question is which stack this project is.
 
 Use `AskUserQuestion` to confirm the stack pre-selected in Pre-check:
 

@@ -22,7 +22,6 @@ Uncapped injection has a real cost: session-start text competes with the user's 
 v: 4
 context_budget:
   session_start_max_chars: 4000   # routing table + trends + pending-candidate summary, hard cap
-  max_learned_skills: 6           # ADR-0020 skills loadable per session
 hooks:
   disabled: []                    # e.g. [bias-detector, agent-sentry-context]
 ```
@@ -65,3 +64,7 @@ Rejected: compaction manages the conversation as a whole; it cannot express "thi
 
 - ADR-0020 (learned skills are the largest new injection surface)
 - ECC configuration surface (reviewed 2026-07)
+
+## Amendment (2026-11-30)
+
+`context_budget.max_learned_skills` is removed: no code ever enforced it.

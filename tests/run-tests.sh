@@ -36,6 +36,10 @@ export CRAFTSMAN_METRICS_SOURCE="test"
 # two sessions sets the id itself).
 unset CRAFTSMAN_PLUGIN_DATA GROK_PLUGIN_DATA PLUGIN_DATA
 unset CLAUDE_CODE_SESSION_ID CODEX_SESSION_ID CODEX_THREAD_ID GROK_SESSION_ID GROK_HOOK_EVENT CRAFTSMAN_SESSION_ID CRAFTSMAN_SESSION_HOST
+# The user's own hook switches reach this process too (settings.json `env`):
+# with CRAFTSMAN_DISABLED_HOOKS set, every disabled hook exited 0 and its
+# assertions failed for a reason unrelated to the code under test.
+unset CRAFTSMAN_DISABLED_HOOKS CRAFTSMAN_HOOK_PROFILE CRAFTSMAN_HOOK_DRY_RUN
 
 # Counters
 TESTS_PASSED=0
@@ -285,7 +289,7 @@ test_hooks() {
     fi
 
     # Test 3: Hook scripts exist
-    local scripts=("post-write-check.sh" "bias-detector.sh" "pre-write-check.sh" "session-metrics.sh" "session-start.sh" "file-changed.sh")
+    local scripts=("post-write-check.sh" "bias-detector.sh" "pre-write-check.sh" "session-metrics.sh" "session-start.sh")
     for script in "${scripts[@]}"; do
         if [[ -f "$PLUGIN_DIR/hooks/$script" ]]; then
             log_pass "Script exists: $script"
@@ -440,6 +444,10 @@ test_hook_behavior() {
     log_info "Testing hook behavior (functional)"
 
     run_subtest "Hook behavior tests pass" "$SCRIPT_DIR/core/test-hooks.sh" || true
+    run_subtest "Known-bad canary: every layer rule refuses its own bad file" "$SCRIPT_DIR/core/test-known-bad-canary.sh" || true
+    run_subtest "Metrics keep the file of a sibling worktree write and its session tags" "$SCRIPT_DIR/core/test-metrics-worktree-path.sh" || true
+    run_subtest "Every wired hook honours CRAFTSMAN_DISABLED_HOOKS" "$SCRIPT_DIR/core/test-hook-switch.sh" || true
+    run_subtest "SubagentStart hands the blocking rules to the subagent" "$SCRIPT_DIR/core/test-subagent-start.sh" || true
     run_subtest "Shared assertions hold on large texts" "$SCRIPT_DIR/core/test-assert-helpers.sh" || true
 }
 
@@ -669,7 +677,6 @@ test_session_metrics() {
     run_subtest "Acceptance report tests pass" "$SCRIPT_DIR/core/test-acceptance-report.sh" || true
     run_subtest "Metrics consolidation tests pass" "$SCRIPT_DIR/core/test-consolidate-metrics.sh" || true
     run_subtest "Runner integrity tests pass" "$SCRIPT_DIR/core/test-runner-integrity.sh" || true
-    run_subtest "Circuit breaker and cache tests pass" "$SCRIPT_DIR/core/test-circuit-breaker.sh" || true
     run_subtest "External pack gating tests pass" "$SCRIPT_DIR/core/test-external-packs.sh" || true
     run_subtest "Language registry tests pass" "$SCRIPT_DIR/core/test-lang-registry.sh" || true
     run_subtest "JavaScript gets the craftsman rules" "$SCRIPT_DIR/core/test-javascript-coverage.sh" || true

@@ -116,4 +116,18 @@ else
     log_fail "statusMessage" "handlers=$TOTAL_HANDLERS with message=$TOTAL_MSG distinct=$DISTINCT_MSG"
 fi
 
+# A matcher the event cannot satisfy wires a hook that never runs, while the
+# tests that call the script directly stay green. FileChanged matches the
+# changed file's basename, and only "letters, digits, `_`, and `|`" take the
+# exact-match path (code.claude.com/docs/en/hooks, fetched 2026-11-29): a `/`
+# or a `*` sends the value down the regex path, where a basename never holds
+# a `/`. file-changed.sh shipped `*.php|*.ts|*.tsx`, then `src/|app/|...`,
+# and fired in neither (CR-339).
+BAD_MATCHERS=$(jq -r '(.hooks.FileChanged // [])[] | .matcher // empty | select(test("[^A-Za-z0-9_.|-]"))' "$ROOT_DIR/hooks/hooks.json")
+if [[ -z "$BAD_MATCHERS" ]]; then
+    log_pass "every FileChanged matcher is a list of literal file names"
+else
+    log_fail "FileChanged matcher can never match a basename" "$BAD_MATCHERS"
+fi
+
 test_summary

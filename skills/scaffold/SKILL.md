@@ -21,7 +21,7 @@ Use the **Read** tool to read `.craft-config.yml`. If the file does not exist, s
 
 Detect available scaffold types from loaded packs:
 
-Use the **Glob** tool: `Glob("packs/*/pack.yml")`. For each found file, use the **Read** tool to read it and extract the `scaffold_types:` list. Display each pack's types as `**<pack-name>:** <type1>, <type2>, ...`. If no scaffold types found, say "No scaffold types available. Check pack configuration."
+The packs ship with the plugin, not with the project: run `craftsman-path packs` with the **Bash** tool to get their absolute directory, then use the **Glob** tool on `<that directory>/*/pack.yml`. For each found file, use the **Read** tool to read it and extract the `scaffold_types:` list. Display each pack's types as `**<pack-name>:** <type1>, <type2>, ...`. If no scaffold types found, say "No scaffold types available. Check pack configuration."
 
 ## Usage
 

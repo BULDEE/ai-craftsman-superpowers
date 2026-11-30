@@ -9,7 +9,7 @@ const isHelper = (path: string) => path.endsWith('/bin/craftsman-helper')
 // What `craftsman-helper session status` prints (hooks/lib/session_status.py).
 const QUIET = {
   since: 1, writes: 0, files: 0, blocked: 0, warned: 0, open: [],
-  tests: { verdict: 'not-run', red_runs: [] }, compactions: 0,
+  tests: { verdict: 'not-run', red_runs: [] },
 }
 const BUSY = {
   ...QUIET, writes: 12, files: 5, blocked: 2, warned: 3,

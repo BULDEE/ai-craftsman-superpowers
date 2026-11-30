@@ -205,14 +205,10 @@ fi
 
 CURRENT=$(python3 "$LIB_DIR/session_state.py" check-flag "$SESSION_STATE" verified 2>/dev/null || echo "false")
 
-# Failing test run (ADR-0023): revoke verification evidence, feed the failure
-# log to the background monitor, and wake the session (exit 2 + asyncRewake)
-# only on a regression - the suite was green earlier in this session.
+# Failing test run (ADR-0023): revoke verification evidence and wake the
+# session (exit 2 + asyncRewake) only on a regression - the suite was green
+# earlier in this session.
 if [[ "$STATE" == "failed" ]]; then
-    DATA_DIR=$(_session_files_dir)
-    mkdir -p "$DATA_DIR" 2>/dev/null || true
-    printf '%s test failure: %s (exit %s)\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$COMMAND" "${EXIT_CODE:-?}" \
-        >> "${DATA_DIR}/test-failures.log" 2>/dev/null || true
     # Remembered even when nothing was verified yet: a skill's set-verified is
     # refused until a passing run clears it (CR-204 F7), and only a run at
     # least as wide as this one does (lib/test_scope.py, CR-289).

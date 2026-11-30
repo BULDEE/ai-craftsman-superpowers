@@ -31,6 +31,10 @@ rules:
     group: Layers
     text: "Application must not import Presentation"
     default_severity: block
+  - id: LAYER005
+    group: Layers
+    text: "Application must not import Infrastructure - depend on a port the Domain or Application owns"
+    default_severity: warn
   - id: LAYER004
     group: Layers
     text: "no raw SQL or DQL inside Domain - persistence lives behind a repository interface"

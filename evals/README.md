@@ -91,6 +91,6 @@ Naming it is part of the measurement. It says nothing about whether a rule is
 right, whether a blocked write leads to a better fix, or whether a learned
 skill helps: those need a golden dataset of verdicts, which the correction loop
 does not record yet (it records what the user did, never what was correct). It
-covers the six model-invocable skills only; the sixteen locked ones can never
+covers the seven model-invocable skills only; the fifteen locked ones can never
 fire from a prompt, and `tests/core/test-routing-table.sh` is what holds them
 in the right table.

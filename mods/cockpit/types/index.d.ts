@@ -48,7 +48,6 @@ export type CockpitPulse = {
   warned: number
   open: { file: string; rules: string[] }[]
   tests: CockpitTests
-  compactions: number
 }
 
 declare module 'claude-code' {

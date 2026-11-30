@@ -2,7 +2,7 @@
 
 The plugin uses Claude Code hooks to automatically enforce code quality rules. Hooks run as shell scripts and agent prompts triggered by Claude Code events.
 
-**12 hook events wired** on Claude Code, every handler with its own `statusMessage` (the spinner text on Claude Code, the details and running text in the Codex hooks UI, whose row titles stay "Hook N" by that UI's own choice); a host loads what it loads, and `hooks/host-capabilities.json` records it per host from the host's own schema (Codex 0.154.0 loads none of `TaskCompleted`, `PostToolUseFailure`, `FileChanged`, so the evidence gate at task completion, failure tracking with test-failure revocation, and external edit tracking are not active there, which `/craftsman:healthcheck` states rather than counts). Documented below as two groups by what the hook checks: deterministic quality-gate scripts, and headless-Haiku semantic checks ([ADR-0018](../adr/0018-native-prompt-agent-hooks.md)).
+**12 hook events wired** on Claude Code, every handler with its own `statusMessage` (the spinner text on Claude Code, the details and running text in the Codex hooks UI, whose row titles stay "Hook N" by that UI's own choice); a host loads what it loads, and `hooks/host-capabilities.json` records it per host from the host's own schema (Codex 0.154.0 loads neither `TaskCompleted` nor `PostToolUseFailure`, so the evidence gate at task completion and failure tracking with test-failure revocation are not active there, which `/craftsman:healthcheck` states rather than counts). Documented below as two groups by what the hook checks: deterministic quality-gate scripts, and headless-Haiku semantic checks ([ADR-0018](../adr/0018-native-prompt-agent-hooks.md)).
 
 ## Hook Events
 
@@ -17,19 +17,18 @@ The plugin uses Claude Code hooks to automatically enforce code quality rules. H
 | PreToolUse | `git-bypass-guard.sh` | Refuse a git command that switches the project's own hooks off: `--no-verify` on any subcommand, `git commit -n`, `-c core.hooksPath=...` and `--config-env`, `git config core.hooksPath <dir>`, `HUSKY=0`, `SKIP=...`, `LEFTHOOK=0`, and `git stash` in the same command as `git commit`. `permissionDecision: deny` with the reason; `hooks/lib/git_bypass.py` reads the command token by token, so a quoted `--no-verify` in a commit message is not one. Runs under `if: "Bash(git *)"`, which the hooks reference calls best effort: `env git ...` and `sh -c` are not seen. `onFailure: block` |
 | PostToolUse | `post-write-check.sh` | Validate file **after** write (all rules); one run per file for a Codex `apply_patch`, and for each file a Bash command changed when Claude Code lists it (`tool_response.bashEditDiff`) |
 | PostToolUse | `post-bash-test-verify.sh` | A passing test run (Bash, or the TaskOutput that ends a background run) grants verification evidence; the result is decoded per host by `lib/tool_result.py`, and a host whose event carries no exit code (Codex) grants and revokes nothing. A background run the model never polls with TaskOutput fires no hook event and stays pending |
-| PostToolUseFailure | `tool-failure-tracker.sh` | Record failed tool calls for correction learning |
 | PostToolUseFailure | `post-bash-test-verify.sh` | A failing test run is this event on Claude Code (`error: "Exit code N"`); it stays outstanding until a run that adds no argument to it passes (`lib/test_scope.py`): the failing test passing alone, or another suite passing, grants nothing, because a filter, a path or a test name may have narrowed the run (CR-289). It revokes the evidence whenever the failing command ENDS on a test runner, because after such a failure "the suite passed in this session" is no longer a claim this layer can make, and doubt must revoke what gates a push. The session is woken (exit 2, "REGRESSED") only when the runner is the whole command: which command failed in `cd api && pytest` is not knowable from here, so that one revokes quietly and says how to grant the evidence again |
 | TaskCompleted | `task-completed-verify.sh` | Evidence gate: block a task from being marked complete without verification ([ADR-0023](../adr/0023-deterministic-verification-loop.md)) |
 | UserPromptSubmit | `bias-detector.sh` | Detect cognitive biases in prompts |
-| FileChanged | `file-changed.sh` | Track file modifications for correction learning |
 | Stop | `end-of-turn-gate.sh` | Synchronous (CR-259). While a blocking finding that a write of this session left on disk is still there, the turn gets `decision: "block"` with each file and rule named: strict blocks, moderate warns (`systemMessage`), relaxed is silent, and `stop_hook_active` turns a second block into a warning. It reads `landed_violations` in the session state, which only post-write fills (replaced on every write of the file), so a pre-write refusal that never landed, a file deleted since and a finding the file held before the session (CR-306) never hold the turn |
 | Stop | `test-dismissal-guard.sh` | Synchronous. While a red test run is outstanding (see `post-bash-test-verify.sh`), a last message that waves it away (flaky, intermittent, known, pre-existing, unrelated, green alone) and names no ticket gets `decision: "block"` with the red runs named: strict blocks, moderate warns (`systemMessage`), relaxed is silent, and `stop_hook_active` turns a second block into a warning so the turn is never looped. The words are the `TEST_DISMISSAL` category of `lib/bias-patterns/<lang>.conf`; Claude Code and Codex both send `last_assistant_message` and `stop_hook_active` on Stop |
+| SubagentStart | `subagent-start.sh` | Synchronous. Puts the project's blocking rules, resolved by the rules engine, into the subagent's context before its first prompt (about 1,500 characters, Layers and Security first, computed once per session) |
 | SubagentStop | `subagent-quality-gate.sh` | Apply the quality gate to work produced by a subagent | Reads `agent_transcript_path` (the subagent's transcript; `transcript_path` on this event is the parent's) and judges nothing when it is absent, which is the Codex case
-| PreCompact | `pre-compact-save.sh` | Persist session state before context compaction |
-| PostCompact | `post-compact-verify.sh` | Restore and re-verify state after compaction |
+| PreCompact | `pre-compact-save.sh` | Carry open findings and red test runs into the compaction summary (its stdout is the summary instruction) |
+| UserPromptExpansion | `skill-usage.sh` | Note a craftsman skill the user typed, for `sessions.skills_used` (a `PreToolUse` handler on `Skill` notes the ones the model calls) |
 | SessionEnd | `session-metrics.sh` | Record session summary to metrics database |
 
-All 13 wired events are listed above. `exit 2` blocks the action; `exit 0`
+All 12 wired events are listed above. `exit 2` blocks the action; `exit 0`
 passes. Strictness (`strict` / `moderate` / `relaxed`) decides whether a given
 finding blocks or only warns.
 
@@ -124,20 +123,20 @@ The block message no longer names the environment switch that disarms this hook:
 
 ## Hook Profiles (v3.8.0+)
 
-Secondary and costed hooks - the 4 agent hooks plus `post-bash-test-verify.sh`, `tool-failure-tracker.sh`, `subagent-quality-gate.sh`, `file-changed.sh`, `pre-push-verify.sh` - can be skipped for a session via environment variables, without touching plugin config:
+Secondary and costed hooks - the 4 agent hooks plus `post-bash-test-verify.sh`, `subagent-quality-gate.sh`, `pre-push-verify.sh` - can be skipped for a session via environment variables, without touching plugin config:
 
 ```bash
 # Turn off all secondary/costed hooks for this session
 export CRAFTSMAN_HOOK_PROFILE=minimal
 
 # Or disable specific hooks by id, regardless of profile
-export CRAFTSMAN_DISABLED_HOOKS=file-changed,tool-failure-tracker
+export CRAFTSMAN_DISABLED_HOOKS=bias-detector,pre-push-verify
 
 # See what a profile would skip without actually skipping anything
 export CRAFTSMAN_HOOK_DRY_RUN=true
 ```
 
-`CRAFTSMAN_HOOK_PROFILE` defaults to `standard` (current full behavior, no change from prior versions). `strict` currently behaves like `standard` - reserved for future stricter tiers. The core quality gate (`pre-write-check.sh`, `post-write-check.sh`), bias detection, and session bookkeeping (`session-start.sh`, `session-metrics.sh`, `pre-compact-save.sh`, `post-compact-verify.sh`) intentionally do not support `CRAFTSMAN_HOOK_PROFILE`/`CRAFTSMAN_DISABLED_HOOKS` at all - disabling them would silently turn off the plugin's core value or lose session state, so that's a deliberate boundary, not a gap. Disable them via the `agent_hooks`/`strictness` plugin config instead, or the `/plugin` hooks toggle.
+`CRAFTSMAN_HOOK_PROFILE` defaults to `standard` (current full behavior, no change from prior versions). `strict` currently behaves like `standard` - reserved for future stricter tiers. The core quality gate (`pre-write-check.sh`, `post-write-check.sh`) and session bookkeeping (`session-start.sh`, `session-metrics.sh`, `pre-compact-save.sh`) intentionally do not support `CRAFTSMAN_HOOK_PROFILE`/`CRAFTSMAN_DISABLED_HOOKS` at all - disabling them would silently turn off the plugin's core value or lose session state, so that's a deliberate boundary, not a gap. Disable them through the `/plugin` hooks toggle.
 
 ## Code Rules
 
@@ -180,6 +179,7 @@ TS002 skips the files a framework resolves by their default export: `page`,
 | LAYER002 | critical | Domain cannot import Presentation | Yes |
 | LAYER003 | critical | Application cannot import Presentation | Yes |
 | LAYER004 | critical | Domain cannot contain raw SQL/DQL (PHP) or import a database client (TS) | Yes |
+| LAYER005 | warning | Application imports Infrastructure: depend on a port instead (advisory by default, `LAYER005: block` enforces it) | No |
 
 Layer validation uses both file path detection (`*/Domain/*`) and namespace
 scanning to identify the architectural layer. The root namespace comes from
@@ -400,14 +400,6 @@ Bias detection is **warning-only** (exit 0) - it never blocks your workflow.
 ## Iron Law Pattern (v2.1.0+)
 
 Design-first methodology enforced through hooks, not just requested in a prompt: the `bias-detector.sh` hook warns when domain entities are being modeled without a prior `/craftsman:design` invocation in the session. This prevents impulsive architecture changes - jumping straight to implementation before the design phase has challenged the model.
-
-## Circuit Breaker (v2.1.0+)
-
-Production-grade protection for external service calls (Sentry MCP), implemented in `hooks/lib/circuit-breaker.sh`:
-
-- **3 states:** `closed` (normal operation) → `open` (service failing, calls short-circuited) → `half-open` (probing recovery)
-- **File-based cache** with TTL/LRU eviction serves stale data during outages instead of blocking on a dead dependency
-- Applies to any hook that calls out to Sentry for error context (`agent-sentry-context.sh`)
 
 ## Troubleshooting
 

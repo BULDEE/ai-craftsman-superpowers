@@ -8,6 +8,66 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `hooks/subagent-start.sh`: a subagent receives the project's blocking
+  rules before its first prompt (SubagentStart `additionalContext`), resolved
+  by the same rules engine as the gate, Layers and Security first, about
+  1,500 characters, computed once per session. A subagent gets no
+  SessionStart context and used to meet each rule as a refused write. New
+  event group appended last: `SubagentStart:0:0`, which Codex loads and asks
+  to approve in `/hooks`.
+- `hooks/skill-usage.sh` notes each craftsman skill a session uses, so
+  `sessions.skills_used` stops holding `[]` on every row (CR-342). Two new
+  handlers, both appended at the end of their event: `UserPromptExpansion`
+  (matcher `^craftsman:`, a command the user typed) and a last `PreToolUse`
+  group on `Skill` (a call the model made). Codex users approve the new
+  `PreToolUse` position in `/hooks`. Codex does not load
+  `UserPromptExpansion`. SessionEnd reads the note and never the
+  transcript: its budget is 1.5 s, and a 310 MB transcript took 5.8 s.
+
+### Removed
+- `monitors/monitors.json` and the `test-failures.log` it tailed (red team
+  D7). A plugin monitor receives no exported environment, so it tailed a
+  fallback file the writer never used (0 bytes on a live install). The
+  session already wakes on a regression through `post-bash-test-verify.sh`.
+- `setup/wizard.md` (red team D8): referenced nowhere, superseded by
+  `/craftsman:setup`.
+- `post-compact-verify.sh` and `tool-failure-tracker.sh` (red team D6).
+  Claude Code discards the `systemMessage` of PreCompact and PostCompact
+  hooks (hooks reference), so both compaction hooks showed nothing to
+  anyone, and the failure list was read only by those summaries. Codex
+  loads `PostCompact`: its position is removed, not moved, so there is
+  nothing to approve. The `PostToolUseFailure` handler that remains is
+  now `PostToolUseFailure:0:0`, an event Codex does not load.
+
+### Changed
+- `pre-compact-save.sh` prints plain text, which Claude Code uses as the
+  instruction for the compaction summary: every finding that landed and is
+  still open, and every red test run, so they survive a compaction. It
+  prints nothing when nothing is open.
+- Plugin settings that nothing ever read (red team D2, D3): `sentry_token`
+  (stored in the keychain, used nowhere: clear it if you set one),
+  `sentry_project`, and `packs` (pack selection follows `stack`, and the
+  same packs loaded whatever it held). `packs.external` in
+  `.craft-config.yml` is unchanged. `context_budget.max_learned_skills` is
+  gone too: no code enforced it.
+- The Sentry circuit breaker, channel cache and channels library (red team
+  D1): nothing recorded a failure since March, so the breaker could never
+  open, and the hook it guarded makes no network call.
+- `hooks/file-changed.sh` and its `FileChanged` handler (CR-339). It never
+  ran: the event matches the changed file's basename, and only letters,
+  digits, `_` and `|` take the exact-match path (code.claude.com/docs/en/hooks,
+  read 2026-11-29). The handler shipped `*.php|*.ts|*.tsx`, then
+  `src/|app/|lib/|libs/|packages/|apps/`, and neither can match a basename.
+  Its five tests called the script directly and stayed green on a hook that
+  was never wired to anything. `test-hook-inventory.sh` now refuses a
+  `FileChanged` matcher that is not a list of literal names. Codex does not
+  load `FileChanged`, so no trusted Codex position moves.
+
+### Fixed
+- `bias-detector` honours `CRAFTSMAN_DISABLED_HOOKS` (CR-339). The hook
+  profile documentation used it as its example and it never read the switch.
+
+### Added
 - A release no longer stops a hook under Codex without saying so (CR-320).
   Codex trusts a plugin hook by its position in `hooks/hooks.json`, so a
   handler inserted ahead of others made Codex skip them until reviewed in

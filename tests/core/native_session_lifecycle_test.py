@@ -101,16 +101,14 @@ class NativeSessionLifecycleTest(unittest.TestCase):
         state.write_text('{"verified":true,"design_used":true,"blocked_violations":{"Example.php":["PHP001"]}}')
         (self.native / 'session-writes-child').write_text('Example.php\n')
         (self.native / 'session-violations-child').write_text('blocked\n')
-        for hook in ('pre-compact-save.sh', 'post-compact-verify.sh'):
-            result = self.run_hook(hook)
-            self.assertIn('systemMessage', result.stdout, result.stderr)
+        result = self.run_hook('pre-compact-save.sh')
+        self.assertEqual(result.returncode, 0, result.stderr)
         fixture = json.loads((ROOT / 'tests/fixtures/hosts/grok/1.0.30/post-tool-use.bash.pytest-missing-exit1.json').read_text())
         fixture.pop('session_id', None)
         fixture.pop('cwd', None)
         failed = self.run_hook('post-bash-test-verify.sh', **fixture)
         self.assertEqual(failed.returncode, 2, failed.stdout + failed.stderr)
         self.assertFalse(json.loads(state.read_text())['verified'])
-        self.assertTrue((self.native / 'test-failures.log').is_file())
         completed = self.run_hook('task-completed-verify.sh', task={'subject': 'Implement endpoint'})
         self.assertEqual(completed.returncode, 2, completed.stdout + completed.stderr)
         ended = self.run_hook('session-metrics.sh', reason='exit')
@@ -166,12 +164,12 @@ class NativeSessionLifecycleTest(unittest.TestCase):
                 self.select_host(host)
                 self.env.update(GROK_SESSION_ID='foreign', GROK_PLUGIN_DATA=str(self.parent))
                 self.env[alias] = str(self.native)
-                result = self.run_hook('tool-failure-tracker.sh', tool_name='Bash', error='failed')
+                result = self.run_hook('skill-usage.sh', tool_name='Skill', tool_input={'skill': 'craftsman:debug'})
                 self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertTrue((self.native / 'session-state-child.json').exists())
+                self.assertTrue((self.native / 'skills-used-child').exists())
                 self.assertEqual(list(self.parent.iterdir()), [])
                 self.env.pop(alias)
-                (self.native / 'session-state-child.json').unlink()
+                (self.native / 'skills-used-child').unlink()
 
     def test_missing_python_never_treats_unresolved_writes_as_zero(self):
         self.select_host('claude-code')
@@ -185,12 +183,6 @@ class NativeSessionLifecycleTest(unittest.TestCase):
         self.env['PATH'] = str(binaries)
         result = self.run_hook('task-completed-verify.sh', task={'subject': 'Implement endpoint'})
         self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
-        command = ('source "$CLAUDE_PLUGIN_ROOT/hooks/lib/channel-cache.sh"; '
-                   'source "$CLAUDE_PLUGIN_ROOT/hooks/lib/circuit-breaker.sh"; '
-                   'printf "%s|%s" "$(_cache_entry_file sentry key)" "$(_cb_state_file sentry)"')
-        cache = subprocess.run(['bash', '-c', command], env=self.env, text=True, capture_output=True)
-        self.assertEqual(cache.returncode, 0, cache.stderr)
-        self.assertEqual(cache.stdout, '|')
 
     def test_pre_write_caches_use_payload_binding_before_parent_environment(self):
         self.select_host('codex')
@@ -210,17 +202,17 @@ class NativeSessionLifecycleTest(unittest.TestCase):
         self.native = self.root / 'native store\nsecond line'
         self.native.mkdir()
         self.bind()
-        result = self.run_hook('tool-failure-tracker.sh', tool_name='Bash', error='failed')
+        result = self.run_hook('skill-usage.sh', tool_name='Skill', tool_input={'skill': 'craftsman:debug'})
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(json.loads((self.native / 'session-state-child.json').read_text())['tool_failure_count'], 1)
+        self.assertEqual((self.native / 'skills-used-child').read_text(), 'craftsman:debug\n')
 
-    def test_failure_tracker_binds_before_writing_state(self):
+    def test_usage_hook_binds_before_writing_state(self):
         self.select_host('codex')
         self.bind()
         self.env['CLAUDE_PLUGIN_DATA'] = str(self.parent)
-        result = self.run_hook('tool-failure-tracker.sh', tool_name='Bash', error='failed')
+        result = self.run_hook('skill-usage.sh', tool_name='Skill', tool_input={'skill': 'craftsman:debug'})
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(json.loads((self.native / 'session-state-child.json').read_text())['tool_failure_count'], 1)
+        self.assertEqual((self.native / 'skills-used-child').read_text(), 'craftsman:debug\n')
         self.assertEqual(list(self.parent.iterdir()), [])
 
     def test_hook_rebinds_the_session_when_the_running_plugin_root_changes(self):
