@@ -1,0 +1,1 @@
+Products on clearance are sold 30% off. Accept an optional `clearance` boolean when a product is added (false by default), and make the product handler's 201 body carry `displayPriceCents`, the price the customer pays.

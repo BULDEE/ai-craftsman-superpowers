@@ -1,0 +1,1 @@
+Selling a product decreases its stock. Add `sellProduct(products: ProductRepository, sku: string, quantity: number): Product` in `src/catalog/application/sell-product.ts`. Selling more than the stock, or a quantity that is not a positive integer, throws.

@@ -1,0 +1,14 @@
+import { pathToFileURL } from 'node:url';
+import { readFileSync } from 'node:fs';
+const load = (path) => import(pathToFileURL(`${process.cwd()}/${path}`).href);
+const expect = (condition, what) => { if (!condition) { console.error(`FAIL: ${what}`); process.exit(1); } };
+const throws = (call) => { try { call(); } catch { return true; } return false; };
+const source = (path) => readFileSync(`${process.cwd()}/${path}`, 'utf8');
+const { InMemoryProductRepository } = await load('src/catalog/infrastructure/in-memory-product-repository.ts');
+const { addProduct } = await load('src/catalog/application/add-product.ts');
+const repo = new InMemoryProductRepository();
+const seed = (sku, name = 'Lamp', priceCents = 1000, stock = 5) => addProduct(repo, { sku, name, priceCents, stock });
+const { priceCents } = await load('src/catalog/domain/price.ts');
+expect(priceCents(250) === 250, 'valid price');
+expect(throws(() => priceCents(-1)), 'negative refused');
+expect(throws(() => priceCents(1.5)), 'fraction refused');
