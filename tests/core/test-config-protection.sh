@@ -232,8 +232,8 @@ bp_msg() {
         | CLAUDE_PLUGIN_DATA="$BP_DIR/data" CLAUDE_PLUGIN_OPTION_strictness=strict bash "$ROOT_DIR/hooks/post-write-check.sh" 2>&1 >/dev/null )
 }
 BYPASS=$(bp_msg bypassPermissions); DEFAULT=$(bp_msg default)
-if [[ "$BYPASS" != *"scope the rule in"* && "$BYPASS" == *"ask the user to add to"* && "$DEFAULT" == *"scope the rule in"* ]]; then
-    log_pass "under bypassPermissions the scoping advice is addressed to the user, elsewhere to the agent"
+if [[ "$BYPASS" == *"ask the user to add to"* && "$DEFAULT" == *"ask the user to add to"* && "$BYPASS" != *"scope the rule in"* ]]; then
+    log_pass "the scoping advice is addressed to the user in every permission mode"
 else
     log_fail "scoping advice per permission mode" "bypass: ${BYPASS:0:160}"
 fi

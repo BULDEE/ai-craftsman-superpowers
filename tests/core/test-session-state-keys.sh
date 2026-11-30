@@ -32,6 +32,19 @@ lib = open(os.path.join(root, 'hooks/lib/session_state.py'), encoding='utf-8').r
 written_keys.update(re.findall(r"state\[['\"]([a-z_]+)['\"]\]\s*=", lib))
 written_keys.update(re.findall(r"state\.setdefault\(['\"]([a-z_]+)['\"]", lib))
 
+# A writer in another library may name the key through a constant
+# (test_scope.py: OUTSTANDING = 'failed_test_runs', state[OUTSTANDING] = ...).
+lib_dir = os.path.join(root, 'hooks/lib')
+for name in os.listdir(lib_dir):
+    if not name.endswith('.py'):
+        continue
+    text = open(os.path.join(lib_dir, name), encoding='utf-8').read()
+    constants = dict(re.findall(r"^([A-Z_]+)\s*=\s*['\"]([a-z_]+)['\"]", text, re.M))
+    for constant in re.findall(r"state\[([A-Z_]+)\]\s*=|state\.setdefault\(([A-Z_]+)", text):
+        for item in constant:
+            if item in constants:
+                written_keys.add(constants[item])
+
 def scan(path, text):
     for verb in ('increment', 'append', 'merge', 'set', 'list-upsert', 'list-remove'):
         for key in re.findall(r'session_state\.py"?\s+%s\s+"[^"]*"\s+([a-z_]+)' % verb, text):
