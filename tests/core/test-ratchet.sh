@@ -1002,7 +1002,8 @@ else
 fi
 rm -rf "$SIG"
 
-if grep -qE 'ratchet\.py check "\$file" --tight' "$ROOT_DIR/.github/workflows/ci.yml"; then
+if grep -qE 'ci-gates\.sh ratchet "\$BASE"' "$ROOT_DIR/.github/workflows/ci.yml" \
+    && grep -qE 'ratchet\.py" check "\$file" --tight' "$ROOT_DIR/scripts/ci-gates.sh"; then
     log_pass "the repository's CI runs the ratchet with --tight"
 else
     log_fail "ci.yml does not pass --tight" "Structural Ratchet job"

@@ -221,12 +221,7 @@ jobs:
           # Dynamic discovery instead of a hardcoded subset - covers every
           # script we ship (hooks, hook libs, CI adapters, pack validators,
           # test suite), not just the ones someone remembered to list.
-          mapfile -t SCRIPTS < <(
-            find hooks ci scripts packs .github/scripts tests bin -type f \
-              \( -name "*.sh" -o -name "craftsman-ci" -o -name "craftsman-validate" \) \
-              ! -path "*/node_modules/*" ! -path "*/fixtures/*" ! -path "*/canonical/*" \
-            | sort
-          )
+          mapfile -t SCRIPTS < <(bash scripts/ci-gates.sh list-scripts)
           echo "Discovered ${#SCRIPTS[@]} shell scripts"
           printf '%s\n' "${SCRIPTS[@]}" > /tmp/shell-scripts.txt
 
@@ -248,27 +243,9 @@ jobs:
 
       - name: Check scripts are executable
         run: |
-          echo "Checking script permissions..."
-          # Only direct-exec entry points need the exec bit. Sourced libraries
-          # (hooks/lib/*, pack validators via pack-loader.sh) and test files
-          # invoked as `bash <file>` (run-tests.sh, hooks.json) do not.
-          FAILED=0
-          while IFS= read -r script; do
-            [ -z "$script" ] && continue
-            case "$script" in
-              tests/run-tests.sh) ;;
-              hooks/lib/*|packs/*|tests/*)
-                echo "- $script (sourced/bash-invoked, exec bit not required)"
-                continue ;;
-            esac
-            if [ -x "$script" ]; then
-              echo "✓ $script is executable"
-            else
-              echo "✗ $script is not executable"
-              FAILED=1
-            fi
-          done < /tmp/shell-scripts.txt
-          exit $FAILED
+          # One definition with tests/run-tests.sh (CR-364): the local suite
+          # fails on what this step fails on.
+          bash scripts/ci-gates.sh exec-bits
 
       - name: Install ShellCheck
         run: sudo apt-get install -y shellcheck
@@ -705,38 +682,8 @@ jobs:
             exit 0
           fi
 
-          CHANGED=$(git diff --name-only --diff-filter=d "$BASE" HEAD)
-          if [[ -z "$CHANGED" ]]; then
-            echo "No changed files."
-            exit 0
-          fi
-
-          FAILED=0
-          while IFS= read -r file; do
-            [[ -z "$file" ]] && continue
-            [[ -f "$file" ]] || continue
-            OUT=$(python3 hooks/lib/ratchet.py check "$file" --tight \
-              --baseline .craftsman-baseline.json 2>/dev/null) || {
-              echo "✗ $file"
-              echo "$OUT" | sed 's/^/    /'
-              FAILED=1
-            }
-          done <<< "$CHANGED"
-
-          if [[ $FAILED -eq 1 ]]; then
-            echo ""
-            echo "A touched file does not match its committed mark."
-            echo "RATCHET001: a function grew. Bring it back under its budget,"
-            echo "or raise the budget on purpose in this same pull request:"
-            echo "  python3 hooks/lib/ratchet.py init <file> --reason \"...\""
-            echo "The reason replaces the previous one; git keeps the history."
-            echo "slack or unmarked: the file improved or is new, and the mark"
-            echo "never heard of it. Run the command printed above and commit"
-            echo ".craftsman-baseline.json, so the file cannot grow back unseen."
-            exit 1
-          fi
-
-          echo "SUCCESS: no structural regression on changed files."
+          # One definition with tests/run-tests.sh (CR-364).
+          bash scripts/ci-gates.sh ratchet "$BASE"
 
   hermes-adapter-image:
     name: Hermes Adapter Image

@@ -1,0 +1,95 @@
+#!/usr/bin/env bash
+# =============================================================================
+# Two CI gates, one definition, run by the workflow and by tests/run-tests.sh
+# (CR-364). They lived inline in ci.yml, so the local suite passed 306 of 306
+# while pull request #146 failed on both: a script without its exec bit, and
+# files the structural ratchet had never marked.
+#
+#   ci-gates.sh list-scripts       every shell script the CI validates
+#   ci-gates.sh exec-bits          entry points carry the exec bit
+#   ci-gates.sh ratchet <base>     files changed since <base> match their mark
+#
+# Run from the repository root.
+# =============================================================================
+set -uo pipefail
+
+PLUGIN_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+list_scripts() {
+    find hooks ci scripts packs .github/scripts tests bin -type f \
+        \( -name "*.sh" -o -name "craftsman-ci" -o -name "craftsman-validate" \) \
+        ! -path "*/node_modules/*" ! -path "*/fixtures/*" ! -path "*/canonical/*" 2>/dev/null \
+        | sort
+}
+
+# The mode CI checks out is the one git recorded, not the one on this disk: a
+# chmod never staged passes here and fails there. An untracked file has no
+# recorded mode yet, so its disk mode is the best witness.
+_executable() {
+    local mode
+    mode=$(git ls-files -s -- "$1" 2>/dev/null | cut -d' ' -f1)
+    [[ -n "$mode" ]] && { [[ "$mode" == 100755 ]]; return; }
+    [[ -x "$1" ]]
+}
+
+# Only direct-exec entry points need the exec bit. Sourced libraries
+# (hooks/lib/*, pack validators via pack-loader.sh) and test files invoked as
+# `bash <file>` (run-tests.sh, hooks.json) do not.
+exec_bits() {
+    local script failed=0
+    while IFS= read -r script; do
+        [[ -z "$script" ]] && continue
+        case "$script" in
+            tests/run-tests.sh) ;;
+            hooks/lib/*|packs/*|tests/*) continue ;;
+        esac
+        if _executable "$script"; then
+            echo "✓ $script is executable"
+        else
+            echo "✗ $script is not executable"
+            failed=1
+        fi
+    done < <(list_scripts)
+    return "$failed"
+}
+
+_ratchet_help() {
+    echo ""
+    echo "A touched file does not match its committed mark."
+    echo "RATCHET001: a function grew. Bring it back under its budget,"
+    echo "or raise the budget on purpose in this same pull request:"
+    echo "  python3 hooks/lib/ratchet.py init <file> --reason \"...\""
+    echo "The reason replaces the previous one; git keeps the history."
+    echo "slack or unmarked: the file improved or is new, and the mark"
+    echo "never heard of it. Run the command printed above and commit"
+    echo ".craftsman-baseline.json, so the file cannot grow back unseen."
+}
+
+# Changed since <base>: committed, staged, unstaged and untracked alike, so a
+# local run judges what the next push would carry.
+_changed_since() {
+    { git diff --name-only --diff-filter=d "$1"; git ls-files --others --exclude-standard; } | sort -u
+}
+
+ratchet() {
+    local base="$1" file out failed=0
+    while IFS= read -r file; do
+        [[ -z "$file" || ! -f "$file" ]] && continue
+        out=$(python3 "$PLUGIN_ROOT/hooks/lib/ratchet.py" check "$file" --tight \
+            --baseline .craftsman-baseline.json 2>/dev/null) || {
+            echo "✗ $file"
+            echo "$out" | sed 's/^/    /'
+            failed=1
+        }
+    done < <(_changed_since "$base")
+    [[ $failed -eq 0 ]] && { echo "SUCCESS: no structural regression on changed files."; return 0; }
+    _ratchet_help
+    return 1
+}
+
+case "${1:-}" in
+    list-scripts) list_scripts ;;
+    exec-bits) exec_bits ;;
+    ratchet) [[ -n "${2:-}" ]] || { echo "usage: ci-gates.sh ratchet <base>" >&2; exit 2; }; ratchet "$2" ;;
+    *) echo "usage: ci-gates.sh list-scripts | exec-bits | ratchet <base>" >&2; exit 2 ;;
+esac
