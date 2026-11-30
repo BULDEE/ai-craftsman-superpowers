@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.20.0] - 2026-11-30
+
+The rules now reach a commit made outside Claude Code, through the git
+hooks `craftsman-ci` installs (CR-347), and the session context tells the
+model how to write before it lists commands (CR-353). A subagent that
+writes nothing no longer receives the rule digest (CR-354), an unknown
+hook profile no longer skips ten hooks in silence (CR-356), and a route
+constant is no longer refused as a hardcoded password (CR-321).
+
 ### Added
 - A write ladder in the session context (CR-353): read the code and its
   callers first, then take the first option that fully solves the task
