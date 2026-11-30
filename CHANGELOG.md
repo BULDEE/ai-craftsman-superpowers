@@ -68,6 +68,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   now `PostToolUseFailure:0:0`, an event Codex does not load.
 
 ### Changed
+- SubagentStart sends the write ladder, then the blocking rules, to the
+  agents that write, and nothing to `Explore`, `Plan` and
+  `claude-code-guide`, which write nothing (CR-354). The list is
+  `context_budget.subagent_digest_skip`. An unknown or missing agent type
+  still gets the digest.
 - The session menu folds the commands the user types into one line, each
   command once, and the Superpowers note into one line (CR-353). The menu
   drops from 1,605 to 811 characters and the session context from 2,077 to

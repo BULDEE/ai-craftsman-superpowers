@@ -442,6 +442,11 @@ if jq -e '.properties.context_budget' "$ROOT_DIR/schemas/craft-config.schema.jso
 else
     log_fail "config schema" "invalid JSON or missing context_budget"
 fi
+if jq -e '.properties.context_budget.properties.subagent_digest_skip.type == "string"' "$ROOT_DIR/schemas/craft-config.schema.json" >/dev/null 2>&1; then
+    log_pass "the schema declares context_budget.subagent_digest_skip"
+else
+    log_fail "config schema" "subagent_digest_skip missing from context_budget"
+fi
 
 rm -rf "$TEST_DIR"
 

@@ -22,6 +22,7 @@ Uncapped injection has a real cost: session-start text competes with the user's 
 v: 4
 context_budget:
   session_start_max_chars: 4000   # routing table + trends + pending-candidate summary, hard cap
+  subagent_digest_skip: "Explore,Plan,claude-code-guide"   # agent types that write nothing get no digest (CR-354)
 hooks:
   disabled: []                    # e.g. [bias-detector, agent-sentry-context]
 ```
