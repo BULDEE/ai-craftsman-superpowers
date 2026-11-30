@@ -100,4 +100,13 @@ else
     log_fail "healthcheck" "ollama probe still present"
 fi
 
+# Red team G3: the packs ship anti-patterns with rules frontmatter, and the
+# lookup read the core bundle only, so a blocked PY005 got no pointer.
+PACK_HIT=$(python3 "$ROOT_DIR/hooks/lib/knowledge_lookup.py" "$ROOT_DIR/knowledge" by-rule PY005)
+if [[ "$PACK_HIT" == packs/python/anti-patterns/mutable-defaults* ]]; then
+    log_pass "a rule whose doctrine lives in a pack is found through the core bundle path"
+else
+    log_fail "pack doctrine lookup" "by-rule PY005 gave '${PACK_HIT:-nothing}'"
+fi
+
 test_summary

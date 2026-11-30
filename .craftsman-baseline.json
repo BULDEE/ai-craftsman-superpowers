@@ -247,7 +247,7 @@
 {"complexity":1,"ignores":0,"instrument":3,"max_fn_lines":10,"path":"tests/core/test-metrics-worktree-path.sh","reason":"new in CR-337/CR-339/CR-342"},
 {"complexity":1,"ignores":0,"instrument":3,"max_fn_lines":39,"path":"tests/core/test-no-language-literals.sh","reason":"new file (CR-108)"},
 {"complexity":15,"ignores":0,"instrument":3,"max_fn_lines":129,"path":"tests/core/test-observation.sh"},
-{"complexity":16,"ignores":0,"instrument":3,"max_fn_lines":104,"path":"tests/core/test-okf-knowledge.sh"},
+{"complexity":17,"ignores":0,"instrument":3,"max_fn_lines":113,"path":"tests/core/test-okf-knowledge.sh","reason":"red team G3: one assertion, pack doctrine reached through the core bundle path"},
 {"complexity":1,"ignores":1,"instrument":3,"max_fn_lines":31,"path":"tests/core/test-pack-loader.sh","reason":"Ship native pack agents before host discovery and enforce ordinary-copy integrity with RED/GREEN regressions"},
 {"complexity":2,"ignores":0,"instrument":3,"max_fn_lines":9,"path":"tests/core/test-php-one-verdict.sh","reason":"new file (CR-314): one PHP write, one verdict, the auto-fix judged as it lands"},
 {"complexity":4,"ignores":0,"instrument":3,"max_fn_lines":10,"path":"tests/core/test-php001-autofix.sh","reason":"CR-226: PHP001 auto-fix judged by php -l"},
