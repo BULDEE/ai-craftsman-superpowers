@@ -90,7 +90,7 @@ class NativeSessionLifecycleTest(unittest.TestCase):
         self.assertTrue((self.native / 'metrics.db').is_file())
         self.assertEqual(list(self.parent.iterdir()), [])
 
-    def test_lifecycle_consumers_share_binding_despite_parent_environment(self):
+    def seed_child_session_under_parent(self):
         self.select_host('grok')
         self.bind()
         self.bind('outer', self.parent)
@@ -101,12 +101,19 @@ class NativeSessionLifecycleTest(unittest.TestCase):
         state.write_text('{"verified":true,"design_used":true,"blocked_violations":{"Example.php":["PHP001"]}}')
         (self.native / 'session-writes-child').write_text('Example.php\n')
         (self.native / 'session-violations-child').write_text('blocked\n')
-        result = self.run_hook('pre-compact-save.sh')
-        self.assertEqual(result.returncode, 0, result.stderr)
+        return state, sentinel
+
+    def run_red_pytest_hook(self):
         fixture = json.loads((ROOT / 'tests/fixtures/hosts/grok/1.0.30/post-tool-use.bash.pytest-missing-exit1.json').read_text())
         fixture.pop('session_id', None)
         fixture.pop('cwd', None)
-        failed = self.run_hook('post-bash-test-verify.sh', **fixture)
+        return self.run_hook('post-bash-test-verify.sh', **fixture)
+
+    def test_lifecycle_consumers_share_binding_despite_parent_environment(self):
+        state, sentinel = self.seed_child_session_under_parent()
+        result = self.run_hook('pre-compact-save.sh')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        failed = self.run_red_pytest_hook()
         self.assertEqual(failed.returncode, 2, failed.stdout + failed.stderr)
         self.assertFalse(json.loads(state.read_text())['verified'])
         completed = self.run_hook('task-completed-verify.sh', task={'subject': 'Implement endpoint'})

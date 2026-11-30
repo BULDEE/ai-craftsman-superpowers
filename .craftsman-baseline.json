@@ -195,7 +195,7 @@
 {"complexity":0,"ignores":0,"instrument":3,"max_fn_lines":5,"path":"tests/core/fixtures/valid-entity.php"},
 {"complexity":0,"ignores":2,"instrument":3,"max_fn_lines":4,"path":"tests/core/fixtures/with-craftsman-ignore-multi.php"},
 {"complexity":0,"ignores":1,"instrument":3,"max_fn_lines":4,"path":"tests/core/fixtures/with-craftsman-ignore.php"},
-{"complexity":3,"ignores":0,"instrument":3,"max_fn_lines":30,"path":"tests/core/native_session_lifecycle_test.py","reason":"CR-279: the binding follows the running plugin root on drift, and a hook without a binding never writes one"},
+{"complexity":3,"ignores":0,"instrument":3,"max_fn_lines":18,"path":"tests/core/native_session_lifecycle_test.py","reason":"CR-279: the binding follows the running plugin root on drift, and a hook without a binding never writes one"},
 {"complexity":1,"ignores":0,"instrument":3,"max_fn_lines":23,"path":"tests/core/runtime_paths_test.py","reason":"4.12.0: bindings of ended sessions are swept with the session files"},
 {"complexity":2,"ignores":0,"instrument":3,"max_fn_lines":14,"path":"tests/core/test-acceptance-report.sh","reason":"verdicts table and its two human writers (#44, learning-loop review CR-7)"},
 {"complexity":3,"ignores":0,"instrument":3,"max_fn_lines":8,"path":"tests/core/test-agent-hooks.sh","reason":"CR-173/CR-174: witnesses for the exact-path fix witness, subagent severity parity (ignore, warn, block) and untracked files in the final review"},
