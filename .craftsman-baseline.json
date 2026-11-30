@@ -173,6 +173,7 @@
 {"complexity":0,"ignores":0,"instrument":3,"max_fn_lines":11,"path":"tests/adapters/test-hermes-pre-verify.sh","reason":"Strix review of #109: every gated call of a compound command is judged, a commit next to a push is refused, a missing ref is named, and an unreadable language registry fails closed"},
 {"complexity":1,"ignores":0,"instrument":3,"max_fn_lines":7,"path":"tests/adapters/test-hermes-terminal-gate.sh","reason":"Strix review of #109: every gated call of a compound command is judged, a commit next to a push is refused, a missing ref is named, and an unreadable language registry fails closed"},
 {"complexity":2,"ignores":1,"instrument":3,"max_fn_lines":9,"path":"tests/adapters/test-parity.sh","reason":"CR-171: custom rules run before the write, one engine pass (rules_check_custom) for pre-write, post-write and CI, with the three-front-end parity witness for block, warn and ignore"},
+{"complexity":3,"ignores":0,"instrument":3,"max_fn_lines":16,"path":"tests/canary/haiku-review-canary.sh","reason":"CR-349 Haiku review canary, new file"},
 {"complexity":0,"ignores":0,"instrument":3,"max_fn_lines":3,"path":"tests/ci/fixtures/invalid-any.ts"},
 {"complexity":0,"ignores":0,"instrument":3,"max_fn_lines":4,"path":"tests/ci/fixtures/invalid-layer-violation.php"},
 {"complexity":0,"ignores":0,"instrument":3,"max_fn_lines":3,"path":"tests/ci/fixtures/invalid-no-strict.php"},
