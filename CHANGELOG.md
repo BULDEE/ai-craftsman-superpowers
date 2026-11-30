@@ -68,6 +68,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   now `PostToolUseFailure:0:0`, an event Codex does not load.
 
 ### Changed
+- The session menu folds the commands the user types into one line, each
+  command once, and the Superpowers note into one line (CR-353). The menu
+  drops from 1,605 to 811 characters and the session context from 2,077 to
+  about 1,950, of which the write ladder and the residual-risk line are 40
+  percent.
 - `pre-compact-save.sh` prints plain text, which Claude Code uses as the
   instruction for the compaction summary: every finding that landed and is
   still open, and every red test run, so they survive a compaction. It
