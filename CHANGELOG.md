@@ -108,6 +108,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   instruction for the compaction summary: every finding that landed and is
   still open, and every red test run, so they survive a compaction. It
   prints nothing when nothing is open.
+- The README header shows the marks of the four hosts the plugin runs on,
+  Claude Code, Codex, Grok and Hermes, each linked to its install section.
+  The host badges lose their logos: the Codex one named a Simple Icons slug
+  that no longer exists and showed none, and the Grok one showed the X logo.
+  Sources and licenses: `.github/assets/hosts/NOTICE.md`.
 
 ### Fixed
 - An unknown `CRAFTSMAN_HOOK_PROFILE` (a typo, `strict`, or `full`, which

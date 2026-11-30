@@ -10,9 +10,16 @@
 [![CI](https://img.shields.io/github/actions/workflow/status/BULDEE/ai-craftsman-superpowers/ci.yml?label=CI)](.github/workflows/ci.yml)
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 
-[![Claude Code](https://img.shields.io/badge/Claude%20Code-%E2%89%A52.1.218-blueviolet?logo=claude)](#claude-code)
-[![Codex](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2FBULDEE%2Fai-craftsman-superpowers%2Fmain%2Fhooks%2Fhost-capabilities.json&query=%24.hosts.codex.version&prefix=v&label=Codex%20qualified&logo=openai&color=412991)](docs/guides/codex-quickstart.md)
-[![Grok](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2FBULDEE%2Fai-craftsman-superpowers%2Fmain%2Fhooks%2Fhost-capabilities.json&query=%24.hosts.grok.version&prefix=v&label=Grok%20qualified&logo=x&color=000000)](docs/guides/grok-quickstart.md)
+<p>
+  <a href="#claude-code"><img src="https://raw.githubusercontent.com/BULDEE/ai-craftsman-superpowers/main/.github/assets/hosts/claude-code.svg" width="48" height="48" alt="Claude Code"></a>&nbsp;&nbsp;&nbsp;
+  <a href="#codex"><img src="https://raw.githubusercontent.com/BULDEE/ai-craftsman-superpowers/main/.github/assets/hosts/codex.svg" width="48" height="48" alt="Codex"></a>&nbsp;&nbsp;&nbsp;
+  <a href="#grok"><img src="https://raw.githubusercontent.com/BULDEE/ai-craftsman-superpowers/main/.github/assets/hosts/grok.svg" width="48" height="48" alt="Grok"></a>&nbsp;&nbsp;&nbsp;
+  <a href="#hermes"><img src="https://raw.githubusercontent.com/BULDEE/ai-craftsman-superpowers/main/.github/assets/hosts/hermes.svg" width="48" height="48" alt="Hermes"></a>
+</p>
+
+[![Claude Code](https://img.shields.io/badge/Claude%20Code-%E2%89%A52.1.218-blueviolet)](#claude-code)
+[![Codex](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2FBULDEE%2Fai-craftsman-superpowers%2Fmain%2Fhooks%2Fhost-capabilities.json&query=%24.hosts.codex.version&prefix=v&label=Codex%20qualified&color=412991)](docs/guides/codex-quickstart.md)
+[![Grok](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2FBULDEE%2Fai-craftsman-superpowers%2Fmain%2Fhooks%2Fhost-capabilities.json&query=%24.hosts.grok.version&prefix=v&label=Grok%20qualified&color=000000)](docs/guides/grok-quickstart.md)
 [![Hermes](https://img.shields.io/badge/Hermes-native%20plugin-6f42c1)](docs/guides/hermes-quickstart.md)
 
 **Your agent writes the code. Your architecture rules decide what lands.**
