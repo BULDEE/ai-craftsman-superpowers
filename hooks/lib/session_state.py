@@ -270,6 +270,18 @@ def _pluralize(count: int, singular: str, plural_form: str = None) -> str:
     return f'{count} {singular}' if count == 1 else f'{count} {form}'
 
 
+def _landed_lines(state: dict) -> list:
+    landed = state.get('landed_violations') or {}
+    return [f'- {path}: ' + '; '.join(str(finding) for finding in findings[:5])
+            for path, findings in sorted(landed.items())[:10]]
+
+
+def _red_run_lines(state: dict) -> list:
+    runs = [run for run in state.get('failed_test_runs') or [] if isinstance(run, dict)]
+    commands = [run.get('command', '') for run in runs]
+    return [f'- red test run still unresolved: {command}' for command in [c for c in commands if c][-5:]]
+
+
 def _compaction_instructions(state: dict) -> str:
     """What the compaction summary must keep, from the gate's open items.
 
@@ -279,13 +291,7 @@ def _compaction_instructions(state: dict) -> str:
     hold the session to: a finding that landed and is still on disk, and a
     test run that ended red. Nothing open, nothing printed.
     """
-    landed = state.get('landed_violations') or {}
-    red_runs = [run.get('command', '') for run in state.get('failed_test_runs') or [] if isinstance(run, dict)]
-    lines = []
-    for path, findings in sorted(landed.items())[:10]:
-        lines.append(f'- {path}: ' + '; '.join(str(finding) for finding in findings[:5]))
-    for command in [command for command in red_runs if command][-5:]:
-        lines.append(f'- red test run still unresolved: {command}')
+    lines = _landed_lines(state) + _red_run_lines(state)
     if not lines:
         return ''
     return ('Keep these open AI Craftsman items in the summary, verbatim, as unfinished work: '
