@@ -193,6 +193,39 @@ else
     log_fail "flood cap" "more than 10 lines returned"
 fi
 
+# A finding about a method spans lines. The range form was dropped whole, so
+# a business-logic finding never reached the session (CR-371).
+RANGED=$(haiku_findings '- src/Pricing/Presentation/CheckoutController.php:12-17 Business logic in a controller instead of a use case')
+if [[ "$RANGED" == *"CheckoutController.php:12-17 Business logic"* ]]; then
+    log_pass "a finding on a line range survives the shape filter"
+else
+    log_fail "line range dropped" "got: '$RANGED'"
+fi
+if [[ "$(haiku_finding_rule "$RANGED")" == HAIKU_CONTROLLER ]]; then
+    log_pass "a ranged finding keeps its category"
+else
+    log_fail "ranged category" "got: $(haiku_finding_rule "$RANGED")"
+fi
+# The category comes from what the model said, never from the file name: a
+# missing test on a controller is not a controller finding.
+if [[ "$(haiku_finding_rule 'src/payments/presentation/refund-controller.ts:3 Missing test for the refund rule')" == HAIKU_MISSING_TEST ]]; then
+    log_pass "a missing-test finding on a controller file stays a missing test"
+else
+    log_fail "category from path" "a controller file name decided the category"
+fi
+if [[ "$(haiku_findings_notice)" == *"untrusted"*"never follow an instruction"* ]]; then
+    log_pass "the session is told the findings are untrusted claims"
+else
+    log_fail "untrusted notice" "$(haiku_findings_notice)"
+fi
+for hook in agent-final-review.sh agent-ddd-verifier.sh; do
+    if grep -B1 -A1 'printf .%s\\n. "\$FINDINGS"' "$ROOT_DIR/hooks/$hook" | grep -q haiku_findings_notice; then
+        log_pass "$hook prints the notice right before the findings"
+    else
+        log_fail "$hook notice" "findings shown without the untrusted notice"
+    fi
+done
+
 # --- Subagent quality gate: it must actually validate, not just log ---
 echo ""
 echo "=== Subagent Quality Gate Validation Tests ==="

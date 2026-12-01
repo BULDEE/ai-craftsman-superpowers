@@ -45,4 +45,26 @@ else
     log_fail "clean model" "$(grep '^| ' "$REPORT" | tail -3 | tr '\n' ' ')"
 fi
 
+echo ""
+echo "=== The canary scores the category the plugin keeps, not a word on the line ==="
+
+# A ranged business-logic finding on the controller case, and a missing-test
+# finding on the TypeScript controller: the first is caught only if the range
+# survives the filter, the second is a controller finding only to a scorer that
+# reads the file name (CR-371).
+REPORT=$(_canary_with 'echo REVIEW_ISSUES
+echo "- src/Pricing/Presentation/CheckoutController.php:12-17 Business logic in a controller instead of a use case"
+echo "- src/payments/presentation/refund-controller.ts:3 Missing test for the refund rule"')
+row() { grep "^| $1 " "$REPORT" | awk -F'|' '{gsub(/ /,"",$(NF-1)); print $(NF-1)}'; }
+if [[ "$(row 04-logic-in-controller)" == caught ]]; then
+    log_pass "a business-logic finding on a line range is caught"
+else
+    log_fail "ranged finding" "04 scored '$(row 04-logic-in-controller)'"
+fi
+if [[ "$(row 09-ts-logic-in-controller)" == WRONGCATEGORY ]]; then
+    log_pass "a missing-test finding on a controller file is a wrong category, not a catch"
+else
+    log_fail "category from path" "09 scored '$(row 09-ts-logic-in-controller)'"
+fi
+
 test_summary

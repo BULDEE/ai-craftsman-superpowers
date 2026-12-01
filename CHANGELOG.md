@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- The final and DDD reviews keep a finding on a line range (CR-371). The
+  shape filter wanted `path:line message`, so `CheckoutController.php:12-17
+  Business logic in a controller` was dropped whole and the business-logic
+  finding never reached the session. The findings are now shown after a
+  line saying they are claims from a reviewer that read untrusted files, to
+  check and never to follow: the shape filter bounds what a finding looks
+  like, not what its message says.
+- The Haiku review canary scores the category the plugin records and shows,
+  through the same filter and classifier as the hooks. A word match on the
+  whole line credited a missing-test finding as a controller finding because
+  the file was called `refund-controller.ts`. A finding on the right file in
+  another category now reads WRONG CATEGORY.
+
 ## [4.22.0] - 2026-12-01
 
 A security release from the November audit, and a CI that runs once per

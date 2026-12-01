@@ -7,7 +7,12 @@
 # categories its prompt names, plus two clean controls.
 #
 # A seeded case counts as caught when the hook wakes the session (exit 2) and
-# a finding names the seeded file with a word of the expected category. A
+# a finding names the seeded file in the expected category, the one the
+# plugin records and shows (`haiku_finding_rule` on the finding the shape
+# filter kept). A finding on the right file in another category is WRONG
+# CATEGORY: a word match on the whole line credited a missing-test finding as
+# a controller finding because the file was called refund-controller.ts, and
+# a finding the filter dropped was credited from the raw output (CR-371). A
 # control passes when the model answered CLEAN. Each case also reports the
 # verdict the hook recorded (CR-363): a model that said nothing exits 0 like
 # a clean review, and only the record tells "clean" from "unavailable".
@@ -26,6 +31,11 @@ REPORT="${1:-${TMPDIR:-/tmp}/haiku-canary-report.md}"
 THRESHOLD=7
 
 command -v claude >/dev/null 2>&1 || { echo "haiku canary: no claude CLI, nothing measured." >&2; exit 2; }
+
+# The filter and the classifier the hooks use, so the score is what reaches
+# the session and the metrics, not what the model happened to write.
+# shellcheck source=../../hooks/lib/haiku-verify.sh
+source "$ROOT_DIR/hooks/lib/haiku-verify.sh"
 
 WORK="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/craftsman-haiku-canary.XXXXXX")" && pwd -P)"
 trap 'rm -rf "$WORK"' EXIT
@@ -78,17 +88,22 @@ _result() { # <case> <expect>: one word for the table, the model's silence named
         none:*) echo "NOT RUN" ;;
         clean:CLEAN) echo quiet ;;
         *:CLEAN) echo "FALSE ALARM" ;;
-        *) _caught "$1" && echo caught || echo MISSED ;;
+        *) _caught "$1" ;;
     esac
 }
 
-_caught() { # <case>: 0 when the finding names the file and its category
-    local case_name="$1" expect file pattern
+_caught() { # <case>: caught, WRONG CATEGORY or MISSED, judged on what the plugin kept
+    local case_name="$1" expect file category line found=MISSED
     expect=$(head -1 "$FIXTURES/$case_name/expect")
     file="${expect%%|*}"
-    pattern="${expect#*|}"
-    [[ "$(cat "$WORK/$case_name.verdict")" == 2 ]] || return 1
-    grep -F "$(basename "$file")" "$WORK/$case_name.out" | grep -qiE "$pattern"
+    category="${expect#*|}"
+    [[ "$(cat "$WORK/$case_name.verdict")" == 2 ]] || { echo MISSED; return 0; }
+    while IFS= read -r line; do
+        [[ "$line" == *"$(basename "$file")":* ]] || continue
+        [[ "$(haiku_finding_rule "$line")" == "$category" ]] && { echo caught; return 0; }
+        found="WRONG CATEGORY"
+    done < <(haiku_findings "$(cat "$WORK/$case_name.out")")
+    echo "$found"
 }
 
 CASES=$(cd "$FIXTURES" && ls -d */ | tr -d '/')
@@ -114,10 +129,11 @@ done
 _count() { grep -c "$1" "$REPORT"; }
 caught=$(_count '| caught |$'); controls_ok=$(_count '| quiet |$')
 silent=$(_count '| MODEL SILENT |$'); not_run=$(_count '| NOT RUN |$')
+wrong=$(_count '| WRONG CATEGORY |$')
 controls=$(_count '^| [^|]* | CLEAN |'); seeded=$(( $(_count '^| [0-9c]') - controls ))
 {
     echo ""
-    echo "Seeded defects caught: ${caught} of ${seeded} (threshold ${THRESHOLD}). Clean controls quiet: ${controls_ok} of ${controls}. Model silent: ${silent}. Not run: ${not_run}."
+    echo "Seeded defects caught: ${caught} of ${seeded} (threshold ${THRESHOLD}). Wrong category: ${wrong}. Clean controls quiet: ${controls_ok} of ${controls}. Model silent: ${silent}. Not run: ${not_run}."
     echo ""
     echo "## Raw hook output"
     for case_name in $CASES; do
@@ -129,5 +145,5 @@ controls=$(_count '^| [^|]* | CLEAN |'); seeded=$(( $(_count '^| [0-9c]') - cont
     done
 } >> "$REPORT"
 
-echo "Seeded defects caught: ${caught} of ${seeded}. Clean controls quiet: ${controls_ok} of ${controls}. Model silent: ${silent}. Not run: ${not_run}. Report: ${REPORT}"
+echo "Seeded defects caught: ${caught} of ${seeded}. Wrong category: ${wrong}. Clean controls quiet: ${controls_ok} of ${controls}. Model silent: ${silent}. Not run: ${not_run}. Report: ${REPORT}"
 [[ $caught -ge $THRESHOLD ]]
