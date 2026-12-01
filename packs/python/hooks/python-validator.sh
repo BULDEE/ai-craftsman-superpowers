@@ -22,12 +22,29 @@ _py_pack_has_python3() {
     command -v python3 >/dev/null 2>&1 && return 0
     if [[ -z "${_PY_PACK_PY3_WARNED}" ]]; then
         _PY_PACK_PY3_WARNED=1
-        echo "craftsman: python3 not found, PY001, PY002, PY006, PY007, GOD001 and NEST001 were not run" >&2
+        echo "craftsman: python3 not found, PY001, PY002, PY006, PY007, PY008, GOD001 and NEST001 were not run" >&2
     fi
     return 1
 }
 
 _PY_PACK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+_PY_AST_CHECKS="${_PY_PACK_DIR}/python_ast_checks.py"
+
+# Parse once before any other rule. A syntax error used to make every AST
+# helper return no findings, which the orchestrator then reported as clean.
+# PY008 is owned by the pack manifest; add_violation alone resolves severity.
+_check_py008() {
+    local file="$1" result
+    local rc=0
+    _py_pack_has_python3 || return 0
+    result=$(python3 "$_PY_AST_CHECKS" syntax "$file" 2>/dev/null) || rc=$?
+    [[ "$rc" -eq 0 ]] && return 0
+    if [[ -z "$result" ]]; then
+        result="line 0: Python source could not be parsed (helper exit $rc)"
+    fi
+    add_violation "PY008" "$result"
+    return 1
+}
 
 _check_py001() {
     local file="$1"
@@ -96,8 +113,6 @@ _check_py005() {
         add_violation "PY005" "line ${mutable_default_line}: Mutable default argument - use None + assignment"
     done < <(grep -nE 'def\s+\w+\(.*=\s*(\[\]|\{\}|set\(\))' "$file" 2>/dev/null | cut -d: -f1)
 }
-
-_PY_AST_CHECKS="${_PY_PACK_DIR}/python_ast_checks.py"
 
 # PY006 and PY007 run their AST pass from python_ast_checks.py, next to this
 # file: the pack owns its analyser. It lived in hooks/lib for two releases,
@@ -184,6 +199,7 @@ for node in ast.walk(tree):
 
 pack_validate_python() {
     local file="$1"
+    _check_py008 "$file" || return 0
     _check_py001 "$file"
     _check_py002 "$file"
     _check_py003 "$file"

@@ -64,9 +64,33 @@ def check_py007(tree: ast.Module) -> list[str]:
 CHECKS = {"py006": check_py006, "py007": check_py007}
 
 
+def check_syntax(path: str) -> int:
+    """Return a distinct verdict for invalid syntax and unreadable sources."""
+    try:
+        with open(path, "rb") as handle:
+            ast.parse(handle.read(), filename=path)
+    except SyntaxError as error:
+        print(
+            f"line {error.lineno or 0}: column {error.offset or 0}: "
+            f"invalid Python syntax: {error.msg}"
+        )
+        return 3
+    except (OSError, UnicodeError) as error:
+        detail = getattr(error, "strerror", None) or str(error)
+        detail = " ".join(detail.splitlines())
+        print(f"line 0: Python source cannot be read: {detail}")
+        return 4
+    return 0
+
+
 def main(argv: list[str]) -> int:
-    if len(argv) != 3 or argv[1] not in CHECKS:
-        print(f"usage: {argv[0]} <{'|'.join(CHECKS)}> <file>", file=sys.stderr)
+    if len(argv) != 3:
+        print(f"usage: {argv[0]} <syntax|{'|'.join(CHECKS)}> <file>", file=sys.stderr)
+        return 2
+    if argv[1] == "syntax":
+        return check_syntax(argv[2])
+    if argv[1] not in CHECKS:
+        print(f"usage: {argv[0]} <syntax|{'|'.join(CHECKS)}> <file>", file=sys.stderr)
         return 2
     tree = _parse(argv[2])
     if tree is None:

@@ -61,6 +61,51 @@ else
     log_fail "Clean TS file passes validation" "got: $(echo -e "$VIOLATIONS")"
 fi
 
+# TS001 ignores comments, strings, raw templates and regex literals.
+cat > "$tmpfile2" << 'TS'
+export const note = ": any is legacy syntax";
+export const template = `<any> and : any are prose`;
+export const pattern = /: any/;
+// export const commented: any = null;
+/* const blocked: Array<any> = []; */
+TS
+VIOLATIONS=""
+pack_validate_typescript "$tmpfile2"
+if echo -e "$VIOLATIONS" | grep -q "TS001"; then
+    log_fail "TS001: literals and comments" "got: $(echo -e "$VIOLATIONS")"
+else
+    log_pass "TS001: comments, strings, templates and regex literals are not types"
+fi
+
+# Real annotations and template-expression assertions remain visible.
+cat > "$tmpfile2" << 'TS'
+export const direct: any = null;
+export const generic: Array<any> = [];
+export const value = "legacy";
+export const cast = `${value as any}`;
+TS
+VIOLATIONS=""
+pack_validate_typescript "$tmpfile2"
+if [[ "$(echo -e "$VIOLATIONS" | grep -c 'TS001')" -eq 3 ]]; then
+    log_pass "TS001: annotations, generics and template expressions are detected"
+else
+    log_fail "TS001: real any occurrences" "got: $(echo -e "$VIOLATIONS")"
+fi
+
+# The cleaned match must carry the original line into the suppression check.
+cat > "$tmpfile2" << 'TS'
+export const suppressed: any = null; // craftsman-ignore: no-any
+TS
+line_has_ignore() { [[ "$1" == *"craftsman-ignore: no-any"* ]]; }
+VIOLATIONS=""
+pack_validate_typescript "$tmpfile2"
+line_has_ignore() { return 1; }
+if echo -e "$VIOLATIONS" | grep -q "TS001"; then
+    log_fail "TS001: original-line suppression" "got: $(echo -e "$VIOLATIONS")"
+else
+    log_pass "TS001: an original-line craftsman-ignore remains effective"
+fi
+
 # Test: layer violation
 tmpdir="/tmp/test_domain_$$"
 tmpfile3="$tmpdir/domain/test.ts"

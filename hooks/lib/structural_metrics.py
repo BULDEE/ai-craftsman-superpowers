@@ -50,11 +50,25 @@ ARROW_RE = re.compile(r'=>\s*$')
 CLASS_RE = re.compile(r'\b(class|trait)\s+(\w+)')
 
 
+def _regex_can_start(out):
+    """Distinguish the common expression-prefix regex from division."""
+    for previous in reversed(out):
+        if previous.isspace():
+            continue
+        if previous in '=([{,:;!?|&+-*%^~<>':
+            return True
+        tail = ''.join(out[-12:])
+        return bool(re.search(r'\b(return|case|throw|delete|typeof|void)\s*$', tail))
+    return True
+
+
 def clean(source):
-    """Blank out string literals and comments, preserving newlines and length."""
+    """Blank literals/comments, preserving newlines, length and ${expressions}."""
     out = []
     cursor, length = 0, len(source)
-    state = None  # None | 'line' | 'block' | "'" | '"' | '`'
+    state = None  # None | 'line' | 'block' | 'regex' | "'" | '"' | '`'
+    templates = []  # each backtick frame tracks its ${...} brace depth
+    regex_class = False
     while cursor < length:
         char = source[cursor]
         peek = source[cursor + 1] if cursor + 1 < length else ''
@@ -63,8 +77,21 @@ def clean(source):
                 out.append('  '); cursor += 2; state = 'line'; continue
             if char == '/' and peek == '*':
                 out.append('  '); cursor += 2; state = 'block'; continue
-            if char in ("'", '"', '`'):
+            if char == '/' and _regex_can_start(out):
+                out.append(' '); cursor += 1; state = 'regex'; regex_class = False; continue
+            if char == '`':
+                out.append(' '); templates.append({'expression': False, 'depth': 0})
+                state = '`'; cursor += 1; continue
+            if char in ("'", '"'):
                 out.append(' '); state = char; cursor += 1; continue
+            if templates and templates[-1]['expression']:
+                if char == '{':
+                    templates[-1]['depth'] += 1
+                elif char == '}':
+                    if templates[-1]['depth'] == 0:
+                        templates[-1]['expression'] = False
+                        out.append(' '); state = '`'; cursor += 1; continue
+                    templates[-1]['depth'] -= 1
             out.append(char); cursor += 1; continue
         if state == 'line':
             out.append('\n' if char == '\n' else ' ')
@@ -75,11 +102,33 @@ def clean(source):
             if char == '*' and peek == '/':
                 out.append('  '); cursor += 2; state = None; continue
             out.append('\n' if char == '\n' else ' '); cursor += 1; continue
-        # inside a string literal
+        if state == 'regex':
+            if char == '\\':
+                out.append('  '); cursor += 2; continue
+            if char == '[':
+                regex_class = True
+            elif char == ']':
+                regex_class = False
+            elif char == '/' and not regex_class:
+                out.append(' '); cursor += 1; state = None; continue
+            elif char == '\n':
+                state = None
+            out.append('\n' if char == '\n' else ' '); cursor += 1; continue
+        if state == '`':
+            if char == '$' and peek == '{':
+                out.append('  '); cursor += 2
+                templates[-1]['expression'] = True
+                templates[-1]['depth'] = 0
+                state = None
+                continue
+        # Inside a quoted string or the raw portion of a template literal.
         if char == '\\':
             out.append('  '); cursor += 2; continue
         if char == state:
-            out.append(' '); state = None; cursor += 1; continue
+            out.append(' '); state = None; cursor += 1
+            if char == '`':
+                templates.pop()
+            continue
         out.append('\n' if char == '\n' else ' '); cursor += 1; continue
     return ''.join(out)
 

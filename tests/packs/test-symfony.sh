@@ -68,6 +68,121 @@ else
     log_fail "Clean PHP file passes validation" "got: $(echo -e "$VIOLATIONS")"
 fi
 
+# PHP004 reads code, not comments or string literals.
+cat > "$tmpfile2" << 'PHP'
+<?php
+declare(strict_types=1);
+final class ClockExample
+{
+    // Example: new DateTime() is discouraged here.
+    public function text(): string
+    {
+        return 'new DateTime() and new \\DateTime() are documentation';
+    }
+}
+PHP
+VIOLATIONS=""
+pack_validate_php "$tmpfile2"
+if echo -e "$VIOLATIONS" | grep -q "PHP004"; then
+    log_fail "PHP004: comments and strings are not instantiations" "got: $(echo -e "$VIOLATIONS")"
+else
+    log_pass "PHP004: comments and strings are not instantiations"
+fi
+
+cat > "$tmpfile2" << 'PHP'
+<?php
+declare(strict_types=1);
+final class ClockUsage
+{
+    public function local(): \DateTime { return new DateTime(); }
+    public function global(): \DateTime { return new \DateTime(); }
+}
+PHP
+VIOLATIONS=""
+pack_validate_php "$tmpfile2"
+if [[ "$(echo -e "$VIOLATIONS" | grep -c 'PHP004')" -eq 2 ]]; then
+    log_pass "PHP004: real local and fully-qualified DateTime instantiations are detected"
+else
+    log_fail "PHP004: real DateTime instantiations" "got: $(echo -e "$VIOLATIONS")"
+fi
+
+# A final sibling, a comment, or an entity must not exempt another class.
+cat > "$tmpfile2" << 'PHP'
+<?php
+declare(strict_types=1);
+final class First {}
+class Second {}
+PHP
+VIOLATIONS=""
+pack_validate_php "$tmpfile2"
+if echo -e "$VIOLATIONS" | grep -q 'PHP002:.*Second'; then
+    log_pass "PHP002: a final first class does not exempt a non-final second class"
+else
+    log_fail "PHP002: per-class final modifier" "got: $(echo -e "$VIOLATIONS")"
+fi
+
+cat > "$tmpfile2" << 'PHP'
+<?php
+declare(strict_types=1);
+// final class CommentedOut {}
+class Actual {}
+PHP
+VIOLATIONS=""
+pack_validate_php "$tmpfile2"
+if echo -e "$VIOLATIONS" | grep -q 'PHP002:.*Actual'; then
+    log_pass "PHP002: a final class in a comment is not a modifier"
+else
+    log_fail "PHP002: commented final class" "got: $(echo -e "$VIOLATIONS")"
+fi
+
+cat > "$tmpfile2" << 'PHP'
+<?php
+declare(strict_types=1);
+final class FirstFinal {}
+final class SecondFinal {}
+PHP
+VIOLATIONS=""
+pack_validate_php "$tmpfile2"
+if echo -e "$VIOLATIONS" | grep -q "PHP002"; then
+    log_fail "PHP002: all final classes" "got: $(echo -e "$VIOLATIONS")"
+else
+    log_pass "PHP002: multiple final classes stay clean"
+fi
+
+cat > "$tmpfile2" << 'PHP'
+<?php
+declare(strict_types=1);
+final class AnonymousHolder
+{
+    public function make(): object { return new class {}; }
+    public function name(): string { return self::class; }
+}
+PHP
+VIOLATIONS=""
+pack_validate_php "$tmpfile2"
+if echo -e "$VIOLATIONS" | grep -q "PHP002"; then
+    log_fail "PHP002: ::class and anonymous class" "got: $(echo -e "$VIOLATIONS")"
+else
+    log_pass "PHP002: ::class and new class are not named declarations"
+fi
+
+cat > "$tmpfile2" << 'PHP'
+<?php
+declare(strict_types=1);
+#[ORM\Entity]
+class EntityWithoutFinal {}
+class OrdinaryService {}
+PHP
+VIOLATIONS=""
+pack_validate_php "$tmpfile2"
+if [[ "$(echo -e "$VIOLATIONS" | grep -c 'PHP002')" -eq 1 ]] \
+    && echo -e "$VIOLATIONS" | grep -q 'PHP002:.*OrdinaryService' \
+    && ! echo -e "$VIOLATIONS" | grep -q 'PHP002:.*EntityWithoutFinal'; then
+    log_pass "PHP002: a Doctrine entity exempts only itself"
+else
+    log_fail "PHP002: Doctrine exemption scope" "got: $(echo -e "$VIOLATIONS")"
+fi
+
 # Test: pack_validate_php_layers detects domain→infra import
 tmpfile3=$(mktemp /tmp/test_php_XXXXXX)
 cat > "$tmpfile3" << 'PHP'

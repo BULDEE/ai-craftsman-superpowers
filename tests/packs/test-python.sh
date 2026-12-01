@@ -121,6 +121,48 @@ else
     log_fail "PY005: detects mutable default arguments" "not detected"
 fi
 
+# Test: PY008 refuses invalid syntax once, without secondary AST findings.
+cat > "$tmpfile" << 'PYTHON'
+def broken(:
+PYTHON
+VIOLATIONS=""
+pack_validate_python "$tmpfile"
+if [[ "$(echo -e "$VIOLATIONS" | grep -c 'PY008')" -eq 1 ]] \
+    && ! echo -e "$VIOLATIONS" | grep -qE 'PY00[1-7]|GOD001|NEST001'; then
+    log_pass "PY008: invalid syntax is one blocking finding, not a clean file or a cascade"
+else
+    log_fail "PY008: invalid syntax" "got: $(echo -e "$VIOLATIONS")"
+fi
+
+cat > "$tmpfile" << 'PYTHON'
+def broken_indentation():
+pass
+PYTHON
+VIOLATIONS=""
+pack_validate_python "$tmpfile"
+if echo -e "$VIOLATIONS" | grep -q "PY008"; then
+    log_pass "PY008: invalid indentation is refused"
+else
+    log_fail "PY008: invalid indentation" "got: $(echo -e "$VIOLATIONS")"
+fi
+
+printf '\xff\xfe\x00' > "$tmpfile"
+VIOLATIONS=""
+pack_validate_python "$tmpfile"
+if echo -e "$VIOLATIONS" | grep -q "PY008"; then
+    log_pass "PY008: a source Python cannot decode is refused"
+else
+    log_fail "PY008: undecodable source" "got: $(echo -e "$VIOLATIONS")"
+fi
+
+VIOLATIONS=""
+pack_validate_python "$tmpfile.missing"
+if echo -e "$VIOLATIONS" | grep -q "PY008"; then
+    log_pass "PY008: an unreadable source has an explicit verdict"
+else
+    log_fail "PY008: unreadable source" "got: $(echo -e "$VIOLATIONS")"
+fi
+
 # Test: PY006 detects empty except Exception block
 cat > "$tmpfile" << 'PYTHON'
 try:

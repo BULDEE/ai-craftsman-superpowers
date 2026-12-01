@@ -96,6 +96,7 @@ done < <(_dogfood_files)
 # and is not walked here is a directory the plugin's rules do not reach.
 UNWALKED=$(find "$ROOT_DIR" -type f \( -name '*.sh' -o -name '*.py' \) 2>/dev/null \
     | grep -v -E "/(tests|examples|graphify-out|node_modules|\.git|__pycache__)/" \
+    | grep -v -E "^$ROOT_DIR/\.audit-(reports|runtime)/" \
     | grep -v -E "^$ROOT_DIR/(hooks|ci|adapters|scripts|benchmarks|\.github/scripts|packs/[^/]+/(hooks|scripts|static-analysis|knowledge/canonical))/" \
     | grep -v -E "^$ROOT_DIR/[^/]+\.(sh|py)$" || true)
 if [[ -z "$UNWALKED" ]]; then

@@ -17,24 +17,15 @@ _check_php001() {
     fi
 }
 
-# A class keyword that opens a declaration: at the start of a line, or
-# after the opening tag or a statement on the same line (`<?php class Bad
-# {}`, `namespace App; class Bad`). Anchored on the line start alone, the
-# rule missed a class sharing the opening line, and the PHP001 fix, which
-# moves that code below the declare, had the post-write refuse what the
-# pre-write let through (CR-314). `::class` and `new class` are not
-# declarations and stay out.
+_PHP_LEXICAL_CHECKS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/php_lexical_checks.py"
+
+# Each named class is judged on its own modifiers and Doctrine attributes.
+# Comments, strings, ::class and anonymous classes are excluded lexically.
 _check_php002() {
-    local file="$1"
-    grep -qE '(^|<\?php[[:space:]]+|[;{}][[:space:]]*)class[[:space:]]+[A-Za-z_]' "$file" 2>/dev/null || return 0
-    grep -q "final class" "$file" 2>/dev/null && return 0
-    grep -qE "(interface |trait |abstract class )" "$file" 2>/dev/null && return 0
-    # A Doctrine entity cannot be final while the ORM builds lazy-loading
-    # proxies by extending it, so this rule was telling every Symfony project
-    # to break its own persistence layer. Teams on lazy ghosts (ORM 2.14+) can
-    # make entities final; the rule simply stops demanding it either way.
-    grep -qE "#\[\s*ORM\\\\Entity|@ORM\\\\Entity" "$file" 2>/dev/null && return 0
-    add_violation "PHP002" "Class should be final"
+    local file="$1" rule message
+    while IFS='|' read -r rule message; do
+        [[ "$rule" == "PHP002" ]] && add_violation "PHP002" "$message"
+    done < <(python3 "$_PHP_LEXICAL_CHECKS" php002 "$file" 2>/dev/null)
 }
 
 _check_php003() {
@@ -52,10 +43,10 @@ _check_php003() {
 }
 
 _check_php004() {
-    local file="$1"
-    if grep -q "new DateTime()" "$file" 2>/dev/null || grep -q "new \\\\DateTime()" "$file" 2>/dev/null; then
-        add_violation "PHP004" "new DateTime() found - inject Clock instead"
-    fi
+    local file="$1" rule message
+    while IFS='|' read -r rule message; do
+        [[ "$rule" == "PHP004" ]] && add_violation "PHP004" "$message"
+    done < <(python3 "$_PHP_LEXICAL_CHECKS" php004 "$file" 2>/dev/null)
 }
 
 _check_php005() {

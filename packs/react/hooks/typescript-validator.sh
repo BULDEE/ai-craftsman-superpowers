@@ -9,17 +9,21 @@
 # craftsman-ignore: SH001
 # =============================================================================
 
+_TS_LEXICAL_CHECKS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/typescript_lexical_checks.py"
+
 _check_ts001() {
     local file="$1"
     local line
-    # One grep per file, not one per line (see _check_php003 in the symfony pack).
+    # The helper masks comments, strings and regex literals but preserves code
+    # inside template interpolations. It returns original lines so an inline
+    # craftsman-ignore is still visible to line_has_ignore.
     while IFS= read -r line; do
         if ! line_has_ignore "$line" "no-any"; then
             add_violation "TS001" "'any' type found - use proper types or 'unknown'"
         else
             metrics_record_violation "TS001" "$FILE_PATTERN" "critical" 0 1 2>/dev/null || true
         fi
-    done < <(grep -E ": any[^a-zA-Z]|<any>|: any$" "$file" 2>/dev/null)
+    done < <(python3 "$_TS_LEXICAL_CHECKS" "$file" 2>/dev/null)
 }
 
 # Next.js, Remix, Storybook and every tool that loads a config by path require

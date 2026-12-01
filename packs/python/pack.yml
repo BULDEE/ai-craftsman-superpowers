@@ -93,6 +93,10 @@ rules:
       group: Python
       text: "no module-level side effect on import - wrap in a function or a __main__ guard"
       default_severity: warn
+    - id: PY008
+      group: Python
+      text: "Python source must be readable and syntactically valid"
+      default_severity: block
     - id: WARN-PY001
       group: Advisory
       text: "four or more parameters - consider an object"
@@ -100,7 +104,7 @@ rules:
   # LAYER001 is core-owned (rules/core.yml carries its id/text/default_severity);
   # this pack only supplies the Level 1 Python detector, so it is builtin
   # without an owned: entry - the same split react/pack.yml uses.
-  builtin: ["PY001", "PY002", "PY003", "PY004", "PY005", "PY006", "PY007", "WARN-PY001", "NEST001", "GOD001", "LAYER001"]
+  builtin: ["PY001", "PY002", "PY003", "PY004", "PY005", "PY006", "PY007", "PY008", "WARN-PY001", "NEST001", "GOD001", "LAYER001"]
 
 hooks:
   validators: ["hooks/python-validator.sh", "hooks/layer-validator.sh", "hooks/security-validator.sh"]

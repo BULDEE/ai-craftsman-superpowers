@@ -217,4 +217,34 @@ final class Payment
     }
 }'
 
+check_bad python-invalid-syntax PY008 src/Domain/broken.py 'def broken(:'
+check_good python-valid-syntax src/Domain/valid.py 'def valid(value: int) -> int:
+    return value'
+
+check_bad php-datetime PHP004 src/Application/Clock.php '<?php
+declare(strict_types=1);
+namespace App\Application;
+final class Clock
+{
+    public function now(): \DateTime { return new \DateTime(); }
+}'
+check_bad php-second-class PHP002 src/Domain/Pair.php '<?php
+declare(strict_types=1);
+namespace App\Domain;
+final class First {}
+class Second {}'
+check_good php-literal-control src/Domain/ClockDocumentation.php '<?php
+declare(strict_types=1);
+namespace App\Domain;
+final class ClockDocumentation
+{
+    // new DateTime() in prose is not an instantiation.
+    public function text(): string { return "new DateTime()"; }
+}'
+
+check_bad typescript-any TS001 src/Domain/legacy.ts 'export const value: any = null;'
+check_good typescript-literal-control src/Domain/documentation.ts 'export const note = ": any is prose";
+export const pattern = /: any/;
+export const template = `: any`;'
+
 test_summary
