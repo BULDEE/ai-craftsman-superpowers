@@ -631,6 +631,10 @@ jobs:
                 FAILED=1
               elif grep -q "^tools:" "$agent_file"; then
                 echo "  ✓ declares 'tools'"
+              elif grep -q "^disallowedTools:" "$agent_file"; then
+                # The denylist half of the documented pair: an agent whose
+                # tools come from an MCP server it cannot name in advance.
+                echo "  ✓ declares 'disallowedTools'"
               else
                 echo "  ✗ declares no 'tools' - would inherit the full tool pool"
                 FAILED=1

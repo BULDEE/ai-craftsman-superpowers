@@ -149,7 +149,9 @@ class SandboxCase(unittest.TestCase):
     def setUp(self) -> None:
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
-        self.box = Sandbox(Path(self.temp.name))
+        # Resolved, as the factory resolves its repository: on macOS the
+        # temporary directory sits behind the /var -> /private/var link.
+        self.box = Sandbox(Path(self.temp.name).resolve())
 
     def spawns(self, result: subprocess.CompletedProcess) -> list[list[str]]:
         return [line.split('\t') for line in result.stdout.splitlines() if line.startswith('SPAWN\t')]
