@@ -66,5 +66,11 @@ if ! ( cd "$WORK/new" && bash "$GATES" ratchet HEAD >/dev/null ); then
 else
     log_fail "ratchet unmarked" "a file with no mark passed"
 fi
+if [[ "$(cat "$WORK/new/.craftsman-baseline.json")" == "[]" ]] \
+    && ! ( cd "$WORK/new" && bash "$GATES" ratchet HEAD >/dev/null ); then
+    log_pass "the gate writes no row: a second run refuses the same file again"
+else
+    log_fail "ratchet writes" "the committed baseline gained a row, or the second run passed"
+fi
 
 test_summary

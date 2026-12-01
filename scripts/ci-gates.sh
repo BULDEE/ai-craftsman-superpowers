@@ -71,17 +71,24 @@ _changed_since() {
     { git diff --name-only --diff-filter=d "$1"; git ls-files --others --exclude-standard; } | sort -u
 }
 
+# `check` writes a row for a file it has never seen, even while refusing it:
+# run on the committed baseline, a second local run would pass on the rows the
+# first one wrote. The gate judges a copy, and the committed file stays as git
+# has it.
 ratchet() {
-    local base="$1" file out failed=0
+    local base="$1" file out failed=0 copy
+    copy=$(mktemp "${TMPDIR:-/tmp}/craftsman-baseline.XXXXXX")
+    cp .craftsman-baseline.json "$copy" 2>/dev/null || echo '[]' > "$copy"
     while IFS= read -r file; do
         [[ -z "$file" || ! -f "$file" ]] && continue
         out=$(python3 "$PLUGIN_ROOT/hooks/lib/ratchet.py" check "$file" --tight \
-            --baseline .craftsman-baseline.json 2>/dev/null) || {
+            --baseline "$copy" 2>/dev/null) || {
             echo "✗ $file"
             echo "$out" | sed 's/^/    /'
             failed=1
         }
     done < <(_changed_since "$base")
+    rm -f "$copy"
     [[ $failed -eq 0 ]] && { echo "SUCCESS: no structural regression on changed files."; return 0; }
     _ratchet_help
     return 1
