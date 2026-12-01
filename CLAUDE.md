@@ -208,13 +208,16 @@ When bumping version, update ALL of these:
 
 Push order (CR-316). An install updates when `version` changes on the default
 branch, not when a tag lands: the plugin source is `"./"`, so the bump
-commit reaches every auto-updating install as soon as it is pushed, before
-CI has judged it (measured 2026-11-17: installed at 20:19:39Z, CI of that
-commit from 20:18:31Z to 20:37:58Z). Push the merged work to `main` WITHOUT
-the bump first: commits that leave `version` alone reach nobody. Bump only
-once that run is green, push the bump commit, and tag after its run is
-green too. One more CI run per release buys a release no user receives
-unjudged.
+commit reaches every auto-updating install as soon as it is pushed to `main`
+(measured 2026-11-17: installed at 20:19:39Z, CI of that commit from 20:18:31Z
+to 20:37:58Z). The CI suite runs on the release tag only (`release.yml` calls
+`ci.yml`, about thirty minutes with a macOS leg): a run on every push to `main`
+and every pull request spent the whole CI allowance. So between releases
+`bash tests/run-tests.sh` is the verdict, and a release goes out in this order:
+commit the bump locally, push the two tags (which carries the commit with
+them, `main` untouched), let the tag's run judge it, and fast-forward `main`
+to the bump only once that run is green and the release is published. No
+user receives a version no run has judged.
 
 Then tag with `claude plugin tag --push`, which produces the
 `craftsman--v<version>` tag that plugin dependency resolution reads. A plain
@@ -236,5 +239,6 @@ every value reaches a shell block through `env:`, never through `${{ }}`, and
 there is no `workflow_dispatch` (it can be aimed at any ref, so it would let
 any writer sign arbitrary content). The remaining exposure is stated in
 SECURITY.md rather than papered over: a tag push runs the workflow file from
-that tag's own tree, so the real control is the `release` environment's
-required reviewers, a repository setting.
+that tag's own tree, and the `release` environment has no required reviewers,
+by choice, so the control is write access to this repository and the
+immutable-tag ruleset.

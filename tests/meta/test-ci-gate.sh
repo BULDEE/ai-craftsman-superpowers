@@ -118,4 +118,47 @@ else
     log_fail "generic check goes red on a hand-written result list" "fixture passed"
 fi
 
+# --- The suite runs on the release tag, and the release waits for it ---------
+# A run on every push to main and every pull request spent the whole CI
+# allowance (about thirty minutes a run, macOS billed ten times Linux). The
+# suite is called by release.yml, whose publishing job needs it: a release
+# never goes out unjudged, and nothing else starts the suite on its own.
+
+trigger_facts() { # <ci.yml> <release.yml>: prints "<ci events> <release gate>"
+    python3 - "$1" "$2" <<'PY'
+import re, sys
+ci, release = open(sys.argv[1]).read(), open(sys.argv[2]).read()
+on = re.search(r"^on:\n((?:[ \t]+.*\n|\n)+)", ci, re.M)
+events = sorted(set(re.findall(r"^  ([a-z_]+):", on.group(1), re.M))) if on else []
+calls = re.search(r"^  ([\w-]+):\n(?:    .*\n)*?    uses: \./\.github/workflows/ci\.yml$", release, re.M)
+gated = bool(calls) and bool(re.search(r"^  provenance:\n(?:    .*\n)*?    needs: \[[^\]]*\b" + re.escape(calls.group(1)) + r"\b", release, re.M))
+print(",".join(events), "gated" if gated else "ungated")
+PY
+}
+
+check_triggers() { # <label> <facts>
+    local events="${2% *}" gate="${2#* }"
+    if [[ "$events" == "workflow_call,workflow_dispatch" ]]; then
+        log_pass "$1: the suite starts from a release or by hand, never on a push"
+    else
+        log_fail "$1: the suite starts from a release or by hand, never on a push" "events: $events"
+    fi
+    if [[ "$gate" == "gated" ]]; then
+        log_pass "$1: publishing needs the suite"
+    else
+        log_fail "$1: publishing needs the suite" "release.yml publishes without it"
+    fi
+}
+
+check_triggers "workflows" "$(trigger_facts "$WORKFLOW" "$ROOT_DIR/.github/workflows/release.yml")"
+
+printf 'on:\n  push:\n    branches: [main]\n  workflow_call:\n\njobs:\n' > "$WORK/eager.yml"
+printf 'jobs:\n  ci:\n    uses: ./.github/workflows/ci.yml\n  provenance:\n    runs-on: ubuntu-latest\n' > "$WORK/ungated.yml"
+eager="$(trigger_facts "$WORK/eager.yml" "$WORK/ungated.yml")"
+if [[ "${eager% *}" == "push,workflow_call" && "${eager#* }" == "ungated" ]]; then
+    log_pass "trigger checks go red on a push trigger and on a release that does not wait"
+else
+    log_fail "trigger checks go red on a push trigger and on a release that does not wait" "got: $eager"
+fi
+
 test_summary

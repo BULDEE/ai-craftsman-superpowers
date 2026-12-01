@@ -1,16 +1,19 @@
 name: CI
 
+# The suite runs once per release, not once per push. A full run takes about
+# thirty minutes with a macOS leg billed at ten times the Linux rate, and AI
+# work merges many times a day: judging every push to main and every pull
+# request spent the whole CI allowance on answers nobody waited for. The
+# release workflow calls this one on the `v<x.y.z>` tag and publishes only when
+# it is green. Between releases, `bash tests/run-tests.sh` is the local verdict
+# and the Actions tab can start this workflow by hand on any branch.
 on:
-  push:
-    branches: [main, develop]
-  pull_request:
-    branches: [main]
+  workflow_call:
+  workflow_dispatch:
 
-# A push that supersedes another leaves the older run going to completion, and
-# the macOS matrix leg bills at ten times the Linux rate. Two pushes in a row
-# cost two full macOS jobs for one answer that matters.
+# Two manual runs on one ref leave one answer that matters.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -668,21 +671,14 @@ jobs:
         # benign today, but a workflow that interpolates any expression into a
         # shell block teaches the next author the pattern, and the next value
         # is a branch name. tests/meta/test-release.sh refuses the shape.
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          PUSH_BEFORE: ${{ github.event.before }}
+        # The base is the previous release: a release is judged on everything
+        # it ships, not on its last commit alone.
         run: |
           set -uo pipefail
 
-          if [[ "$EVENT_NAME" == "pull_request" ]]; then
-            BASE="$PR_BASE_SHA"
-          else
-            BASE="$PUSH_BEFORE"
-          fi
-
-          if [[ -z "$BASE" || "$BASE" == "0000000000000000000000000000000000000000" ]]; then
-            echo "No usable base revision, nothing to compare."
+          BASE=$(bash scripts/ci-gates.sh previous-release)
+          if [[ -z "$BASE" ]]; then
+            echo "No earlier release, nothing to compare."
             exit 0
           fi
 
@@ -703,10 +699,8 @@ jobs:
       # when the adapter, the gate it wraps, or this workflow changed.
       - name: Detect adapter changes
         id: adapter
-        env:
-          BASE_REF: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
-          BASE="$BASE_REF"
+          BASE=$(bash scripts/ci-gates.sh previous-release)
           if [ -z "$BASE" ] || ! git cat-file -e "$BASE" 2>/dev/null; then
             echo "changed=true" >> "$GITHUB_OUTPUT"; exit 0
           fi

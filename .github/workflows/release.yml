@@ -8,8 +8,9 @@ name: Release provenance
 # What it does NOT add: protection against someone who can already push here.
 # A tag push runs the workflow file carried by that tag's own tree, so anyone
 # with write access can mint an attestation over content of their choosing.
-# The control for that is the `release` environment's required reviewers, a
-# repository setting; SECURITY.md states this rather than implying otherwise.
+# No reviewer stands in the way either: the `release` environment has no
+# required reviewers, by choice, and SECURITY.md states this rather than
+# implying otherwise.
 #
 # Trigger: the plain `v<x.y.z>` tag only. `craftsman--v*` does not match `v*`
 # (the glob anchors at the start of the ref name), so the two tags pushed by
@@ -31,12 +32,22 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # The whole CI suite, Ubuntu and macOS, is the release's gate: it runs here
+  # and nowhere else on its own (see ci.yml), and nothing is published until it
+  # is green.
+  ci:
+    name: CI
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
   provenance:
     name: Build, attest and publish the release tarball
+    needs: [ci]
     runs-on: ubuntu-latest
-    # Configure this environment with required reviewers. Without them the job
-    # still runs, and the attestation is then only as trustworthy as write
-    # access to this repository.
+    # The environment carries no required reviewers: a release waits on the CI
+    # suite above, not on a person. The attestation is therefore only as
+    # trustworthy as write access to this repository, as SECURITY.md states.
     environment: release
     permissions:
       contents: write      # create the release and upload its assets

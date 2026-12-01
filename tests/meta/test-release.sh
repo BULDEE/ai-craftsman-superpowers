@@ -191,10 +191,11 @@ assert_exit_code "build refuses a malformed tag" 1 "$rc"
 
 # Every `uses:` pinned to a commit SHA, across every workflow. A floating tag
 # in a workflow holding `id-token: write` hands the signing identity to whoever
-# can move that tag.
+# can move that tag. A local path (`./.github/workflows/ci.yml`) is read from
+# the same commit as the caller, so nobody can move it under the release.
 floating_uses() {
     grep -oE 'uses:[[:space:]]*[^[:space:]]+' "$1" \
-        | sed -E 's/uses:[[:space:]]*//' | grep -vE '@[0-9a-f]{40}$' || true
+        | sed -E 's/uses:[[:space:]]*//' | grep -vE '@[0-9a-f]{40}$|^\./' || true
 }
 # Both extensions, and composite actions too: a glob on workflows/*.yml left
 # .github/workflows/evil.yaml and .github/actions/*/action.yml unexamined.

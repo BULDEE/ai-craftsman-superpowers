@@ -307,10 +307,12 @@ internal artifact store.
 
 It does **not** protect against someone who already has write access here. A
 tag push runs the workflow file carried by that tag's own tree, so a writer can
-build and sign content of their choosing. The control for that is the `release`
-environment's required reviewers, and the tag protection ruleset, both
-repository settings rather than anything a file in the repository can assert.
-State of those settings is visible to anyone:
+build and sign content of their choosing. The `release` environment has no
+required reviewers, by choice: a release waits on the full CI suite, which the
+release workflow runs on Ubuntu and macOS before it publishes anything, not on a
+person. What remains is write access to this repository and the ruleset that
+makes release tags immutable once pushed, both repository settings rather than
+anything a file in the repository can assert. Their state is visible to anyone:
 
 ```bash
 gh api repos/BULDEE/ai-craftsman-superpowers/environments

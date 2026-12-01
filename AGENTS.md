@@ -175,5 +175,7 @@ every value reaches a shell block through `env:`, never through `${{ }}`, and
 there is no `workflow_dispatch` (it can be aimed at any ref, so it would let
 any writer sign arbitrary content). The remaining exposure is stated in
 SECURITY.md rather than papered over: a tag push runs the workflow file from
-that tag's own tree, so the real control is the `release` environment's
-required reviewers, a repository setting.
+that tag's own tree, and the `release` environment has no required reviewers,
+by choice, so the control is write access to this repository and the
+immutable-tag ruleset. The CI suite runs on that tag only: `release.yml` calls
+`ci.yml` and publishes once it is green.

@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- CI runs on the release tag only. The full suite (Ubuntu and macOS, about
+  thirty minutes a run) ran on every push to `main` and every pull request,
+  which spent the whole CI allowance in a day of AI-driven merges.
+  `release.yml` now calls `ci.yml` and publishes only once it is green, and
+  the Actions tab can still start `ci.yml` by hand. The structural ratchet
+  and the Hermes image job compare against the previous release. Between
+  releases `bash tests/run-tests.sh` is the verdict. The release order
+  changes with it: the bump commit travels with its tags, and `main` moves
+  to it once the tag's run is green (CLAUDE.md, Push order).
+- SECURITY.md no longer claims the `release` environment has required
+  reviewers. It has none, by choice: a release waits on the CI suite.
+  `tests/meta/test-ci-gate.sh` refuses a push trigger on the suite and a
+  release that publishes without it.
+
 ### Security
 - Grok: a repository can no longer switch the write gate off (CR-368). A
   hook run from Grok's plugin path stepped aside when it found a live
