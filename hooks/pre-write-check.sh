@@ -37,7 +37,11 @@ source "${SCRIPT_DIR}/lib/pack-loader.sh"
 # Validate and decode the bound tool input
 command -v jq >/dev/null 2>&1 || false
 FILE_PATH=$(echo "$INPUT" | jq -r '.tool_input.file_path // empty' 2>/dev/null || true)
-TOOL_NAME=$(echo "$INPUT" | jq -r '.tool_name // empty' 2>/dev/null || true)
+# The tool name matters only when no path came with the call (a patch), so a
+# write that names its file never pays this process (a path may hold a newline:
+# one jq per field, never one line per field).
+TOOL_NAME=""
+[[ -z "$FILE_PATH" ]] && TOOL_NAME=$(echo "$INPUT" | jq -r '.tool_name // empty' 2>/dev/null || true)
 
 # A Write/Edit names its file here. A Codex apply_patch names its files inside
 # `tool_input.command` and has no `file_path`: exiting on the missing field
@@ -49,8 +53,8 @@ TOOL_NAME=$(echo "$INPUT" | jq -r '.tool_name // empty' 2>/dev/null || true)
 # auto-fix below and nothing else: the would-be file the validators judge is
 # laid out by the mirror helper, for every shape (a Write, an Edit applied to
 # the file on disk, a patch), so the edit branch that used to be computed here
-# fed nobody. Read with jq, no interpreter start on the common path.
-FILE_CONTENT=$(echo "$INPUT" | jq -r '.tool_input.content // empty' 2>/dev/null || true)
+# fed nobody. Read with jq, and only where the fix needs it: most writes
+# never reach that branch, so they pay no extra process.
 
 # Only check source files, as declared by the loaded packs. A patch is
 # filtered per file below, since it may name several languages at once.
@@ -311,8 +315,11 @@ local_should_block=false
 # A call that carries the whole file is a write, whatever the host names it
 # (Write, write_file, Grok's `write`); the fix rewrites `content` in place.
 FIXED_CONTENT=""
-if [[ $VIOLATION_COUNT -eq 1 && -n "$FILE_CONTENT" && "$LANG_ID" == "php" && "$local_should_block" == true ]] \
-   && [[ "$VIOLATIONS" == PHP001* ]] \
+FILE_CONTENT=""
+if [[ $VIOLATION_COUNT -eq 1 && "$LANG_ID" == "php" && "$local_should_block" == true && "$VIOLATIONS" == PHP001* ]]; then
+    FILE_CONTENT=$(printf '%s' "$INPUT" | jq -r '.tool_input.content // empty' 2>/dev/null || true)
+fi
+if [[ -n "$FILE_CONTENT" ]] \
    && echo "$FILE_CONTENT" | head -1 | grep -qE '^<\?php([[:space:]]|$)' 2>/dev/null; then
     # PHP refuses a declare that is not the very first statement, so code
     # sharing the opening line moves below it (CR-226).

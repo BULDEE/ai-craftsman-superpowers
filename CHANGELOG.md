@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- The pre-write gate starts two fewer processes on a normal write (CR-355).
+  The tool name is read only when the call carries no file path (a patch),
+  and the content only when the single PHP001 auto-fix needs it. Median
+  535 ms to 484 ms on the latency harness. The 2.0x ceiling the backlog
+  named is out of reach by trimming: the floor is three Python starts and
+  five jq calls, about 190 ms of the 484, and going lower means merging the
+  mirror, the targets and the state hold into one helper.
+
 ### Fixed
 - The final and DDD reviews keep a finding on a line range (CR-371). The
   shape filter wanted `path:line message`, so `CheckoutController.php:12-17
