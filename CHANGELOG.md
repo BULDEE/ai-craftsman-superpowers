@@ -16,6 +16,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   five jq calls, about 190 ms of the 484, and going lower means merging the
   mirror, the targets and the state hold into one helper.
 
+### Documentation
+- A guide on running Craftsman next to Ponytail (CR-360): which blocking rules
+  still hold, what pulls the other way (value objects, PHP004 against the
+  standard-library rung), the 4,300 against 1,450 characters per subagent,
+  and the plain statement that the combination is not benchmarked.
+
 ### Fixed
 - The final and DDD reviews keep a finding on a line range (CR-371). The
   shape filter wanted `path:line message`, so `CheckoutController.php:12-17

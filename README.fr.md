@@ -158,6 +158,9 @@ non conformes au `PreToolUse`, la seule porte bloquante que Kimi honore pour
 les appels d'outils. Détail et limites :
 [guide Kimi](docs/guides/kimi-quickstart.md).
 
+Installé à côté de Ponytail ? Ce qui tient, ce qui tire dans l'autre sens et ce
+que cela coûte : [cohabiter avec Ponytail](docs/guides/with-ponytail.md).
+
 ### Vérifier que ça marche
 
 Lancez `/craftsman:healthcheck` (sur Grok : `/healthcheck`), ou depuis un

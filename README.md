@@ -150,6 +150,9 @@ plugin's hooks with `KIMI_PLUGIN_ROOT` set and refuses bad writes at
 `PreToolUse`, the one blocking gate Kimi honours for tool calls. Detail and
 limits: [Kimi quickstart](docs/guides/kimi-quickstart.md).
 
+Installed next to Ponytail? What holds, what pulls the other way and what it
+costs: [running with Ponytail](docs/guides/with-ponytail.md).
+
 ### Check it worked
 
 Run `/craftsman:healthcheck` (on Grok: `/healthcheck`), or from a shell
