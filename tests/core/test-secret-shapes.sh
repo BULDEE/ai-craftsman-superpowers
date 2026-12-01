@@ -46,6 +46,7 @@ GITHUB_SERVER="gh""s_${BODY:0:36}"
 STRIPE_RESTRICTED="rk_""live_${BODY:0:24}"
 AWS_TEMPORARY="AS""IA7Q2W4E6R8T0Y1U3I"
 STRIPE_LIVE="sk_""live_51HxQ${BODY:0:24}"
+GITHUB_PERSONAL="gh""p_${BODY:0:36}"
 
 echo ""
 echo "--- the shapes, one list for every pack ---"
@@ -118,6 +119,21 @@ else
 fi
 
 echo ""
+echo "--- a placeholder is judged on the literal, not on the line (CR-380) ---"
+# Audit 2026-11-30 (S2): a GitHub token refused on its own was written clean
+# once the line ended on `// Example integration`. The documentation words
+# exempted the whole line, comment included, so they now exempt only the
+# literal the rule matched.
+expect_shape "kept: an issued key beside an Example comment" "export const GITHUB_TOKEN = \"$GITHUB_PERSONAL\"; // Example integration"
+expect_shape "kept: a named secret beside a sample comment"  "password = \"S3cretValue-123\"  # sample config"
+expect_shape "kept: a named secret under an example name"    "EXAMPLE_API_TOKEN = \"${BODY:0:24}\""
+expect_shape "kept: a real key beside a placeholder"         "const keys = { demo: \"YOUR_TOKEN_HERE_1234\", live: \"$GITHUB_PERSONAL\" };"
+expect_no_shape "a placeholder with a trailing comment"      "const token = \"your-token-here-1234\"; // replace before deploy"
+expect_no_shape "an issued prefix on a placeholder"          "const value = \"gh""p_XXXXXXXXXXXXXXXXXXXXXXXX\"; // Example integration"
+expect_no_shape "a CHANGE_ME password"                       "DB_PASSWORD = \"CHANGE_ME_BEFORE_DEPLOY\""
+expect_no_shape "an elided value"                            "api_key = \"sk-abc123...\""
+
+echo ""
 echo "--- one list: no pack keeps a copy of the issuer prefixes ---"
 COPIES=$(grep -lE 'sk_live|github_pat_|AKIA' "$ROOT_DIR"/packs/*/hooks/*.sh 2>/dev/null)
 if [[ -z "$COPIES" ]]; then
@@ -172,6 +188,8 @@ expect_ci() {
 TS_LINE="export const client = \"$ANTHROPIC\";"
 PHP_FILE=$(printf '<?php\n\ndeclare(strict_types=1);\n\nfinal class Billing\n{\n    private const CLIENT = '"'"'%s'"'"';\n}\n' "$OPENAI_PROJECT")
 PY_LINE="client_value = \"$ANTHROPIC\""
+EXAMPLE_TS_LINE="export const GITHUB_TOKEN = \"$GITHUB_PERSONAL\"; // Example integration"
+PLACEHOLDER_TS_LINE="export const GITHUB_TOKEN = \"gh""p_XXXXXXXXXXXXXXXXXXXXXXXX\"; // Example integration"
 ROUTES_TS=$(printf "export const AUTH_ROUTES = {\n  FORGOT_PASSWORD: '/forgot-password',\n  RESET_PASSWORD: '/reset-password',\n} as const;\n")
 
 echo ""
@@ -186,6 +204,8 @@ expect_block "src/app/client.py" "$PY_LINE"
 expect_absent "src/app/settings.py" 'api_token = "fallback1234567" if DEBUG else os.environ["API_TOKEN"]'
 expect_absent "src/ui/settings.js" 'export const client = process.env.ANTHROPIC_API_KEY;'
 expect_absent "src/ui/routes.ts" "$ROUTES_TS"
+expect_block "src/ui/integration.ts" "$EXAMPLE_TS_LINE"
+expect_absent "src/ui/placeholder.ts" "$PLACEHOLDER_TS_LINE"
 
 echo ""
 echo "--- hooks and CI agree ---"
@@ -193,5 +213,6 @@ expect_ci "src/ui/client.ts" "$TS_LINE"
 expect_ci "src/ui/client.js" "$TS_LINE"
 expect_ci "src/Infrastructure/Billing.php" "$PHP_FILE"
 expect_ci "src/app/client.py" "$PY_LINE"
+expect_ci "src/ui/integration.ts" "$EXAMPLE_TS_LINE"
 
 test_summary
