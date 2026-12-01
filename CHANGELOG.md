@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.22.0] - 2026-12-01
+
+A security release from the November audit, and a CI that runs once per
+release instead of on every push. The headless verifier can no longer write,
+a repository can no longer switch the Grok gate off, a file name can no longer
+hide a file from the gate, a real key no longer passes for an example, and
+comments and strings no longer decide a PHP or TypeScript verdict.
+
 ### Changed
 - CI runs on the release tag only. The full suite (Ubuntu and macOS, about
   thirty minutes a run) ran on every push to `main` and every pull request,
@@ -32,6 +40,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   gate at all. Only the user's own export under `$HOME` now counts.
   `tests/core/test-grok-single-path.sh` plants that marker and expects the
   refusal.
+- The headless Claude verifier gets Read, Grep and Glob and nothing else
+  (CR-375, CR-367). `--allowedTools` only pre-approves tools: on Claude Code
+  2.1.332 the reviewer still saw 29 tools, Bash, Edit and Write among them.
+  It now runs with `--tools Read,Grep,Glob`, no MCP server
+  (`--strict-mcp-config`, `--disallowedTools "mcp__*"`) and user settings
+  only (`--setting-sources user`), since project settings are written by the
+  repository under review. A real call asked to write a file left the
+  directory empty.
+- A file name holding a control character is refused (CR-372).
+  `src/x.txt` followed by a newline and `Order.php` was written with no
+  verdict while `Order.php` alone was refused. The pre-write hook now denies
+  such a name, `ci/craftsman-ci.sh` carries paths NUL-delimited end to end
+  (`ci/path_list.py`), and the debt ledger no longer follows a symlink out
+  of the repository.
+- SEC001 judges a placeholder on the literal it matched, not on the line
+  (CR-380). A trailing `// Example integration` comment, or an `EXAMPLE_`
+  prefix on the variable name, exempted a real credential, in the hook and
+  in CI alike.
+
+### Fixed
+- Comments and strings no longer decide a verdict (part of CR-373 and
+  CR-377). PHP and TypeScript checks read code through a lexer that blanks
+  comments and string literals: TS001 ignores `any` in comments, strings,
+  templates and regex literals and still finds it in annotations and
+  generics, PHP004 ignores `DateTime` in comments and strings, PHP002 judges
+  `final` per class. The structural metrics tell a regex literal from a
+  division. One lexer run per file keeps the PHP post-write under its
+  latency ceiling.
+
+### Added
+- PY008: a Python file that does not parse or decode is one blocking
+  finding, where it used to come out clean.
 
 ## [4.21.0] - 2026-12-01
 
