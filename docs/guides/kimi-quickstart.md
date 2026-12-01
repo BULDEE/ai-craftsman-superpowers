@@ -67,6 +67,6 @@ write must be refused (TS001) and the file must not appear on disk.
   reviewers.
 - **Semantic review backend.** The headless reviewers
   (`agent-ddd-verifier.sh`, `agent-final-review.sh`) call `claude -p`,
-  `codex` or `grok` — whichever CLI the machine has (`review: backend:` in
+  `codex` or `grok`: whichever CLI the machine has (`review: backend:` in
   `.craft-config.yml` overrides). With none installed, they step aside and
   the deterministic gate is unaffected.
