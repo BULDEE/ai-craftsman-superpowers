@@ -42,9 +42,14 @@ def php004(masked: str) -> list:
     ]
 
 
+CHECKS = {"php002": lambda raw, masked: php002(raw, masked), "php004": lambda raw, masked: php004(masked)}
+
+
 def main() -> int:
-    if len(sys.argv) != 3 or sys.argv[1] not in {"php002", "php004"}:
-        print(f"usage: {sys.argv[0]} <php002|php004> <file>", file=sys.stderr)
+    """`all` runs every check in one process: a python3 start costs ~45 ms per write."""
+    names = list(CHECKS) if len(sys.argv) == 3 and sys.argv[1] == "all" else sys.argv[1:2]
+    if len(sys.argv) != 3 or not names or any(name not in CHECKS for name in names):
+        print(f"usage: {sys.argv[0]} <php002|php004|all> <file>", file=sys.stderr)
         return 2
     try:
         raw = Path(sys.argv[2]).read_text(encoding="utf-8", errors="replace")
@@ -52,9 +57,9 @@ def main() -> int:
         print(str(error), file=sys.stderr)
         return 2
     masked = clean(raw)
-    findings = php002(raw, masked) if sys.argv[1] == "php002" else php004(masked)
-    for message in findings:
-        print(f"{sys.argv[1].upper()}|{message}")
+    for name in names:
+        for message in CHECKS[name](raw, masked):
+            print(f"{name.upper()}|{message}")
     return 0
 
 

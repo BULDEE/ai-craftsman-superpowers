@@ -19,13 +19,26 @@ _check_php001() {
 
 _PHP_LEXICAL_CHECKS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/php_lexical_checks.py"
 
+# PHP002 and PHP004 read one lexer run per file: two python3 starts cost the
+# post-write hook ~95 ms and crossed its latency ceiling (CR-373).
+_PHP_LEXICAL_FILE=""
+_PHP_LEXICAL_OUT=""
+# Called in the validator's own shell, never inside $(...) or <(...): a
+# subshell would fill a cache its caller never sees.
+_php_lexical_load() { # <file>
+    [[ "$_PHP_LEXICAL_FILE" == "$1" ]] && return 0
+    _PHP_LEXICAL_OUT=$(python3 "$_PHP_LEXICAL_CHECKS" all "$1" 2>/dev/null)
+    _PHP_LEXICAL_FILE="$1"
+}
+
 # Each named class is judged on its own modifiers and Doctrine attributes.
 # Comments, strings, ::class and anonymous classes are excluded lexically.
 _check_php002() {
-    local file="$1" rule message
-    while IFS='|' read -r rule message; do
-        [[ "$rule" == "PHP002" ]] && add_violation "PHP002" "$message"
-    done < <(python3 "$_PHP_LEXICAL_CHECKS" php002 "$file" 2>/dev/null)
+    local message
+    _php_lexical_load "$1"
+    while IFS= read -r message; do
+        [[ -n "$message" ]] && add_violation "PHP002" "$message"
+    done < <(printf '%s\n' "$_PHP_LEXICAL_OUT" | sed -n 's/^PHP002|//p')
 }
 
 _check_php003() {
@@ -43,10 +56,11 @@ _check_php003() {
 }
 
 _check_php004() {
-    local file="$1" rule message
-    while IFS='|' read -r rule message; do
-        [[ "$rule" == "PHP004" ]] && add_violation "PHP004" "$message"
-    done < <(python3 "$_PHP_LEXICAL_CHECKS" php004 "$file" 2>/dev/null)
+    local message
+    _php_lexical_load "$1"
+    while IFS= read -r message; do
+        [[ -n "$message" ]] && add_violation "PHP004" "$message"
+    done < <(printf '%s\n' "$_PHP_LEXICAL_OUT" | sed -n 's/^PHP004|//p')
 }
 
 _check_php005() {
@@ -84,6 +98,7 @@ _check_php_structure() {
 pack_validate_php() {
     local file="$1"
     _check_php001 "$file"
+    _PHP_LEXICAL_FILE=""   # a new pass reads the file again: an auto-fix may have changed it
     _check_php002 "$file"
     _check_php003 "$file"
     _check_php004 "$file"
