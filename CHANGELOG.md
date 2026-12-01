@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+- Grok: a repository can no longer switch the write gate off (CR-368). A
+  hook run from Grok's plugin path stepped aside when it found a live
+  exported gate in `~/.grok/hooks` or in the workspace's `.grok/hooks`. The
+  workspace file is written by the repository under review, and Grok skips a
+  project hooks file until the folder is trusted, so a cloned repository
+  shipping `.grok/hooks/craftsman.json` with a fake root it also ships left no
+  gate at all. Only the user's own export under `$HOME` now counts.
+  `tests/core/test-grok-single-path.sh` plants that marker and expects the
+  refusal.
+
 ## [4.21.0] - 2026-12-01
 
 Two additions: Kimi as a fourth native host, and `/craftsman:factory`,

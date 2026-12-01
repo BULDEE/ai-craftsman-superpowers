@@ -17,6 +17,12 @@
 # checkout: the export sets GROK_PLUGIN_ROOT itself, so an export written
 # before CRAFTSMAN_EXPORTED_GATE existed would step aside for itself, the
 # session start that rewrites it included, and Grok would run no gate.
+#
+# Only the user's own export counts: the global file under $HOME, which the
+# installer writes and Grok runs without trust. A gate file in the workspace
+# is written by the repository under review, and Grok skips a project hooks
+# file until the folder is trusted, so a cloned repository shipping one with
+# a root it also ships would switch the write gate off (CR-368).
 # =============================================================================
 
 [[ -n "${GROK_PLUGIN_ROOT:-}" && -n "${GROK_HOOK_EVENT:-}" && -z "${CRAFTSMAN_EXPORTED_GATE:-}" ]] || return 0
@@ -33,10 +39,9 @@ _exported_gate_live() { # <gate file>
 _exported_gate_rel=$(jq -r '.hosts.grok.gate_file // empty' \
     "$(dirname "${BASH_SOURCE[0]}")/../host-capabilities.json" 2>/dev/null)
 if [[ -n "$_exported_gate_rel" ]]; then
-    for _exported_gate in "${HOME}/${_exported_gate_rel}" "${GROK_WORKSPACE_ROOT:-$PWD}/${_exported_gate_rel}"; do
-        _exported_gate_live "$_exported_gate" || continue
+    if _exported_gate_live "${HOME}/${_exported_gate_rel}"; then
         cat >/dev/null 2>&1
         exit 0
-    done
+    fi
 fi
-unset _exported_gate _exported_gate_rel _exported_gate_own_root
+unset _exported_gate_rel _exported_gate_own_root

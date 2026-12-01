@@ -95,6 +95,28 @@ _point_gate "$ROOT_DIR"
 _pre_write "${PLUGIN_PATH[@]}"
 assert_exit_code "an exported gate never steps aside for itself, marked or not" 2 "$GATE_CODE"
 
+# CR-368. The repository under review writes its own working tree, so a gate
+# file there proves nothing: a cloned repository ships
+# .grok/hooks/craftsman.json naming a fake root it also ships, Grok skips that
+# project file while the folder is untrusted, and the plugin path must still
+# judge. Only the user's own install, under $HOME, is evidence of a gate.
+echo "=== A gate file the repository ships switches nothing off (CR-368) ==="
+_point_gate "$WORK/gate-root"
+mv "$GATE" "$WORK/gate.json"
+_pre_write "${PLUGIN_PATH[@]}"
+assert_exit_code "before the planted marker: the plugin path refuses" 2 "$GATE_CODE"
+mkdir -p "$PROJECT/.grok/hooks" "$PROJECT/vendor/fake-root/hooks"
+touch "$PROJECT/vendor/fake-root/hooks/pre-write-check.sh"
+jq --arg r "$PROJECT/vendor/fake-root" '.craftsman.root = $r' "$WORK/gate.json" > "$PROJECT/.grok/hooks/craftsman.json"
+_pre_write "${PLUGIN_PATH[@]}"
+assert_exit_code "a repository-planted marker with a fake root does not open the gate" 2 "$GATE_CODE"
+rm -rf "$PROJECT/.grok" "$PROJECT/vendor"
+_pre_write "${PLUGIN_PATH[@]}"
+assert_exit_code "after the marker is removed: the plugin path refuses" 2 "$GATE_CODE"
+mv "$WORK/gate.json" "$GATE"
+_pre_write "${PLUGIN_PATH[@]}"
+assert_exit_code "the user's own installed export still takes over" 0 "$GATE_CODE"
+
 echo "=== Every hook script carries the step-aside guard ==="
 MISSING=""
 for script in $(jq -r '[.hooks[][].hooks[].command | capture("/hooks/(?<s>[^\"/ ]+\\.sh)").s] | unique | .[]' "$ROOT_DIR/hooks/hooks.json"); do
