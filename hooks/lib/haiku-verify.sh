@@ -88,6 +88,23 @@ haiku_verify() {
     esac
 }
 
+# The verifier reads files the plugin did not write, so its catalogue holds the
+# read tools and nothing else. `--allowedTools` only pre-approves them: measured
+# on 2.1.332 the subprocess still saw 29 tools, Bash, Edit and Write among them
+# (audit 2026-11-30, S1). `--tools` restricts the built-in set. The CLI
+# reference says it leaves MCP tools alone, so no MCP server is loaded
+# (`--strict-mcp-config` without `--mcp-config`) and any MCP tool left is
+# denied. Project and local settings are skipped because a hostile repository
+# writes them. User settings stay: they can carry how the operator reaches the
+# API. tests/core/test-review-backend.sh checks each flag and its value.
+HAIKU_VERIFY_CLAUDE_TOOLS=(
+    --tools "Read,Grep,Glob"
+    --allowedTools "Read,Grep,Glob"
+    --disallowedTools "mcp__*"
+    --strict-mcp-config
+    --setting-sources user
+)
+
 _semantic_claude_cli() {
     command -v claude >/dev/null 2>&1 || return 1
     # The subprocess fires SessionStart and SessionEnd like any session, and
@@ -102,7 +119,7 @@ _semantic_claude_cli() {
     # operators are signed in.
     CRAFTSMAN_HEADLESS_VERIFY=1 claude -p "$1" \
         --model "$HAIKU_VERIFY_MODEL" \
-        --allowedTools "Read,Grep,Glob" \
+        "${HAIKU_VERIFY_CLAUDE_TOOLS[@]}" \
         --settings '{"disableAllHooks": true}' \
         --max-turns 8 2>/dev/null || return 1
 }

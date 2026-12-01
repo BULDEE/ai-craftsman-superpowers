@@ -23,6 +23,7 @@ trap 'rm -rf "$WORK"' EXIT
 cat > "$WORK/bin-claude/claude" <<FAKE
 #!/bin/sh
 printf '%s\\n' "\$*" > "$WORK/claude.argv"; printf '%s' "\${CRAFTSMAN_HEADLESS_VERIFY:-unset}" > "$WORK/claude.guard"
+printf '%s\\n' "\$@" > "$WORK/claude.args"
 echo "DDD_VIOLATIONS"; echo "src/Domain/Order.php:5 imports Infrastructure (layer violation)"
 FAKE
 cat > "$WORK/bin-codex/codex" <<FAKE
@@ -128,6 +129,32 @@ if [[ "$OUT" == *"[backend=claude-cli]"* ]] && grep -q -- '-p x --model' "$WORK/
     log_pass "claude-cli: claude -p with the model, guarded, backend recorded"
 else
     log_fail "claude transport" "$(cat "$WORK/claude.argv" 2>/dev/null) guard=$(cat "$WORK/claude.guard" 2>/dev/null)"
+fi
+
+# The verifier reads files the plugin did not write, so a hostile file can
+# steer it. Its catalogue must hold the read tools and nothing else.
+# `--allowedTools` only pre-approves: measured on 2.1.332 the subprocess still
+# saw 29 tools, Bash, Edit and Write among them (audit 2026-11-30, S1).
+# `--tools` restricts the built-in set, and the CLI reference says it leaves
+# MCP tools alone, so the MCP servers are skipped (`--strict-mcp-config`) and
+# any MCP tool left over is denied (`--disallowedTools mcp__*`). Project and
+# local settings are not read (`--setting-sources user`): a hostile repository
+# writes those files. Each flag is checked with the value right after it, one
+# argument per line, so a flag present with another value fails.
+_argv_pair() { # <flag> <value>: true when <value> is the argument right after <flag>
+    awk -v f="$1" -v v="$2" 'prev == f && $0 == v { found = 1 } { prev = $0 } END { exit !found }' "$WORK/claude.args" 2>/dev/null
+}
+for pair in "--tools|Read,Grep,Glob" "--disallowedTools|mcp__*" "--setting-sources|user"; do
+    if _argv_pair "${pair%%|*}" "${pair#*|}"; then
+        log_pass "claude-cli: the verifier is launched with ${pair%%|*} ${pair#*|}"
+    else
+        log_fail "claude-cli: the verifier is launched with ${pair%%|*} ${pair#*|}" "$(tr '\n' ' ' < "$WORK/claude.args" 2>/dev/null)"
+    fi
+done
+if grep -qx -- '--strict-mcp-config' "$WORK/claude.args" 2>/dev/null; then
+    log_pass "claude-cli: the verifier skips every configured MCP server"
+else
+    log_fail "claude-cli: the verifier skips every configured MCP server" "$(tr '\n' ' ' < "$WORK/claude.args" 2>/dev/null)"
 fi
 
 # the run row carries the backend
