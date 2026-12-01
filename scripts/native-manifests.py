@@ -12,7 +12,7 @@ CLAUDE_ONLY = ('userConfig', 'types')
 # 058e4dc16): the events a kimi.plugin.json hooks entry may declare.
 # TaskCompleted and UserPromptExpansion have no Kimi counterpart and are
 # dropped here; Kimi's PostToolUse is fire-and-forget, so the hooks stay
-# declared (metrics, ratchet) but their block verdicts are ignored there —
+# declared (metrics, ratchet) but their block verdicts are ignored there:
 # the enforcing verdict on Kimi is PreToolUse's.
 KIMI_HOOK_EVENTS = ('PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'PermissionRequest',
                     'PermissionResult', 'UserPromptSubmit', 'Stop', 'StopFailure', 'Interrupt',

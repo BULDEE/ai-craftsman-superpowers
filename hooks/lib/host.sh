@@ -52,7 +52,7 @@
 #
 # Kimi snake_cases its whole envelope (kernel toHookInputData, daimon-bundle
 # 1.0.15): `session_id`, `hook_event_name`, and two fields no other host
-# sends — `session_title` on every session-scoped event and `tool_call_id`
+# sends: `session_title` on every session-scoped event and `tool_call_id`
 # on tool events (Claude Code's is `tool_use_id`). Its SessionStart also
 # carries `model`, Codex's mark, so the kimi branch must come before the
 # payload falls through to the codex rule below.

@@ -139,7 +139,7 @@ fi
 # These payloads are SYNTHETIC, assembled from the kernel source
 # (daimon-bundle 1.0.15, kernel 058e4dc16: toHookInputData snake_cases every
 # key; SessionExternalHooksService adds session_title and tool_call_id), not
-# from a live capture like the fixtures above — a capture plugin run is
+# from a live capture like the fixtures above, a capture plugin run is
 # planned and they move to tests/fixtures/hosts/kimi/ when it lands. Two
 # facts only the source gave: Kimi's SessionStart carries `model` (Codex's
 # mark), and its tool events carry `tool_call_id` where Claude Code's carry
