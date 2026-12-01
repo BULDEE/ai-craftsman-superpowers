@@ -92,6 +92,26 @@ else
     log_fail "TS001: real any occurrences" "got: $(echo -e "$VIOLATIONS")"
 fi
 
+# The forms the first matcher missed: an alias, a generic argument after a
+# comma, a union, a tuple member, a cast with no space (CR-377). A value
+# named any in an import list or a call is not a type.
+cat > "$tmpfile2" << 'TS'
+export type Loose = any;
+export const map: Map<string, any> = new Map();
+export type Either = string | any;
+export type Pair = [string, any];
+export const raw = (input: unknown) => input as any;
+import { first, any } from "./values";
+export const called = run(first, any);
+TS
+VIOLATIONS=""
+pack_validate_typescript "$tmpfile2"
+if [[ "$(echo -e "$VIOLATIONS" | grep -c 'TS001')" -eq 5 ]]; then
+    log_pass "TS001: aliases, generic arguments, unions, tuples and casts are detected, values are not"
+else
+    log_fail "TS001: any variants" "got $(echo -e "$VIOLATIONS" | grep -c 'TS001') of 5"
+fi
+
 # The cleaned match must carry the original line into the suppression check.
 cat > "$tmpfile2" << 'TS'
 export const suppressed: any = null; // craftsman-ignore: no-any

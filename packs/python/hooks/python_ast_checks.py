@@ -7,7 +7,9 @@ the test suite. Here they are lintable, testable and callable from one line of
 shell.
 
 Usage: python_ast_checks.py <check> <file>
-where <check> is one of: py006, py007
+where <check> is one of: py003, py005, py006, py007, warn_py001, all, syntax.
+`all` runs every check in one interpreter start and prefixes each message
+with its rule (`PY003|line 5: ...`): the validator reads it once per file.
 """
 from __future__ import annotations
 
@@ -61,7 +63,72 @@ def check_py007(tree: ast.Module) -> list[str]:
     ]
 
 
-CHECKS = {"py006": check_py006, "py007": check_py007}
+_FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
+
+
+def check_py003(tree: ast.Module) -> list[str]:
+    """A public function without a return annotation, whatever its layout.
+
+    The grep read the `def` line alone, so a signature split over lines had
+    its `-> int` on another line and was reported missing (CR-373).
+    """
+    return [
+        f"line {node.lineno}: Public function missing return type hint"
+        for node in ast.walk(tree)
+        if isinstance(node, _FUNCTIONS)
+        and not node.name.startswith("_")
+        and node.returns is None
+    ]
+
+
+def _is_mutable(node: ast.expr | None) -> bool:
+    if isinstance(node, (ast.List, ast.Dict, ast.Set, ast.ListComp, ast.DictComp, ast.SetComp)):
+        return True
+    return (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id in ("list", "dict", "set")
+    )
+
+
+def check_py005(tree: ast.Module) -> list[str]:
+    """A mutable default is shared by every call. Defaults on their own line counted too."""
+    messages = []
+    for node in ast.walk(tree):
+        if not isinstance(node, _FUNCTIONS):
+            continue
+        defaults = [*node.args.defaults, *node.args.kw_defaults]
+        for default in defaults:
+            if _is_mutable(default):
+                messages.append(
+                    f"line {default.lineno}: Mutable default argument - use None + assignment"
+                )
+    return messages
+
+
+def check_warn_py001(tree: ast.Module) -> list[str]:
+    """Four parameters or more, counted from the signature, not from its commas.
+
+    One message per file, as before: the rule is advice on the file's shape.
+    """
+    for node in ast.walk(tree):
+        if not isinstance(node, _FUNCTIONS):
+            continue
+        args = node.args
+        count = len(args.posonlyargs) + len(args.args) + len(args.kwonlyargs)
+        count += (args.vararg is not None) + (args.kwarg is not None)
+        if count >= 4:
+            return ["Function with 4+ parameters - consider refactoring to dataclass/object"]
+    return []
+
+
+CHECKS = {
+    "py003": check_py003,
+    "py005": check_py005,
+    "py006": check_py006,
+    "py007": check_py007,
+    "warn_py001": check_warn_py001,
+}
 
 
 def check_syntax(path: str) -> int:
@@ -85,12 +152,19 @@ def check_syntax(path: str) -> int:
 
 def main(argv: list[str]) -> int:
     if len(argv) != 3:
-        print(f"usage: {argv[0]} <syntax|{'|'.join(CHECKS)}> <file>", file=sys.stderr)
+        print(f"usage: {argv[0]} <syntax|all|{'|'.join(CHECKS)}> <file>", file=sys.stderr)
         return 2
     if argv[1] == "syntax":
         return check_syntax(argv[2])
+    if argv[1] == "all":
+        tree = _parse(argv[2])
+        for name, check in CHECKS.items() if tree is not None else ():
+            rule = name.upper().replace("_", "-")
+            for message in check(tree):
+                print(f"{rule}|{message}")
+        return 0
     if argv[1] not in CHECKS:
-        print(f"usage: {argv[0]} <syntax|{'|'.join(CHECKS)}> <file>", file=sys.stderr)
+        print(f"usage: {argv[0]} <syntax|all|{'|'.join(CHECKS)}> <file>", file=sys.stderr)
         return 2
     tree = _parse(argv[2])
     if tree is None:

@@ -9,7 +9,20 @@ CORE_LIB = Path(__file__).resolve().parents[3] / "hooks" / "lib"
 sys.path.insert(0, str(CORE_LIB))
 from structural_metrics import clean  # noqa: E402
 
-ANY_TYPE = re.compile(r":\s*any(?![\w$])|<\s*any\s*>|\bas\s+any(?![\w$])")
+# `any` in a type position: after an annotation colon, a generic or cast
+# bracket, a union or intersection bar, a generic or tuple comma, `as`,
+# `extends`, `keyof`, or as the right side of a `type` alias. The first
+# version knew `: any`, `<any>` and `as any` only, so `type Loose = any`,
+# `Map<string, any>` and `string | any` passed (CR-377). Never when the word
+# is a call or an object key (`any(`, `any:`).
+ANY_TYPE = re.compile(
+    r"(?:[:<|&]|\bas\b|\bextends\b|\bkeyof\b"
+    r"|\btype\s+[\w$]+(?:\s*<[^=]*>)?\s*=)"
+    r"\s*any(?![\w$])(?!\s*[(:])"
+    # After a comma only inside a generic or a tuple type, so an import list
+    # or a call argument named `any` is left alone.
+    r"|,\s*any(?=\s*[>\]|&,])"
+)
 
 
 def main() -> int:

@@ -130,6 +130,12 @@ expect_pass "src/ui/loading.js"  "el.innerHTML = '<p>Loading</p>';"
 expect_pass "src/ui/legacy.js"   "\$('#status').html('<b>ok</b>');"
 expect_pass "src/ui/comment.js"  "el.innerHTML = DOMPurify.sanitize(comment);"
 expect_pass "src/ui/Comment.jsx" "export const Comment = ({ body }) => <div dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(body) }} />;"
+# A name bound to DOMPurify.sanitize, or a one-line wrapper around it, is
+# sanitized too (CR-373). Concatenating onto it is not.
+expect_pass "src/ui/Safe.tsx" $'const clean = DOMPurify.sanitize(body);\nexport const Safe = () => <div dangerouslySetInnerHTML={{ __html: clean }} />;'
+expect_pass "src/ui/Safe.tsx" $'const safe = (html: string) => DOMPurify.sanitize(html);\nexport const Safe = ({ body }: { body: string }) => <div dangerouslySetInnerHTML={{ __html: safe(body) }} />;'
+expect_block SEC004 "src/ui/Safe.tsx" $'const clean = DOMPurify.sanitize(body);\nel.innerHTML = clean + \'<b>\' + extra;'
+expect_block SEC004 "src/ui/Safe.tsx" $'const label = body.trim();\nexport const Safe = () => <div dangerouslySetInnerHTML={{ __html: label }} />;'
 
 echo ""
 echo "--- TypeScript-only rules stay out of JavaScript, secrets do not (CR-257) ---"

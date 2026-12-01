@@ -81,21 +81,6 @@ for node in ast.walk(tree):
 " "$file" 2>/dev/null)
 }
 
-_check_py003() {
-    local file="$1"
-    local function_line
-    while IFS= read -r function_line; do
-        [[ -z "$function_line" ]] && continue
-        local lineno="${function_line%%:*}"
-        local content="${function_line#*:}"
-        if echo "$content" | grep -qE '^\s*def\s+[^_]' 2>/dev/null; then
-            if ! echo "$content" | grep -q '\->' 2>/dev/null; then
-                add_warning "PY003" "line ${lineno}: Public function missing return type hint"
-            fi
-        fi
-    done < <(grep -nE '^\s*def\s+' "$file" 2>/dev/null)
-}
-
 _check_py004() {
     local file="$1"
     local bare_except_line
@@ -103,15 +88,6 @@ _check_py004() {
         [[ -z "$bare_except_line" ]] && continue
         add_violation "PY004" "line ${bare_except_line}: Bare 'except:' - catch specific exceptions"
     done < <(grep -nE '^\s*except\s*:' "$file" 2>/dev/null | cut -d: -f1)
-}
-
-_check_py005() {
-    local file="$1"
-    local mutable_default_line
-    while IFS= read -r mutable_default_line; do
-        [[ -z "$mutable_default_line" ]] && continue
-        add_violation "PY005" "line ${mutable_default_line}: Mutable default argument - use None + assignment"
-    done < <(grep -nE 'def\s+\w+\(.*=\s*(\[\]|\{\}|set\(\))' "$file" 2>/dev/null | cut -d: -f1)
 }
 
 # PY006 and PY007 run their AST pass from python_ast_checks.py, next to this
@@ -122,31 +98,37 @@ _check_py005() {
 # The check name is passed lowercased by the caller rather than derived with
 # ${rule,,}: that expansion needs bash 4, and macOS still ships bash 3.2.
 _check_py_ast() {
-    local rule="$1" check="$2" file="$3" message
+    local rule="$1" message
     _py_pack_has_python3 || return 0
+    _py_ast_load "$2"
     while IFS= read -r message; do
         [[ -z "$message" ]] && continue
-        add_warning "$rule" "$message"
-    done < <(python3 "$_PY_AST_CHECKS" "$check" "$file" 2>/dev/null)
+        if [[ "$rule" == PY005 ]]; then
+            add_violation "$rule" "$message"
+        else
+            add_warning "$rule" "$message"
+        fi
+    done < <(printf '%s\n' "$_PY_AST_OUT" | sed -n "s/^${rule}|//p")
 }
 
-_check_py006() {
-    _check_py_ast "PY006" "py006" "$1"
+# One interpreter start for PY003, PY005, PY006, PY007 and WARN-PY001: the
+# helper's `all` mode prefixes each message with its rule. Loaded in this
+# shell, never in a process substitution, or the cache dies with the subshell.
+# PY003, PY005 and WARN-PY001 were greps over single lines, so a signature
+# split over lines hid its return annotation and its mutable default (CR-373).
+_PY_AST_FILE=""
+_PY_AST_OUT=""
+_py_ast_load() { # <file>
+    [[ "$_PY_AST_FILE" == "$1" ]] && return 0
+    _PY_AST_OUT=$(python3 "$_PY_AST_CHECKS" all "$1" 2>/dev/null)
+    _PY_AST_FILE="$1"
 }
 
-_check_py007() {
-    _check_py_ast "PY007" "py007" "$1"
-}
-
-_check_warn_py001() {
-    local file="$1"
-    # Commas inside the parameter list only: `[^,)]` stops at the closing
-    # parenthesis, so a return annotation's `tuple[str, list[str]]` no longer
-    # counts as parameters (CR-210).
-    if grep -qE 'def\s+\w+\(([^,)]+,){3,}' "$file" 2>/dev/null; then
-        add_warning "WARN-PY001" "Function with 4+ parameters - consider refactoring to dataclass/object"
-    fi
-}
+_check_py003() { _check_py_ast "PY003" "$1"; }
+_check_py005() { _check_py_ast "PY005" "$1"; }
+_check_py006() { _check_py_ast "PY006" "$1"; }
+_check_py007() { _check_py_ast "PY007" "$1"; }
+_check_warn_py001() { _check_py_ast "WARN-PY001" "$1"; }
 
 _check_god001() {
     local file="$1"
@@ -200,6 +182,7 @@ for node in ast.walk(tree):
 pack_validate_python() {
     local file="$1"
     _check_py008 "$file" || return 0
+    _PY_AST_FILE=""
     _check_py001 "$file"
     _check_py002 "$file"
     _check_py003 "$file"

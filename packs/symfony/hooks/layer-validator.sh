@@ -31,9 +31,12 @@ _layer_is() {
 # aliased) or a fully qualified name written inline, and inside a bounded
 # context as much as at the root (`App\Billing\Infrastructure`). The import
 # regex read `use App\<Layer>` only, so both escaped (CR-343, known-bad canary).
+# A line that is a comment imports nothing: `// use App\Billing\Infrastructure\X;`
+# left in a Domain class blocked the write as a layer breach (CR-373).
 _layer_imports() {
     local file="$1" ns="$2" layer="$3"
-    grep -qE "(use[[:space:]]+|\\\\)(${ns})\\\\([A-Za-z0-9_]+\\\\)*${layer}([\\\\;{[:space:]]|\$)" "$file" 2>/dev/null
+    grep -vE '^[[:space:]]*(//|#|\*|/\*)' "$file" 2>/dev/null \
+        | grep -qE "(use[[:space:]]+|\\\\)(${ns})\\\\([A-Za-z0-9_]+\\\\)*${layer}([\\\\;{[:space:]]|\$)"
 }
 
 _layer_check() { # $1 file, $2 ns, $3 importing layer, $4 imported layer, $5 rule, $6 message

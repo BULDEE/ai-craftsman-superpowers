@@ -258,6 +258,66 @@ else
     log_pass "WARN-PY001: a return annotation's commas are not parameters"
 fi
 
+# A signature split over lines is the same signature (CR-373). The greps read
+# the `def` line alone: the return annotation on the last line was reported
+# missing, and a mutable default on its own line was never seen.
+cat > "$tmpfile" << 'PYTHON'
+def total(
+    first: int,
+    second: int,
+) -> int:
+    return first + second
+
+
+def collect(
+    item: str,
+    seen=[],
+) -> list:
+    seen.append(item)
+    return seen
+
+
+def spread(
+    alpha: int,
+    beta: int,
+    gamma: int,
+    delta: int,
+) -> int:
+    return alpha + beta + gamma + delta
+
+
+def typed(mapping: dict[str, int], pair: tuple[int, int], count: int) -> int:
+    return mapping["x"] + pair[0] + count
+PYTHON
+VIOLATIONS=""
+pack_validate_python "$tmpfile"
+if echo -e "$VIOLATIONS" | grep -q "PY003"; then
+    log_fail "PY003: a return annotation on a later line counts" "$(echo -e "$VIOLATIONS" | grep PY003)"
+else
+    log_pass "PY003: a return annotation on a later line counts"
+fi
+if echo -e "$VIOLATIONS" | grep -q "PY005.*line 10"; then
+    log_pass "PY005: a mutable default on its own line is refused"
+else
+    log_fail "PY005: a mutable default on its own line is refused" "$(echo -e "$VIOLATIONS" | grep PY005)"
+fi
+if [[ "$(echo -e "$VIOLATIONS" | grep -c "WARN-PY001")" == 1 ]]; then
+    log_pass "WARN-PY001: four parameters over four lines are four parameters, annotation commas are not"
+else
+    log_fail "WARN-PY001 multi-line" "$(echo -e "$VIOLATIONS" | grep WARN-PY001)"
+fi
+cat > "$tmpfile" << 'PYTHON'
+def typed(mapping: dict[str, int], pair: tuple[int, int], count: int) -> int:
+    return mapping["x"] + pair[0] + count
+PYTHON
+VIOLATIONS=""
+pack_validate_python "$tmpfile"
+if echo -e "$VIOLATIONS" | grep -q "WARN-PY001"; then
+    log_fail "WARN-PY001: commas inside parameter annotations are not parameters" "reported on three parameters"
+else
+    log_pass "WARN-PY001: commas inside parameter annotations are not parameters"
+fi
+
 # Test: Clean Python file passes without violations
 cat > "$tmpfile" << 'PYTHON'
 """Clean module."""

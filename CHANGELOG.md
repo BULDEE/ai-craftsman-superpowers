@@ -29,6 +29,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   reads double-quoted, dynamic and deeper outward imports. `BENCH_TASK`,
   which names the directory holding the hidden checks and the reference
   solution, reaches the stand-in only, never a real agent.
+- Four false verdicts from the November audit (rest of CR-373 and CR-377).
+  PY003, PY005 and WARN-PY001 read the Python AST instead of the `def` line:
+  a return annotation on the last line of a split signature was reported
+  missing, a mutable default on its own line was never seen, and commas
+  inside parameter annotations counted as parameters. The five AST rules run
+  in one interpreter start per file. TS001 finds `any` in a type alias, a
+  generic argument after a comma, a union, an intersection and a tuple, and
+  leaves a value named `any` in an import or a call alone. LAYER001 to
+  LAYER005 ignore a commented-out PHP import. SEC004 accepts a name bound
+  to `DOMPurify.sanitize`, or a one-line wrapper around it, as sanitized.
 
 ## [4.22.0] - 2026-12-01
 

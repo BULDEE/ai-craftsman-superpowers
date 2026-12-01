@@ -198,6 +198,23 @@ else
     log_fail "LAYER001: detects Domain→Infrastructure import" "not detected"
 fi
 
+# A commented-out import imports nothing (CR-373).
+cat > "$tmpfile3" << 'PHP'
+<?php
+namespace App\Domain\Entity;
+// use App\Infrastructure\Repository\FooRepo;
+/* use App\Infrastructure\Repository\BarRepo; */
+ * use App\Infrastructure\Repository\BazRepo;
+# use App\Infrastructure\Repository\QuxRepo;
+PHP
+VIOLATIONS=""
+pack_validate_php_layers "$tmpfile3"
+if echo -e "$VIOLATIONS" | grep -q "LAYER001"; then
+    log_fail "LAYER001: a commented import is not an import" "$(echo -e "$VIOLATIONS")"
+else
+    log_pass "LAYER001: a commented import is not an import"
+fi
+
 # Test: _pack_sa_phpstan_map_error mapping
 result=$(_pack_sa_phpstan_map_error "src/Foo.php:42:Undefined variable \$bar")
 if [[ "$result" == "PHPSTAN002" ]]; then

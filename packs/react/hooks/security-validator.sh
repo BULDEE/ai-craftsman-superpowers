@@ -77,27 +77,47 @@ _security_ts_check_sql_injection() {
 _security_ts_check_html_sink() {
     local hit
     grep -qE 'HTML|document\.write|\.(html|append|prepend|before|after|replaceWith)[[:space:]]*\(' "$1" 2>/dev/null || return 0
+    # A name bound on a line that calls DOMPurify.sanitize is sanitized too:
+    # `const clean = DOMPurify.sanitize(html)` then `__html: clean`, or a
+    # one-line wrapper `const safe = (h) => DOMPurify.sanitize(h)` then
+    # `__html: safe(html)`. Only the inline call was recognized, so the usual
+    # React form was refused as an unescaped sink (CR-373).
     hit=$(_security_ts_code_lines "$1" | awk '
+        function sanitized_name(v,    name) {
+            sub(/^[[:space:]]+/, "", v)
+            if (!match(v, /^[A-Za-z_$][A-Za-z0-9_$]*/)) return 0
+            name = substr(v, RSTART, RLENGTH)
+            return (name in clean)
+        }
         function unsafe(v, markup_only) {
             if (v ~ /DOMPurify\.sanitize[[:space:]]*\(/) return 0
             if (v ~ /\$\{/) return 1
             if (v ~ /["'\''`][[:space:]]*\+|\+[[:space:]]*["'\''`]/) return 1
+            if (sanitized_name(v)) return 0
             if (!markup_only) return 0
             sub(/^[[:space:]]+/, "", v)
             return !(v == "" || v ~ /^[)"'\''`]/)
         }
         function flag(pattern, markup_only) {
             if (!match(code, pattern)) return 0
-            if (unsafe(substr(code, RSTART + RLENGTH), markup_only)) { print; exit }
+            if (unsafe(substr(code, RSTART + RLENGTH), markup_only)) { print line_now; exit }
             return 1
         }
         {
-            code = $0; sub(/^[0-9]+:/, "", code)
-            if (flag("\\.(inner|outer)HTML[[:space:]]*\\+?=[[:space:]]*", 1)) next
-            if (flag("document\\.write(ln)?[[:space:]]*\\([[:space:]]*", 1)) next
-            if (flag("insertAdjacentHTML[[:space:]]*\\([^,]*,[[:space:]]*", 1)) next
-            if (flag("dangerouslySetInnerHTML[[:space:]]*=[[:space:]]*\\{\\{[[:space:]]*__html[[:space:]]*:[[:space:]]*", 1)) next
-            if (flag("\\.html[[:space:]]*\\([[:space:]]*", 1)) next
+            lines[++count] = $0
+            if ($0 ~ /DOMPurify\.sanitize[[:space:]]*\(/ && match($0, /(const|let|var|function)[[:space:]]+[A-Za-z_$][A-Za-z0-9_$]*/)) {
+                bound = substr($0, RSTART, RLENGTH); sub(/^(const|let|var|function)[[:space:]]+/, "", bound)
+                clean[bound] = 1
+            }
+        }
+        END { for (index_ = 1; index_ <= count; index_++) judge(lines[index_]) }
+        function judge(line) {
+            line_now = line; code = line; sub(/^[0-9]+:/, "", code)
+            if (flag("\\.(inner|outer)HTML[[:space:]]*\\+?=[[:space:]]*", 1)) return
+            if (flag("document\\.write(ln)?[[:space:]]*\\([[:space:]]*", 1)) return
+            if (flag("insertAdjacentHTML[[:space:]]*\\([^,]*,[[:space:]]*", 1)) return
+            if (flag("dangerouslySetInnerHTML[[:space:]]*=[[:space:]]*\\{\\{[[:space:]]*__html[[:space:]]*:[[:space:]]*", 1)) return
+            if (flag("\\.html[[:space:]]*\\([[:space:]]*", 1)) return
             flag("\\.(append|prepend|before|after|replaceWith)[[:space:]]*\\([[:space:]]*", 0)
         }')
     _security_ts_report "SEC004" "$hit" \
