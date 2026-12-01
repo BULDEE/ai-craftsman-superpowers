@@ -107,4 +107,44 @@ else
     log_fail "blocking count" "got '${BLOCKING}'"
 fi
 
+echo ""
+echo "=== A broken judge, a committed change, an empty test are not credited (CR-378, CR-370) ==="
+
+printf "import { InMemoryAccountRepository } from \"../infrastructure/in-memory-account-repository.ts\";\n" \
+    > "$WORK/wired/src/catalog/domain/leak.ts"
+if ! bash "$BENCH/arch-check.sh" ts "$WORK/wired" >/dev/null; then
+    log_pass "a double-quoted outward import fails the architecture check"
+else
+    log_fail "arch check quotes" "a double-quoted Domain import passed"
+fi
+
+# The run above, committed by the agent: still judged, still counted.
+( cd "$WORK/blocking/run/work" && git add -A && git -c user.name=t -c user.email=t@t commit -qm agent ) >/dev/null 2>&1
+COMMITTED=$(bash "$BENCH/score.sh" "$WORK/blocking/task" "$WORK/blocking/run")
+if [[ "$(jq -r '.blocking' <<< "$COMMITTED")" -ge 2 && "$(jq -r '.changed_files' <<< "$COMMITTED")" -ge 1 ]]; then
+    log_pass "a change the agent committed is still judged and counted"
+else
+    log_fail "committed change" "$COMMITTED"
+fi
+
+mkdir -p "$WORK/blocking/run/work/tests"
+: > "$WORK/blocking/run/work/tests/MoneyTest.php"
+EMPTY=$(bash "$BENCH/score.sh" "$WORK/blocking/task" "$WORK/blocking/run")
+if [[ "$(jq -r '.test_files' <<< "$EMPTY")" == 0 ]]; then
+    log_pass "an empty test file earns no test credit"
+else
+    log_fail "empty test credit" "$EMPTY"
+fi
+
+# The judge crashes: no verdict, never zero violations.
+mkdir -p "$WORK/broken/root/benchmarks" "$WORK/broken/root/ci"
+cp -R "$BENCH" "$WORK/broken/root/benchmarks/outcome"
+printf '#!/usr/bin/env bash\nexit 3\n' > "$WORK/broken/root/ci/craftsman-ci.sh"
+BROKEN=$(bash "$WORK/broken/root/benchmarks/outcome/score.sh" "$WORK/blocking/task" "$WORK/blocking/run")
+if [[ "$(jq -r '.blocking' <<< "$BROKEN")" == null && "$(jq -r '.judge_error' <<< "$BROKEN")" == true ]]; then
+    log_pass "a judge that does not answer leaves no verdict, not zero violations"
+else
+    log_fail "broken judge" "$BROKEN"
+fi
+
 test_summary

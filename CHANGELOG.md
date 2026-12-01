@@ -20,6 +20,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   whole line credited a missing-test finding as a controller finding because
   the file was called `refund-controller.ts`. A finding on the right file in
   another category now reads WRONG CATEGORY.
+- The outcome benchmark no longer credits what it did not judge (CR-378,
+  CR-370). A craftsman-ci run that crashed or printed no summary counted as
+  zero blocking violations: it now leaves `blocking` null, marks the run
+  `judge_error`, and the summary has a No verdict column. Changes are
+  counted from the seed commit, so an agent that commits its work is still
+  judged. An empty test file earns no test credit. The architecture oracle
+  reads double-quoted, dynamic and deeper outward imports. `BENCH_TASK`,
+  which names the directory holding the hidden checks and the reference
+  solution, reaches the stand-in only, never a real agent.
 
 ## [4.22.0] - 2026-12-01
 

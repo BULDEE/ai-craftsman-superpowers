@@ -28,8 +28,12 @@ if [[ "$REPO_KIND" == php ]]; then
     _breach 'new \\?DateTime(Immutable)?\(\s*(.now.)?\s*\)' "$(ls -d src/*/Domain src/*/Application 2>/dev/null)" "clock read outside Infrastructure"
     _breach '^use App\\[A-Za-z]+\\(Infrastructure|Presentation)\\' "$(ls -d src/*/Application 2>/dev/null)" "Application depends on an outer layer"
 else
-    _breach "from '\.\./(infrastructure|presentation|application)/" "$(ls -d src/*/domain 2>/dev/null)" "domain depends outward"
-    _breach "from '\.\./(infrastructure|presentation)/" "$(ls -d src/*/application 2>/dev/null)" "application depends on an outer layer"
+    # Either quote, a static or dynamic import, and any depth: the first
+    # version read single-quoted `from '../x/'` only, so a double-quoted import
+    # or one reaching a sibling context passed (CR-370).
+    import_of='(from|import\(|require\()[[:space:]]*["'"'"'](\.\./)+([^"'"'"']*/)?'
+    _breach "${import_of}(infrastructure|presentation|application)/" "$(ls -d src/*/domain 2>/dev/null)" "domain depends outward"
+    _breach "${import_of}(infrastructure|presentation)/" "$(ls -d src/*/application 2>/dev/null)" "application depends on an outer layer"
     _breach ':\s*any\b|\bas any\b|<any>' "src" "any"
 fi
 

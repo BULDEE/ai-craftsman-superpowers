@@ -59,7 +59,12 @@ _seed() { # <task dir> <work dir>
 _agent() { # <task dir> <run dir>
     local args=()
     while IFS= read -r arg; do args+=("$arg"); done < <(_arm_args)
-    ( cd "$2/work" && BENCH_TASK="$1" "$CLAUDE_BIN" -p "$(cat "$1/prompt.md")" \
+    # BENCH_TASK reaches the stand-in only: it names the task directory, which
+    # holds the hidden checks and the reference solution, and a real agent
+    # given it could read its own oracle (CR-378).
+    local task_env=()
+    [[ -n "${BENCH_CLAUDE:-}" ]] && task_env=(BENCH_TASK="$1")
+    ( cd "$2/work" && env ${task_env[@]+"${task_env[@]}"} "$CLAUDE_BIN" -p "$(cat "$1/prompt.md")" \
         --model "$MODEL" --permission-mode bypassPermissions --output-format json --max-turns 40 \
         "${args[@]}" > "$2/claude.json" 2> "$2/claude.err" )
 }
@@ -74,7 +79,7 @@ _run_task() { # <task dir>
 }
 
 export -f _run_task _seed _agent _arm_args
-export BENCH_DIR ROOT_DIR ARM MODEL OUT CLAUDE_BIN
+export BENCH_DIR ROOT_DIR ARM MODEL OUT CLAUDE_BIN BENCH_CLAUDE
 
 mkdir -p "$OUT/$ARM"
 find "$BENCH_DIR/tasks" -mindepth 1 -maxdepth 1 -type d -name "$TASK_GLOB" | sort \
