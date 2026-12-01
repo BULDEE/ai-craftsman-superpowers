@@ -16,6 +16,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   five jq calls, about 190 ms of the 484, and going lower means merging the
   mirror, the targets and the state hold into one helper.
 
+- `/craftsman:setup` loads 9.6 KB less (CR-357). The older guided flow
+  (welcome, profile questions, bias protection, stack, summary) moved to
+  `skills/setup/references/interactive-walkthrough.md`, read only when the
+  user asks for it. The skill body went from 27.3 KB to 17.7 KB, with the
+  content intact in the reference. The other large skills (`team`, `metrics`,
+  `challenge`) are untouched: there is no eval case yet that would show a
+  trimmed version still behaves the same.
+
 ### Documentation
 - A guide on running Craftsman next to Ponytail (CR-360): which blocking rules
   still hold, what pulls the other way (value objects, PHP004 against the
