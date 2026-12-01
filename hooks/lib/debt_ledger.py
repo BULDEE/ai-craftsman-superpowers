@@ -36,15 +36,30 @@ def _tracked_files(root: str, paths: list) -> list:
         ).stdout.decode(errors="ignore")
     except (OSError, subprocess.SubprocessError):
         return _walked_files(root, paths)
-    return [os.path.join(root, name) for name in listed.split("\0") if name]
+    return [
+        os.path.join(root, name)
+        for name in listed.split("\0")
+        if name and not os.path.islink(os.path.join(root, name))
+    ]
 
 
 def _walked_files(root: str, paths: list) -> list:
     found = []
     for start in [os.path.join(root, path) for path in paths] or [root]:
-        for directory, subdirs, names in os.walk(start):
-            subdirs[:] = [name for name in subdirs if name not in SKIPPED_DIRS]
-            found.extend(os.path.join(directory, name) for name in names)
+        if os.path.islink(start):
+            continue
+        for directory, subdirs, names in os.walk(start, followlinks=False):
+            subdirs[:] = [
+                name
+                for name in subdirs
+                if name not in SKIPPED_DIRS
+                and not os.path.islink(os.path.join(directory, name))
+            ]
+            found.extend(
+                os.path.join(directory, name)
+                for name in names
+                if not os.path.islink(os.path.join(directory, name))
+            )
     return found
 
 
@@ -65,6 +80,10 @@ def _is_past(trigger: str, today: datetime.date) -> bool:
 
 
 def _markers_in(path: str, root: str, today: datetime.date) -> list:
+    # A tracked symlink names the link, but open/getsize follow its target.
+    # Ignore links consistently at collection and at the final read boundary.
+    if os.path.islink(path):
+        return []
     try:
         if os.path.getsize(path) > MAX_FILE_BYTES:
             return []

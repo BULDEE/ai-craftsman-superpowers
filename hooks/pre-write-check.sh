@@ -93,6 +93,17 @@ if [[ "$INPUT" =~ \"toolInputTruncated\"[[:space:]]*:[[:space:]]*true ]] \
     jq -n '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: "the host truncated this write (toolInputTruncated), so the gate cannot judge all of it: split it into smaller edits"}}'
     exit 2
 fi
+# A path with a control character (a newline above all) cannot be judged: every
+# helper that carries paths as lines splits it, and `src/x.txt<newline>Bad.php`
+# was written with no verdict while `Bad.php` was refused (CR-372). Read from
+# the decoded path, a bash match with no extra process. `$(...)` drops a trailing
+# newline, so that one case reaches the gate as the plain name and its content is
+# judged like any other. No codebase needs such a name: refused, never guessed at.
+if [[ "$FILE_PATH" == *[[:cntrl:]]* ]]; then
+    echo "🚫 BLOCKED by AI Craftsman - this file name holds a control character (a newline, a tab), which the gate cannot judge. Rename the file." >&2
+    jq -n '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: "the file name holds a control character (a newline, a tab), so the gate cannot judge it: rename the file"}}'
+    exit 2
+fi
 MIRROR=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-pre-write.XXXXXX")
 trap 'rm -rf "$MIRROR"' EXIT
 # A relative file_path is relative to the session's working directory, which

@@ -685,15 +685,42 @@ else
     log_fail "C3 compound commands" "grant=$COMPOUND_GRANT revoke=$COMPOUND_REVOKE relative=$RELATIVE_REVOKE rc_and=$RC_AND rc_cd=$RC_CD cd_grant=$CD_GRANT err=$(printf '%s' "$ERR_AND" | tr '\n' ' ' | cut -c1-80)"
 fi
 
-# F4 (challenge review): the launcher inside a quoted string is not an invocation
-echo '{"verified": false}' > "$STATE"
+# F4 (challenge review): the launcher inside a quoted string is not an invocation.
+# Pass the command through the environment: interpolating it into Python source
+# made `echo "npx jest"` a SyntaxError, which the old loop reported as a pass.
+F4_MISS=""
 for quoted in "echo 'python -m pytest -q'" "echo \"npx jest\"" "git commit -m 'run pytest later'"; do
-    _verify "$(_as_test claude-code 2.1.272 post-tool-use.bash.python-tests-passed "; d['tool_input']['command'] = \"$quoted\"")"
+    echo '{"verified": false}' > "$STATE"
+    PAYLOAD=$(F4_COMMAND="$quoted" _as_test claude-code 2.1.272 post-tool-use.bash.python-tests-passed \
+        "; d['tool_input']['command'] = __import__('os').environ['F4_COMMAND']" 2>&1)
+    GEN_RC=$?
+    if [[ "$GEN_RC" -ne 0 || "$PAYLOAD" == *Traceback* || "$PAYLOAD" == *SyntaxError* ]]; then
+        F4_MISS="${F4_MISS} [payload: $quoted: $PAYLOAD]"
+        continue
+    fi
+    _verify "$PAYLOAD"; VERIFY_RC=$?
+    if [[ "$VERIFY_RC" -ne 0 || "$(_flag)" != "false" ]]; then
+        F4_MISS="${F4_MISS} [verify: $quoted: rc=$VERIFY_RC verified=$(_flag) err=$VERIFY_ERR]"
+    fi
 done
-if [[ "$(_flag)" == "false" ]]; then
-    log_pass "F4: a runner or launcher quoted inside echo or a commit message grants nothing"
+# A control that must grant evidence prevents an always-deny implementation
+# from making the negative fixtures green.
+echo '{"verified": false}' > "$STATE"
+PAYLOAD=$(F4_COMMAND="npx jest" _as_test claude-code 2.1.272 post-tool-use.bash.python-tests-passed \
+    "; d['tool_input']['command'] = __import__('os').environ['F4_COMMAND']" 2>&1)
+GEN_RC=$?
+if [[ "$GEN_RC" -ne 0 || "$PAYLOAD" == *Traceback* || "$PAYLOAD" == *SyntaxError* ]]; then
+    F4_MISS="${F4_MISS} [positive payload: $PAYLOAD]"
 else
-    log_fail "F4 quoted runner" "verified=$(_flag)"
+    _verify "$PAYLOAD"; VERIFY_RC=$?
+    if [[ "$VERIFY_RC" -ne 0 || "$(_flag)" != "true" ]]; then
+        F4_MISS="${F4_MISS} [positive control: rc=$VERIFY_RC verified=$(_flag) err=$VERIFY_ERR]"
+    fi
+fi
+if [[ -z "$F4_MISS" ]]; then
+    log_pass "F4: quoted runners grant nothing, a real invocation grants, and malformed payloads fail the test"
+else
+    log_fail "F4 quoted runner" "$F4_MISS"
 fi
 
 # CR-168/B3: shell-looking text inside a quoted argument is not a command.
@@ -1075,6 +1102,22 @@ if [[ "${R%%|*}" == "2" && "${R#*|}" == *truncated* && "${R#*|}" == *'"deny"'* ]
     log_pass "CR-311: a write the host truncated is refused, not judged on the part that arrived"
 else
     log_fail "CR-311 truncated write refused" "rc=${R%%|*} out=$(printf '%s' "${R#*|}" | tr '\n' ' ' | cut -c1-160)"
+fi
+# CR-372: the same refused content under a name holding a newline used to be
+# written with no verdict. Every control character is refused, a clean name is
+# not (the valid control above already passes).
+CR372_MISS=""
+for name in $'src/Domain/x.txt\nsrc/Domain/Order.php' $'src/Domain/Ord\ner.php' $'src/Domain/a\tOrder.php'; do
+    # jq, not the Python helper: a newline interpolated into Python source is a
+    # SyntaxError, and the test would judge an empty payload.
+    R=$(_run pre-write-check.sh "$(_grok_pre_write "$WORK/src/Domain/Order.php" "$WORK/good.php.txt" \
+        | jq --arg p "$WORK/$name" '.tool_input.file_path = $p | .toolInput.file_path = $p')")
+    [[ "${R%%|*}" == "2" && "${R#*|}" == *"control character"* ]] || CR372_MISS="${CR372_MISS} [$(printf %q "$name") rc=${R%%|*}]"
+done
+if [[ -z "$CR372_MISS" ]]; then
+    log_pass "CR-372: a file name with a newline or a tab is refused, never written unjudged"
+else
+    log_fail "CR-372 control character in the path" "$CR372_MISS"
 fi
 L=$(_grok_pre_write "$WORK/src/Domain/Order.php" "$WORK/bad.php.txt" | python3 "$ROOT_DIR/hooks/lib/write_mirror.py" --list 2>/dev/null)
 [[ "$L" == *"src/Domain/Order.php"* ]] && log_pass "CR-146: write_mirror --list names the file a Grok write creates" || log_fail "CR-146 --list on grok write" "list=$L"

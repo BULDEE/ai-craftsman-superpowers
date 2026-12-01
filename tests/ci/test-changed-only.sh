@@ -231,6 +231,83 @@ else
 fi
 git checkout -q feature
 
+# --- Hostile path names remain data through diff, scope, dedup and scan ----------
+# A newline used to split one changed file into two nonexistent paths. The real
+# file then disappeared from the scan and its PY004 passed with files_scanned=0.
+git checkout -qb hostile-paths main
+PATH_NAMES=(
+    $'src/new\nline.py'
+    $'src/tab\tname.py'
+    'src/space name.py'
+    'src/trailing /nested.py'
+    'src/é.py'
+    'src/-dash.py'
+    'src/$(touch PWNED_DOLLAR).py'
+    'src/`touch PWNED_BACKTICK`.py'
+    'src/semi;touch PWNED_SEMI.py'
+)
+python3 - "$REPO" "${PATH_NAMES[@]}" <<'PY'
+from pathlib import Path
+import sys
+root = Path(sys.argv[1])
+for name in sys.argv[2:]:
+    path = root / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("def hostile():\n    try:\n        pass\n    except:\n        pass\n", encoding="utf-8")
+PY
+_commit "hostile but valid path names"
+hostile_code=0
+hostile_out=$(bash "$CI" --changed-only --base main --format json src 2>"$WORK/hostile-stderr") || hostile_code=$?
+hostile_json=0
+printf '%s' "$hostile_out" | python3 -c '
+import json, sys
+report = json.load(sys.stdin)
+expected = set(sys.argv[1:])
+actual = {item["file"] for item in report["violations"] if item["rule"] == "PY004"}
+assert report["summary"]["files_scanned"] == len(expected), report["summary"]
+assert actual == expected, {"missing": sorted(expected - actual), "extra": sorted(actual - expected)}
+' "${PATH_NAMES[@]}" 2>/dev/null || hostile_json=$?
+if [[ "$hostile_code" -eq 2 && "$hostile_json" -eq 0 && ! -e PWNED_DOLLAR && ! -e PWNED_BACKTICK && ! -e PWNED_SEMI ]]; then
+    log_pass "newline, tab, whitespace, Unicode, dash and shell metacharacters stay in scope and are scanned"
+else
+    log_fail "hostile path names stay in scope and are scanned" \
+        "exit=$hostile_code json_check=$hostile_json markers=$(ls PWNED_* 2>/dev/null | tr '\n' ' ') out=$(printf '%s' "$hostile_out" | head -c 240)"
+fi
+
+# Two spellings of one path remain one scan, without a line/tab interchange.
+duplicate_count=$(printf './src/é.py\0src/é.py\0' | python3 "$ROOT_DIR/ci/path_list.py" "$REPO" \
+    | python3 -c 'import sys; print(len([item for item in sys.stdin.buffer.read().split(b"\0") if item]))')
+if [[ "$duplicate_count" == "1" ]]; then
+    log_pass "NUL-delimited path normalisation still deduplicates equivalent spellings"
+else
+    log_fail "NUL-delimited path deduplication" "count=$duplicate_count"
+fi
+
+# The same transport must not turn a clean hostile-looking name into a finding.
+git checkout -qb clean-hostile-path main
+python3 - "$REPO" <<'PY'
+from pathlib import Path
+import sys
+path = Path(sys.argv[1]) / "src" / "clean\nname.py"
+path.write_text("def clean(value: int) -> int:\n    return value\n", encoding="utf-8")
+PY
+_commit "clean file with a newline in its name"
+clean_path_code=0
+clean_path_out=$(bash "$CI" --changed-only --base main --format json src 2>/dev/null) || clean_path_code=$?
+clean_path_json=0
+printf '%s' "$clean_path_out" | python3 -c '
+import json, sys
+report = json.load(sys.stdin)
+assert report["summary"]["files_scanned"] == 1, report["summary"]
+assert report["summary"]["violations"] == 0, report["summary"]
+' 2>/dev/null || clean_path_json=$?
+if [[ "$clean_path_code" -eq 0 && "$clean_path_json" -eq 0 ]]; then
+    log_pass "a clean file whose name contains a newline remains accepted"
+else
+    log_fail "clean newline path control" "exit=$clean_path_code json_check=$clean_path_json"
+fi
+git checkout -q feature
+
 # --- The false reds every shipped template hit -----------------------------------
 #
 # A pull request that changes README.md alone went red as "no source file was

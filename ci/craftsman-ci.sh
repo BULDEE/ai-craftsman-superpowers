@@ -828,28 +828,6 @@ _find_name_predicate() {
     fi
 }
 
-# Files already scanned in this run. Overlapping roots (`craftsman-ci src
-# src/sub`) are an ordinary thing to type, and without this the same file is
-# scanned twice: counted twice in "in N file(s)", and, before the counter was
-# reset per file, its recorded debt read as new on the second pass.
-# Two spellings of one path are one path.
-#
-# The first version of this compared the strings `find` produced, so
-# `craftsman-ci ./src src` scanned every file twice and emitted every finding
-# twice, while the one shape a test covered (`src src/sub`) worked. Pure string
-# work on purpose: this runs once per discovered file, and three subshells per
-# file to call `cd`/`pwd` would cost more than the duplicate scan it prevents.
-_ci_normalise_key() {
-    local key="$1"
-    key="${key#"$PWD"/}"
-    while [[ "$key" == ./* ]]; do key="${key#./}"; done
-    # `${key//\/\///}`, never `${key//\/\//\/}`: bash 3.2 keeps that escape in
-    # the replacement, and `a//b` became `a\/b` (CR-297).
-    while [[ "$key" == *//* ]]; do key="${key//\/\///}"; done
-    key="${key%/}"
-    printf '%s' "$key"
-}
-
 # =============================================================================
 # --changed-only: the input filter that makes a pipeline affordable
 #
@@ -950,7 +928,7 @@ _changed_files() {
         git -c core.quotePath=false diff -z --relative --name-only --diff-filter=ACMR "${base}...HEAD" 2>/dev/null
         git -c core.quotePath=false diff -z --relative --name-only --diff-filter=ACMR HEAD 2>/dev/null
         git -c core.quotePath=false ls-files -z --others --exclude-standard 2>/dev/null
-    } | tr '\0' '\n' | sort -u
+    }
 }
 
 # A scan path as the user typed it, in the form git prints: no leading ./,
@@ -1002,7 +980,7 @@ _changed_in_scope() {
     for path in "${SCAN_PATHS[@]}"; do
         scope+=("$(_changed_normalise_path "$path")")
     done
-    while IFS= read -r file; do
+    while IFS= read -r -d '' file; do
         [[ -z "$file" || ! -f "$file" ]] && continue
         # The comment file the generic and Jenkins adapters write into the
         # working tree is untracked, so the second consecutive run found it in
@@ -1016,7 +994,7 @@ _changed_in_scope() {
         for path in "${scope[@]}"; do
             [[ "$path" == "." || "$file" == "$path" || "$file" == "$path"/* ]] && in_scope=true
         done
-        [[ "$in_scope" == true ]] && printf '%s\n' "$file"
+        [[ "$in_scope" == true ]] && printf '%s\0' "$file"
     done
 }
 
@@ -1029,7 +1007,7 @@ apply_changed_only() {
     fi
     # Two words on stdout, because this runs in a subshell and a variable set
     # inside `_changed_base_ref` would be gone before the report could read it.
-    local base resolved
+    local base resolved file
     if ! resolved=$(_changed_base_ref); then
         {
             echo "craftsman-ci: --changed-only could not resolve a base ref."
@@ -1048,11 +1026,18 @@ apply_changed_only() {
         exit 2
     fi
 
-    local changed
-    changed=$(_changed_files "$base" | _changed_in_scope)
     CHANGED_BASE_RESOLVED="$base"
+    local -a changed_paths=()
+    # A Bash variable cannot hold NUL, but an array element can hold every other
+    # byte a filename contains, including a newline. Keep the records framed
+    # until each complete path has reached its own array element. SCAN_PATHS is
+    # replaced only after the process substitution: its subshell reads the
+    # original array as the requested scope.
+    while IFS= read -r -d '' file; do
+        changed_paths+=("$file")
+    done < <(_changed_files "$base" | _changed_in_scope)
 
-    if [[ -z "$changed" ]]; then
+    if [[ ${#changed_paths[@]} -eq 0 ]]; then
         # Not a pass and not a failure: nothing to validate, said out loud.
         # main() refuses a scan that opened no file, and this is the one case
         # where that is the correct state rather than a misconfiguration.
@@ -1060,19 +1045,17 @@ apply_changed_only() {
         SCAN_PATHS=()
         return 0
     fi
-    SCAN_PATHS=()
-    while IFS= read -r file; do
-        [[ -n "$file" ]] && SCAN_PATHS+=("$file")
-    done <<< "$changed"
+    SCAN_PATHS=("${changed_paths[@]}")
 }
 
 scan_paths() {
-    local path file list
+    local path file list unique
     list=$(mktemp "${TMPDIR:-/tmp}/craftsman-scan-XXXXXX") || return 1
+    unique=$(mktemp "${TMPDIR:-/tmp}/craftsman-scan-unique-XXXXXX") || { rm -f "$list"; return 1; }
 
     for path in "${SCAN_PATHS[@]}"; do
         if [[ -f "$path" ]]; then
-            printf '%s\t%s\n' "$(_ci_normalise_key "$path")" "$path" >> "$list"
+            printf '%s\0' "$path" >> "$list"
         elif [[ -d "$path" ]]; then
             _find_name_predicate
             # Dependency and build trees are not the project's code, and the
@@ -1083,27 +1066,31 @@ scan_paths() {
             # broken predicate above for the life of the pipeline; a walk that
             # complains has to reach the build log, and a walk that found
             # nothing is caught by the FILES_DISCOVERED guard in main().
-            while IFS= read -r file; do
-                printf '%s\t%s\n' "$(_ci_normalise_key "$file")" "$file" >> "$list"
+            while IFS= read -r -d '' file; do
+                printf '%s\0' "$file" >> "$list"
             done < <(find "$path" \
                 \( -name vendor -o -name node_modules -o -name .git \
                    -o -name dist -o -name build -o -name var \) -prune -o \
-                -type f \( "${FIND_PREDICATE[@]}" \) -print \
-                | sort)
+                -type f \( "${FIND_PREDICATE[@]}" \) -print0)
         fi
     done
 
-    # Deduplicated on the normalised key, scanned under the spelling the caller
-    # used, so a reported path still looks like what was typed. Sorting once
-    # also replaces the membership test that grew with every file scanned.
-    #
-    # Process substitution, not a pipe: a pipe puts scan_file in a subshell and
-    # every counter it increments dies there.
-    while IFS= read -r file; do
-        scan_file "$file"
-    done < <(sort -u "$list" | awk -F'\t' '!seen[$1]++ { print $2 }')
+    # Deduplicate on the same normalised key as before, but never serialise a
+    # path as a line or a tab-separated field. Python preserves arbitrary path
+    # bytes with surrogateescape and gives us a portable alternative to sort -z.
+    if ! python3 "$SCRIPT_DIR/path_list.py" "$PWD" < "$list" > "$unique"; then
+        echo "craftsman-ci: could not normalise the scan paths; no verdict is reported as clean." >&2
+        rm -f "$list" "$unique"
+        return 1
+    fi
 
-    rm -f "$list"
+    # Redirect, not a pipe: a pipe puts scan_file in a subshell and every
+    # counter it increments dies there.
+    while IFS= read -r -d '' file; do
+        scan_file "$file"
+    done < "$unique"
+
+    rm -f "$list" "$unique"
 }
 
 # =============================================================================
@@ -1196,7 +1183,11 @@ _json_escape() {
     s="${s//\\/\\\\}"
     s="${s//\"/\\\"}"
     s="${s//$'\n'/\\n}"
-    echo "$s"
+    s="${s//$'\r'/\\r}"
+    s="${s//$'\t'/\\t}"
+    s="${s//$'\b'/\\b}"
+    s="${s//$'\f'/\\f}"
+    printf '%s\n' "$s"
 }
 
 # craftsman-ignore: SH002 - JSON formatter is a single cohesive output block
