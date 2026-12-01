@@ -38,7 +38,7 @@ fi
 # The detector knows the categories; the languages live in data.
 # =============================================================================
 
-LIB_DIR="${CLAUDE_PLUGIN_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}/hooks/lib"
+LIB_DIR="${CLAUDE_PLUGIN_ROOT:-${KIMI_PLUGIN_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}}/hooks/lib"
 # shellcheck source=/dev/null
 source "$LIB_DIR/bias-registry.sh"
 bias_registry_init "${CRAFTSMAN_BIAS_PATTERNS_DIR:-$LIB_DIR/bias-patterns}"

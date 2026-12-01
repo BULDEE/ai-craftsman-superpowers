@@ -92,7 +92,7 @@ metrics_init 2>/dev/null || true
 # The plugin root is two levels up from this script; CLAUDE_PLUGIN_ROOT is
 # absent outside the harness (tests, CI), and without it pack_loader_init
 # silently loads nothing and the gate reports a clean pass it never ran.
-pack_loader_init "${CLAUDE_PLUGIN_ROOT:-$(dirname "$SCRIPT_DIR")}/packs"
+pack_loader_init "${CLAUDE_PLUGIN_ROOT:-${KIMI_PLUGIN_ROOT:-$(dirname "$SCRIPT_DIR")}}/packs"
 
 # Findings tagged with the agent that produced them; the `source` column is
 # how /craftsman:metrics separates subagent work from the main session.

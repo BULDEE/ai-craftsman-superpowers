@@ -127,6 +127,39 @@
         "env_note": "Grok has no `async`: a handler declared async runs in line. Measured 2026-11-17 on 1.0.62: agent-ddd-verifier (a claude -p call) held each write 8.3 to 9.3 s, and the Stop final review overran the session-end budget. The export turns the agent hooks off with the switch they already honour; the other async handlers are cheap and stay.",
         "plugin_path_note": "Grok 1.0.62 also discovers the plugin Claude Code installed (~/.claude/plugins) and runs its hooks: with the export, every hook ran twice (measured 2026-11-17). Every hook script steps aside through hooks/lib/exported-gate.sh when Grok runs it from a plugin path (GROK_PLUGIN_ROOT set, CRAFTSMAN_EXPORTED_GATE unset) and a live exported gate exists."
       }
+    },
+    "kimi": {
+      "version": "1.0.15",
+      "version_note": "the daimon-bundle version (kernel 058e4dc16, 2026-11-25); Kimi desktop ships the daemon and the hook runtime",
+      "events_loaded": [
+        "SessionStart",
+        "PreToolUse",
+        "PostToolUse",
+        "PostToolUseFailure",
+        "PermissionRequest",
+        "PermissionResult",
+        "UserPromptSubmit",
+        "Stop",
+        "StopFailure",
+        "Interrupt",
+        "SessionEnd",
+        "SubagentStart",
+        "SubagentStop",
+        "PreCompact",
+        "PostCompact",
+        "Notification"
+      ],
+      "exit_code_observable": true,
+      "ask_supported": false,
+      "wakes_on_exit_2": true,
+      "source": "kernel-bundle.mjs of daimon-bundle 1.0.15 (kernel 058e4dc16, 2026-11-25): HookDefSchema for the 16-event enum, externalHooksRunnerService for the spawn contract, SessionExternalHooksService for the per-event payloads. Source read, not a live capture; the fixtures under tests/fixtures/hosts/kimi are the capture.",
+      "payload": "stdin JSON snake_cased by the kernel (toHookInputData): hook_event_name, session_id, cwd, session_title on every session event; tool_name, tool_input, tool_call_id on tool events. PreToolUse carries tool_input.file_path, the field the write gates read. Blocking: exit 2 with the reason on stderr, or stdout JSON hookSpecificOutput.permissionDecision=deny — the shape the gates already emit.",
+      "hook_env": "plugin hooks run with cwd = the plugin root and KIMI_PLUGIN_ROOT plus KIMI_CODE_HOME in their environment (enabledHooks in the kernel); the manifest commands use ${KIMI_PLUGIN_ROOT}",
+      "blocking_events": "PreToolUse, UserPromptSubmit and Stop go through triggerBlock; PostToolUse, PostToolUseFailure, SubagentStop and the rest are fire-and-forget: their block verdicts are discarded. The enforcing verdict on this host is PreToolUse (pre-write-check.sh, config-protection.sh); the PostToolUse handlers keep their side effects (metrics, ratchet, test-run reading).",
+      "dropped_events": "TaskCompleted and UserPromptExpansion have no Kimi event: task-completed-verify and the typed-skill counter do not run. Stop-hook continuation exists (stopHookContinuationUsed in the kernel), one shot like Claude Code's.",
+      "timeout": "default 30 s a hook, HookDefSchema caps timeout at 600; the generated manifest sets 60-300 on the static-analysis gate and the headless reviewers",
+      "session_context": "the kernel never reads additionalContext: session-start.sh's stdout does not reach the model on this host. Its side effects (session files, metrics init, pack load) run unchanged; doctrine reaches the model through the skills instead",
+      "matcher": "a JS RegExp against the tool name (matches in the kernel): Write|Edit|Bash|Skill name the same tools as Claude Code's"
     }
   },
   "event_functions": {

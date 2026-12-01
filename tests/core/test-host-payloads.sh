@@ -135,6 +135,45 @@ else
     log_fail "host marks across both Codex capture modes" "app-server=$H_CX_APP project=$H_CX_OLD claude-session-start=$H_CC_SS claude-with-model=$H_CC_MODEL"
 fi
 
+# --- Kimi: the kernel contract, pending a live capture ----------------------
+# These payloads are SYNTHETIC, assembled from the kernel source
+# (daimon-bundle 1.0.15, kernel 058e4dc16: toHookInputData snake_cases every
+# key; SessionExternalHooksService adds session_title and tool_call_id), not
+# from a live capture like the fixtures above — a capture plugin run is
+# planned and they move to tests/fixtures/hosts/kimi/ when it lands. Two
+# facts only the source gave: Kimi's SessionStart carries `model` (Codex's
+# mark), and its tool events carry `tool_call_id` where Claude Code's carry
+# `tool_use_id`.
+_kimi_pre_write() {
+    jq -nc --arg file "$1" --arg content "$2" '{
+        hook_event_name: "PreToolUse",
+        session_id: "kimi-session",
+        cwd: env.PWD,
+        session_title: "synthetic",
+        tool_name: "Write",
+        tool_input: {file_path: $file, content: $content},
+        tool_call_id: "call-1"
+    }'
+}
+K1=$(CLAUDECODE=1 CLAUDE_CODE_SESSION_ID=parent host_detect "$(_kimi_pre_write "$WORK/x.php" '<?php')")
+K2=$(host_detect "$(jq -nc '{hook_event_name: "SessionStart", session_id: "s", cwd: "/w", session_title: "t", source: "startup", model: "kimi-k2.6", profile: "default"}')")
+K3=$(KIMI_PLUGIN_ROOT=/k host_detect "$(host_fixture codex 0.154.0 pre-tool-use.apply_patch.multifile-move "$WORK")")
+K4=$(KIMI_CODE_HOME=/k bash -c "source '$ROOT_DIR/hooks/lib/host.sh'; host_detect '{\"tool_input\":{\"file_path\":\"/x\"}}'")
+K5=$(host_supports_ask kimi && echo ask || echo deny-only)
+if [[ "$K1" == kimi && "$K2" == kimi && "$K3" == codex && "$K4" == kimi && "$K5" == deny-only ]]; then
+    log_pass "kimi: tool event and SessionStart (with model) name kimi, a codex payload stays codex under KIMI_PLUGIN_ROOT, the env names kimi, ask is not honoured"
+else
+    log_fail "kimi host marks" "tool=$K1 session-start=$K2 codex-under-kimi-env=$K3 env=$K4 ask=$K5"
+fi
+
+# The gate reads the same fields on a Kimi Write as on a Claude Code Write.
+R=$(_run pre-write-check.sh "$(_kimi_pre_write "$WORK/src/Domain/Order.php" "$BAD_PHP")")
+if [[ "${R%%|*}" == "2" ]] && [[ "${R#*|}" == *LAYER001* && "${R#*|}" == *PHP002* ]]; then
+    log_pass "control: a Kimi Write of the invalid Domain class is refused pre-write (LAYER001, PHP002)"
+else
+    log_fail "control: Kimi Write refused" "rc=${R%%|*} out=$(printf '%s' "${R#*|}" | tr '\n' ' ' | cut -c1-160)"
+fi
+
 # --- control: the Claude Code Write fixture is refused pre-write ------------
 PAYLOAD=$(host_fixture_with claude-code 2.1.272 pre-tool-use.write "$WORK" \
     "d['tool_input']['file_path'] = '$WORK/src/Domain/Order.php'; d['tool_input']['content'] = open('/dev/stdin').read() if False else '''$BAD_PHP'''")

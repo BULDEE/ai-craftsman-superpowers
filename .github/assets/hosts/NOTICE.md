@@ -11,9 +11,10 @@ MIT) in a white rounded tile, so it reads on a light and on a dark page.
 | `codex.svg` | `icons/codex-color.svg` | background path removed, tile added |
 | `grok.svg` | `icons/grok.svg` | filled black, tile added |
 | `hermes.svg` | `icons/hermesagent.svg` | filled black, tile added |
+| `kimi.svg` | `icons/kimi.svg` | filled black, tile added |
 
-Claude Code, Codex, Grok and Hermes Agent are trademarks of their owners
-(Anthropic, OpenAI, xAI and Nous Research). The marks name the hosts this
+Claude Code, Codex, Grok, Hermes Agent and Kimi are trademarks of their owners
+(Anthropic, OpenAI, xAI, Nous Research and Moonshot AI). The marks name the hosts this
 plugin runs on. They imply no endorsement, and the Apache 2.0 license of this
 repository does not cover them.
 
