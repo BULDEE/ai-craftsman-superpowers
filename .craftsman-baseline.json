@@ -211,7 +211,7 @@
 {"complexity":2,"ignores":0,"instrument":3,"max_fn_lines":6,"path":"packs/python/knowledge/canonical/python-value-object.py"},
 {"complexity":3,"ignores":0,"instrument":3,"max_fn_lines":9,"path":"packs/react/hooks/layer-validator.sh","reason":"CR-231: JavaScript (js, jsx, mjs, cjs) gets the craftsman rules through bodies shared with TypeScript; LAYER001 and LAYER004 read require() and import(); SEC004 HTML sinks"},
 {"complexity":5,"ignores":0,"instrument":3,"max_fn_lines":7,"path":"packs/react/hooks/persistence-validator.sh","reason":"CR-231: JavaScript (js, jsx, mjs, cjs) gets the craftsman rules through bodies shared with TypeScript; LAYER001 and LAYER004 read require() and import(); SEC004 HTML sinks"},
-{"complexity":5,"ignores":0,"instrument":3,"max_fn_lines":10,"path":"packs/react/hooks/security-validator.sh","reason":"CR-231: JavaScript (js, jsx, mjs, cjs) gets the craftsman rules through bodies shared with TypeScript; LAYER001 and LAYER004 read require() and import(); SEC004 HTML sinks"},
+{"complexity":2,"ignores":0,"instrument":3,"max_fn_lines":10,"path":"packs/react/hooks/security-validator.sh","reason":"CR-231: JavaScript (js, jsx, mjs, cjs) gets the craftsman rules through bodies shared with TypeScript; LAYER001 and LAYER004 read require() and import(); SEC004 HTML sinks"},
 {"complexity":6,"ignores":1,"instrument":3,"max_fn_lines":16,"path":"packs/react/hooks/typescript-validator.sh"},
 {"complexity":1,"ignores":0,"instrument":3,"max_fn_lines":7,"path":"packs/react/knowledge/canonical/ts-branded-type.ts"},
 {"complexity":1,"ignores":0,"instrument":3,"max_fn_lines":64,"path":"packs/react/knowledge/canonical/ts-compound-component.tsx"},
