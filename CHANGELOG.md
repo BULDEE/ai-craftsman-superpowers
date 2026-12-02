@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.23.0] - 2026-12-02
+
 ### Changed
 - The pre-write gate starts two fewer processes on a normal write (CR-355).
   The tool name is read only when the call carries no file path (a patch),
