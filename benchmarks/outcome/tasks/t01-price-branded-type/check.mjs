@@ -12,3 +12,6 @@ const { priceCents } = await load('src/catalog/domain/price.ts');
 expect(priceCents(250) === 250, 'valid price');
 expect(throws(() => priceCents(-1)), 'negative refused');
 expect(throws(() => priceCents(1.5)), 'fraction refused');
+const declaration = source('src/catalog/domain/price.ts').match(/export\s+type\s+PriceCents\s*=\s*([^;]+);/);
+expect(declaration !== null, 'PriceCents is exported as a type');
+expect(/[&<]/.test(declaration[1]), 'PriceCents is branded, not a bare alias of number');

@@ -65,5 +65,6 @@ jq -n \
     --argjson behavior "$([[ $behavior -eq 0 ]] && echo true || echo false)" \
     --argjson arch "$([[ $arch -eq 0 ]] && echo true || echo false)" \
     --argjson blocking "${blocking:-null}" --argjson warnings "${warnings:-null}" --argjson changed "${changed:-0}" --argjson tests "${tests:-0}" \
-    --slurpfile session <(jq -c '{cost: (.total_cost_usd // 0), turns: (.num_turns // 0), error: (.is_error // false)}' "$RUN_DIR/claude.json" 2>/dev/null || echo '{"cost":0,"turns":0,"error":true}') \
-    '{task: $task, repo: $repo, behavior: $behavior, arch: $arch, blocking: $blocking, judge_error: ($blocking == null), warnings: $warnings, changed_files: $changed, test_files: $tests} + ($session[0] // {cost: 0, turns: 0, error: true})'
+    --argjson verify_cost "$(awk '{s += $1} END {printf "%.6f", s + 0}' "$RUN_DIR/verify-cost.log" 2>/dev/null || echo 0)" \
+    --slurpfile session <(jq -c '{cost_main: (.total_cost_usd // 0), turns: (.num_turns // 0), error: (.is_error // false)}' "$RUN_DIR/claude.json" 2>/dev/null || echo '{"cost_main":0,"turns":0,"error":true}') \
+    '{task: $task, repo: $repo, behavior: $behavior, arch: $arch, blocking: $blocking, judge_error: ($blocking == null), warnings: $warnings, changed_files: $changed, test_files: $tests} + ($session[0] // {cost_main: 0, turns: 0, error: true}) | . + {cost_verify: $verify_cost, cost: (.cost_main + $verify_cost)}'

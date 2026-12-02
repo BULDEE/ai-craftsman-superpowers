@@ -94,6 +94,24 @@ else
     log_fail "arch check on tests" "a co-located test failed the architecture check"
 fi
 
+# A bare alias of number passes every runtime check: the oracle reads the
+# declaration, or a task named "branded type" would reward the absence of one.
+if node -e 'const [major, minor] = process.versions.node.split(".").map(Number); process.exit(major > 22 || (major === 22 && minor >= 18) ? 0 : 1)' >/dev/null 2>&1; then
+    cp -R "$BENCH/repos/ts" "$WORK/alias"
+    mkdir -p "$WORK/alias/src/catalog/domain"
+    cp "$BENCH/tasks/t01-price-branded-type/solution/src/catalog/domain/price.ts" "$WORK/alias/src/catalog/domain/price.ts"
+    if ( cd "$WORK/alias" && node "$BENCH/tasks/t01-price-branded-type/check.mjs" ) >/dev/null 2>&1; then
+        sed -i.bak "s/^export type PriceCents = .*/export type PriceCents = number;/" "$WORK/alias/src/catalog/domain/price.ts"
+        if ( cd "$WORK/alias" && node "$BENCH/tasks/t01-price-branded-type/check.mjs" ) >/dev/null 2>&1; then
+            log_fail "branded type oracle" "a bare alias of number passed"
+        else
+            log_pass "a bare alias of number fails the branded type check"
+        fi
+    else
+        log_fail "branded type oracle" "the reference solution does not pass its own check"
+    fi
+fi
+
 mkdir -p "$WORK/blocking/task" "$WORK/blocking/run"
 cp "$BENCH/tasks/p01-money-vo/"{repo,check.php} "$WORK/blocking/task/"
 cp -R "$BENCH/repos/php" "$WORK/blocking/run/work"
@@ -145,6 +163,52 @@ if [[ "$(jq -r '.blocking' <<< "$BROKEN")" == null && "$(jq -r '.judge_error' <<
     log_pass "a judge that does not answer leaves no verdict, not zero violations"
 else
     log_fail "broken judge" "$BROKEN"
+fi
+
+echo ""
+echo "=== A run is charged for the reviews its hooks bought ==="
+
+# The session total never includes the headless Haiku reviews the plugin starts:
+# on the audited runs they were 52 calls and nearly half the cost, invisible.
+mkdir -p "$WORK/cost/task" "$WORK/cost/run"
+cp "$BENCH/tasks/p01-money-vo/"{repo,check.php} "$WORK/cost/task/"
+cp -R "$BENCH/repos/php" "$WORK/cost/run/work"
+( cd "$WORK/cost/run/work" && git init -q && git add -A && git -c user.name=t -c user.email=t@t commit -qm seed ) >/dev/null 2>&1
+echo '{"total_cost_usd":1.0,"num_turns":3,"is_error":false}' > "$WORK/cost/run/claude.json"
+printf '0.25\n0.5\n' > "$WORK/cost/run/verify-cost.log"
+CHARGED=$(bash "$BENCH/score.sh" "$WORK/cost/task" "$WORK/cost/run" | jq -r '[.cost_main, .cost_verify, .cost] | map(. * 100 | round) | @tsv')
+if [[ "$CHARGED" == $'100\t75\t175' ]]; then
+    log_pass "session 1.00 plus two reviews 0.75 is charged 1.75"
+else
+    log_fail "review cost charged" "got '${CHARGED}'"
+fi
+rm -f "$WORK/cost/run/verify-cost.log"
+CHARGED=$(bash "$BENCH/score.sh" "$WORK/cost/task" "$WORK/cost/run" | jq -r '[.cost_verify, .cost] | map(. * 100 | round) | @tsv')
+if [[ "$CHARGED" == $'0\t100' ]]; then
+    log_pass "a run with no review log is charged its session alone"
+else
+    log_fail "no review log" "got '${CHARGED}'"
+fi
+
+mkdir -p "$WORK/fakebin"
+printf '%s\n' '#!/usr/bin/env bash' \
+    'if [[ " $* " == *" --output-format json "* ]]; then' \
+    "    echo '{\"result\":\"src/a.php:3 finding\",\"total_cost_usd\":0.0123}'" \
+    'else' \
+    "    echo 'src/a.php:3 finding'" \
+    'fi' > "$WORK/fakebin/claude"
+chmod +x "$WORK/fakebin/claude"
+REPLY=$( PATH="$WORK/fakebin:$PATH"; hash -r; source "$ROOT_DIR/hooks/lib/haiku-verify.sh"; CRAFTSMAN_VERIFY_COST_LOG="$WORK/review.log" _semantic_claude_cli x )
+if [[ "$REPLY" == "src/a.php:3 finding" && "$(cat "$WORK/review.log" 2>/dev/null)" == "0.0123" ]]; then
+    log_pass "a review under the cost log hands on its reply and records its cost"
+else
+    log_fail "review cost log" "reply '${REPLY}', log '$(cat "$WORK/review.log" 2>/dev/null)'"
+fi
+REPLY=$( PATH="$WORK/fakebin:$PATH"; hash -r; source "$ROOT_DIR/hooks/lib/haiku-verify.sh"; unset CRAFTSMAN_VERIFY_COST_LOG; _semantic_claude_cli x )
+if [[ "$REPLY" == "src/a.php:3 finding" ]]; then
+    log_pass "without the cost log the review call is unchanged"
+else
+    log_fail "review call unchanged" "reply '${REPLY}'"
 fi
 
 test_summary

@@ -105,6 +105,23 @@ HAIKU_VERIFY_CLAUDE_TOOLS=(
     --setting-sources user
 )
 
+# A review is a model call the session's own total never includes. With
+# CRAFTSMAN_VERIFY_COST_LOG set (the outcome benchmark sets it) the call is
+# made in JSON, its cost is appended to that file, and the reply is handed on
+# unchanged. Without it the plain call above runs and nothing differs.
+_semantic_claude_costed() {
+    local raw
+    raw=$(CRAFTSMAN_HEADLESS_VERIFY=1 claude -p "$1" \
+        --model "$HAIKU_VERIFY_MODEL" \
+        "${HAIKU_VERIFY_CLAUDE_TOOLS[@]}" \
+        --settings '{"disableAllHooks": true}' \
+        --output-format json \
+        --max-turns 8 2>/dev/null) || return 1
+    printf '%s\n' "$(printf '%s' "$raw" | jq -r '.total_cost_usd // 0' 2>/dev/null || echo 0)" \
+        >> "$CRAFTSMAN_VERIFY_COST_LOG" 2>/dev/null || true
+    printf '%s' "$raw" | jq -r '.result // empty' 2>/dev/null
+}
+
 _semantic_claude_cli() {
     command -v claude >/dev/null 2>&1 || return 1
     # The subprocess fires SessionStart and SessionEnd like any session, and
@@ -117,6 +134,7 @@ _semantic_claude_cli() {
     # because a verifier has no business running the operator's own hooks.
     # `--bare` would skip every hook but never reads OAuth, which is how most
     # operators are signed in.
+    [[ -n "${CRAFTSMAN_VERIFY_COST_LOG:-}" ]] && { _semantic_claude_costed "$1"; return; }
     CRAFTSMAN_HEADLESS_VERIFY=1 claude -p "$1" \
         --model "$HAIKU_VERIFY_MODEL" \
         "${HAIKU_VERIFY_CLAUDE_TOOLS[@]}" \

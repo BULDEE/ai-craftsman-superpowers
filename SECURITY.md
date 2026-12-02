@@ -124,6 +124,7 @@ whose names start with `agent-` are shell scripts that shell out to a headless
 | `CRAFTSMAN_RUNTIME_HOME` | Root for per-host, per-session data bindings; isolated by the test helpers, defaults to the user home |
 | `CRAFTSMAN_SESSION_HOST` | The host resolved from each hook payload by `session_files_bind` (`claude-code`, `codex`, `grok`, `copilot`, or `unknown`); exported for helper resolution, never set by hand |
 | `CRAFTSMAN_SESSION_ID` | The session a hook bound from its payload's `session_id`; read by the helpers it spawns, exported by `session_files_bind`, never set by hand |
+| `CRAFTSMAN_VERIFY_COST_LOG` | A file the headless review appends its cost to (the outcome benchmark sets it). Unset, the review call is plain and records nothing |
 | `CRAFTSMAN_VERIFY_MODEL` | The model the headless verification calls through `claude -p` |
 | `CRAFTSMAN_VERIFY_MODEL_CODEX` | The model handed to `codex exec` for a semantic review; unset, Codex's default applies |
 

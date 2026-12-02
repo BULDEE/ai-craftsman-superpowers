@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- The outcome benchmark charges a run for the reviews its hooks bought
+  (CR-370). The session total never includes the headless Haiku reviews: on
+  the audited runs that was 52 calls and nearly half the cost, invisible.
+  `CRAFTSMAN_VERIFY_COST_LOG` makes a review call in JSON and appends its cost
+  to that file, the reply goes on unchanged, and `score.sh` reports
+  `cost_main`, `cost_verify` and their sum as `cost`. Unset, the review call
+  is the same as before.
+- The `t01` oracle reads the `PriceCents` declaration. A bare
+  `type PriceCents = number` passed every runtime check, so a task named
+  "branded type" rewarded not having one.
+
 ## [4.23.0] - 2026-12-02
 
 ### Changed

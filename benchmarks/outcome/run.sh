@@ -64,7 +64,7 @@ _agent() { # <task dir> <run dir>
     # given it could read its own oracle (CR-378).
     local task_env=()
     [[ -n "${BENCH_CLAUDE:-}" ]] && task_env=(BENCH_TASK="$1")
-    ( cd "$2/work" && env ${task_env[@]+"${task_env[@]}"} "$CLAUDE_BIN" -p "$(cat "$1/prompt.md")" \
+    ( cd "$2/work" && env CRAFTSMAN_VERIFY_COST_LOG="$2/verify-cost.log" ${task_env[@]+"${task_env[@]}"} "$CLAUDE_BIN" -p "$(cat "$1/prompt.md")" \
         --model "$MODEL" --permission-mode bypassPermissions --output-format json --max-turns 40 \
         "${args[@]}" > "$2/claude.json" 2> "$2/claude.err" )
 }
