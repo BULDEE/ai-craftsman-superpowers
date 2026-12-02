@@ -103,7 +103,7 @@ _check_py_ast() {
     _py_ast_load "$2"
     while IFS= read -r message; do
         [[ -z "$message" ]] && continue
-        if [[ "$rule" == PY005 ]]; then
+        if [[ "$rule" == PY005 || "$rule" == SEC* ]]; then
             add_violation "$rule" "$message"
         else
             add_warning "$rule" "$message"

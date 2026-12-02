@@ -65,6 +65,9 @@ _security_php_check_sql_injection() {
         "${_SECURITY_PHP_SINK}.*${_SECURITY_PHP_SQL}.*[\"'][[:space:]]*\.[[:space:]]*\\\$" | head -1)
     [[ -z "$hit" ]] && hit=$(_security_php_code_lines "$file" | grep -Ei \
         "${_SECURITY_PHP_SINK}.*\"[^\"]*${_SECURITY_PHP_SQL}[^\"]*\\\$[A-Za-z_{]" | head -1)
+    # sprintf assembles the same string by another spelling (rule audit, 2026-12-02).
+    [[ -z "$hit" ]] && hit=$(_security_php_code_lines "$file" | grep -Ei \
+        "${_SECURITY_PHP_SINK}.*sprintf[[:space:]]*\\([[:space:]]*(\"[^\"]*${_SECURITY_PHP_SQL}[^\"]*%|'[^']*${_SECURITY_PHP_SQL}[^']*%)" | head -1)
     _security_php_report "SEC003" "$hit" \
         "SQL built by concatenation or interpolation - bind the values as parameters"
 }

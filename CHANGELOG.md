@@ -17,6 +17,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   dropped: the last two only run on the refusal path.
 
 ### Fixed
+- The Python pack enforces SEC002 and SEC003. The core declares both block
+  and never ignorable, and the pack detected neither: `cur.execute(f"SELECT
+  ... {uid}")` and `subprocess.run(cmd, shell=True)` were written clean. An
+  AST pass now refuses an f-string, `%`, `+` or `.format` query handed to a
+  database call (directly or through a variable of the same function) and
+  `eval`/`exec`, `os.system` or a `shell=True` subprocess fed a value. Bound
+  parameters, constant commands and SQL text in a log line pass. Hook and CI
+  give the same verdict.
+- PHP SEC003 refuses a query assembled by `sprintf`.
+- `docs/reference/hooks.md` states what SEC002 and SEC003 do not see: a
+  concatenation continued on the next line, a value assembled in another
+  function, and Bash beyond `eval` (CR-373).
 - `context_budget.session_start_max_chars: 0` now does what the schema says
   (CR-361): the model gets no session-start injection. It still received the
   status line, 1,243 characters measured. The terminal keeps the status.

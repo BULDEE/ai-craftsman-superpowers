@@ -209,8 +209,10 @@ The baseline lives in `.craftsman-baseline.json` at the repository root, is comm
 | Rule | Severity | Check | Blocking |
 |------|----------|-------|----------|
 | SEC001 | critical | Hardcoded secret in TypeScript, JavaScript, PHP and Python: a literal assigned to a credential name (`apiKey`, `client_secret`, `API_TOKEN: str`, a `*_KEY` constant holding a 32-character key), an issuer prefix (Anthropic `sk-ant-`, OpenAI `sk-proj-` and `sk-`, Stripe `sk_live`/`rk_live`, GitHub `gh*_`, GitLab `glpat-`, npm `npm_`, Slack tokens and webhooks, AWS `AKIA`/`ASIA`, Google `AIza`), or a private key block. A lowercase URL path assigned to a credential name (`RESET_PASSWORD: '/reset-password'`) is a route and passes. One list, `hooks/lib/secret-patterns.sh`, read by every pack | Yes |
-| SEC002 | critical | Dynamic eval/exec on non-literal input | Yes |
-| SEC003 | critical | SQL built by concatenation or template interpolation | Yes |
+| SEC002 | critical | Dynamic eval/exec on non-literal input. Python: `eval`/`exec`, `os.system`/`os.popen`, a `shell=True` subprocess fed a value (AST) | Yes |
+| SEC003 | critical | SQL built by concatenation or template interpolation, and PHP `sprintf`. Python: an f-string, `%`, `+` or `.format` query handed to a database call, directly or through a variable of the same function (AST) | Yes |
+
+What these rules do not see, measured on 2026-12-02 and kept here so nobody reads silence as safety. PHP and TypeScript are read line by line: a query whose concatenation continues on the next line (`->query("SELECT ... = "` then `. $id);`) passes. A value assembled in another function, or passed through a helper, passes in every language: the Python check follows a name only inside one function. Bash has no SEC002 or SEC003: SH004 refuses `eval`, and `bash -c "$x"`, `source "$x"` or a `psql -c` string holding a variable pass. A Level 2 analyser configured with security rules sees more, when it is installed.
 
 Reads from the environment (`getenv`, `$_ENV`, `process.env`, `import.meta.env`, `os.environ`) and parameterized queries are explicitly safe. An issuer prefix is not: `process.env.KEY ?? "sk-ant-..."` still ships the key. Doctrine: [`knowledge/security/secure-by-design.md`](../../knowledge/security/secure-by-design.md).
 

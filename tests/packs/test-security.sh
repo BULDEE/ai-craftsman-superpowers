@@ -106,6 +106,38 @@ else
     log_fail "SEC003 interpolation" "${VIOLATIONS[*]:-none}"
 fi
 
+cat > "$TEST_DIR/SqliSprintf.php" <<'PHP'
+<?php
+final class SprintfRepo {
+    public function find(string $name): array {
+        return $this->db->query(sprintf("SELECT id FROM users WHERE name = '%s'", $name));
+    }
+}
+PHP
+reset_findings
+pack_validate_php_security "$TEST_DIR/SqliSprintf.php"
+if printf '%s\n' "${VIOLATIONS[@]:-}" | grep -q "SEC003"; then
+    log_pass "SEC003: SQL assembled by sprintf blocked"
+else
+    log_fail "SEC003 sprintf" "${VIOLATIONS[*]:-none}"
+fi
+
+cat > "$TEST_DIR/SprintfSafe.php" <<'PHP'
+<?php
+final class SprintfLabel {
+    public function label(string $name): string {
+        return $this->translator->query(sprintf("Hello %s", $name));
+    }
+}
+PHP
+reset_findings
+pack_validate_php_security "$TEST_DIR/SprintfSafe.php"
+if printf '%s\n' "${VIOLATIONS[@]:-}" | grep -q "SEC003"; then
+    log_fail "SEC003 sprintf without SQL" "${VIOLATIONS[*]:-none}"
+else
+    log_pass "SEC003: a sprintf with no SQL shape passes"
+fi
+
 echo ""
 echo "=== PHP safe counter-examples ==="
 
