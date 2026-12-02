@@ -691,4 +691,24 @@ else
 fi
 rm -rf "$RS_TMP"
 
+# =============================================================================
+# A parsed config is kept, and an edited config is read again (CR-381)
+# =============================================================================
+CC_DIR=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-config-cache.XXXXXX")
+mkdir -p "$CC_DIR/cache" "$CC_DIR/proj"
+printf 'v: 4\nstrictness: strict\nrules:\n  PHP001: warn\n' > "$CC_DIR/proj/.craft-config.yml"
+cc_severity() {
+    env -i HOME="$HOME" PATH="$PATH" _CRAFTSMAN_CACHE_DIR="$CC_DIR/cache" bash -c "
+        source '$ROOT_DIR/hooks/lib/rules-engine.sh' 2>/dev/null
+        rules_init '$CC_DIR/proj' '$CC_DIR/none' 2>/dev/null
+        rules_severity_for_file 'src/A.php' PHP001"
+}
+assert_eq "a config severity is read" "warn" "$(cc_severity)"
+CC_KEPT=$(find "$CC_DIR/cache" -name 'config-*.json' | wc -l | tr -d ' ')
+assert_eq "its parse is kept in the cache directory" "1" "$CC_KEPT"
+sleep 1
+printf 'v: 4\nstrictness: strict\nrules:\n  PHP001: block\n' > "$CC_DIR/proj/.craft-config.yml"
+assert_eq "an edited config is read again, not served stale" "block" "$(cc_severity)"
+rm -rf "$CC_DIR"
+
 test_summary
