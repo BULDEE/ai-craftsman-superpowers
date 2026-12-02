@@ -17,6 +17,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   dropped: the last two only run on the refusal path.
 
 ### Fixed
+- PARAM001 no longer counts a trailing comma as a parameter in PHP and
+  TypeScript, and reads a generic such as `Map<string, number>` as one type
+  (#150). A three-parameter signature laid out one parameter per line, as
+  formatters write it, was refused. The split is the one Go and Rust already
+  used.
 - The Python pack enforces SEC002 and SEC003. The core declares both block
   and never ignorable, and the pack detected neither: `cur.execute(f"SELECT
   ... {uid}")` and `subprocess.run(cmd, shell=True)` were written clean. An

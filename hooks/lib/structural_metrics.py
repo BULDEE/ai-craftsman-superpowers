@@ -38,6 +38,9 @@ import os
 import re
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from brace_scanner import split_params  # noqa: E402
+
 NEST_MAX = 3          # 3 nested control blocks = the "if if if" smell
 LOC_MAX = 50          # method body lines (blank/comment lines already blanked)
 CLASS_LOC_MAX = 300   # class span in lines
@@ -137,8 +140,14 @@ def line_of(source, pos):
     return source.count('\n', 0, pos) + 1
 
 
-def count_params(header):
-    """Count top-level params in the LAST balanced (...) group of a func header."""
+def count_params(header, angle_brackets=False):
+    """Count top-level params in the LAST balanced (...) group of a func header.
+
+    The split is brace_scanner's, the one Go and Rust already used: a trailing
+    comma is no parameter (one per line is how formatters lay out a long
+    signature), and with `angle_brackets` a generic `Map<string, number>` is
+    one type, not two parameters (rule audit, 2026-12-02).
+    """
     end = header.rfind(')')
     if end == -1:
         return 0
@@ -155,19 +164,7 @@ def count_params(header):
                 break
     if start == -1:
         return 0
-    inner = header[start + 1:end].strip()
-    if not inner:
-        return 0
-    depth = 0
-    params = 1
-    for char in inner:
-        if char in '([{':
-            depth += 1
-        elif char in ')]}':
-            depth -= 1
-        elif char == ',' and depth == 0:
-            params += 1
-    return params
+    return len(split_params(header[start + 1:end], angle_brackets))
 
 
 # This runs on every write. A hostile repository can ship an enormous file,
@@ -223,7 +220,7 @@ def _open_brace(source, pos, header_start, lang, func_name_re, stack, control_de
         kind = 'func'
         match = func_name_re.search(header)
         name = match.group(1) if match else None
-        params = count_params(header)
+        params = count_params(header, angle_brackets=lang != 'php-like')
         if name not in ('__construct', 'constructor') and params > PARAM_MAX:
             findings.append(('PARAM001', 'line %d: %s() has %d parameters (max %d): pass an object/DTO'
                              % (line_of(source, pos), name or 'closure', params, PARAM_MAX)))
