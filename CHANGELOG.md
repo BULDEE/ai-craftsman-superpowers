@@ -31,6 +31,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `type PriceCents = number` passed every runtime check, so a task named
   "branded type" rewarded not having one.
 
+### Documentation
+- `AGENTS.md` points to `CLAUDE.md` instead of copying it. The copy named
+  version 4.10.3 and missed the hook-position, factory and end-of-turn rules.
+  `tests/core/test-doc-claims.sh` keeps it a pointer.
+
 ## [4.23.0] - 2026-12-02
 
 ### Changed
