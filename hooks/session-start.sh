@@ -325,6 +325,12 @@ fi
 # thing this plugin advertises, never reached the model at all.
 # The ladder is for the model: the user's terminal shows the status without it.
 SHOWN="${FULL/$'\n\n'"${LADDER}"/}"
+# A budget of 0 is the schema's off switch for the injection (CR-361): the
+# model gets nothing, the user still sees the status in the terminal.
+if [[ "$BUDGET" -eq 0 ]]; then
+    jq -n --arg shown "$SHOWN" '{systemMessage: $shown}'
+    exit 0
+fi
 jq -n --arg msg "$FULL" --arg shown "$SHOWN" '{
     systemMessage: $shown,
     hookSpecificOutput: {

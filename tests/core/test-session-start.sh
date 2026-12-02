@@ -145,6 +145,18 @@ if [[ "$tight_ctx" == *"$LADDER"* && "$tight_ctx" != *"CRAFTSMAN COMMANDS"* ]]; 
 else
     log_fail "ladder under budget" "ladder cut, or the menu survived a budget smaller than the head"
 fi
+# CR-361: the schema promises that 0 disables the injection entirely. A budget
+# of 0 still injected the status line (1,247 bytes measured): the model gets
+# nothing, the user's terminal still shows the status.
+printf 'context_budget:\n  session_start_max_chars: 0\n' > "$LADDER_HOME/.claude/.craft-config.yml"
+zero_out=$(echo '{}' | HOME="$LADDER_HOME" bash "$ROOT_DIR/hooks/session-start.sh" 2>/dev/null)
+zero_ctx=$(printf '%s' "$zero_out" | jq -r '.hookSpecificOutput.additionalContext // empty')
+zero_sys=$(printf '%s' "$zero_out" | jq -r '.systemMessage // empty')
+if [[ -z "$zero_ctx" && -n "$zero_sys" ]]; then
+    log_pass "a budget of 0 injects nothing into the model, the terminal keeps the status"
+else
+    log_fail "zero budget" "additionalContext is ${#zero_ctx} chars, systemMessage ${#zero_sys}"
+fi
 rm -rf "$LADDER_HOME"
 
 # CR-353: with the menu folded, behavior outweighs the menu. Measured against

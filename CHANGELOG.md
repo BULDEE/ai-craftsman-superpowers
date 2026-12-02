@@ -7,7 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- The rules engine keeps the parsed form of each `.craft-config.yml` while
+  neither the file nor the parser is newer than the copy (CR-381). Every hook
+  re-parsed the same unchanged YAML, one python3 start: a clean PHP write now
+  starts three python3 processes instead of four (measured with a counting
+  shim on a warm cache). A failed parse is never kept.
+  The planned merge of the mirror, targets and hold helpers (CR-355) was
+  dropped: the last two only run on the refusal path.
+
 ### Fixed
+- `context_budget.session_start_max_chars: 0` now does what the schema says
+  (CR-361): the model gets no session-start injection. It still received the
+  status line, 1,243 characters measured. The terminal keeps the status.
 - The outcome benchmark charges a run for the reviews its hooks bought
   (CR-370). The session total never includes the headless Haiku reviews: on
   the audited runs that was 52 calls and nearly half the cost, invisible.
