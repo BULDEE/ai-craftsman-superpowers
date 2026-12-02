@@ -17,7 +17,7 @@ languages:
     literal_syntax: hash
     entry_markers: []
     protected_configs: [".shellcheckrc"]
-    validators: ["hooks/bash-validator.sh"]
+    validators: ["hooks/bash-validator.sh", "hooks/security-validator.sh"]
     test_commands: ["bats", "shellspec"]
     # What a skipped test looks like in this language, as a regular expression
     # matched against each line a branch ADDS. Read by the factory's gate
@@ -61,7 +61,7 @@ rules:
   builtin: ["SH001", "SH002", "SH003", "SH004", "SH005", "WARN-SH001"]
 
 hooks:
-  validators: ["hooks/bash-validator.sh"]
+  validators: ["hooks/bash-validator.sh", "hooks/security-validator.sh"]
 
 commands:
   scaffold_types: []

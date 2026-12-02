@@ -17,6 +17,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   dropped: the last two only run on the refusal path.
 
 ### Fixed
+- SEC001 refuses a hardcoded secret in Go, Rust and Bash sources (#149).
+  `rules/core.yml` says security holds in every language, and only the
+  TypeScript, PHP and Python packs ran it: a Stripe-shaped key was refused in
+  a `.ts` file and written clean in a `.go`, `.rs` or `.sh` one. Each pack now
+  ships a security validator over the shared shapes of
+  `hooks/lib/secret-patterns.sh`, with its own runtime idioms spared
+  (`os.Getenv`, `std::env::var`, an expanded variable or a command
+  substitution in Bash). Hook and CI give the same verdict.
 - SH003 honours its allowlist (#157). The filter ran after `grep -n` had
   prefixed each line with its number, so it never matched and `i=0` was
   reported. WARN-SH001 no longer reads `VAR=value` on a continuation line as

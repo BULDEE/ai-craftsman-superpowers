@@ -26,6 +26,9 @@ reset_findings() { VIOLATIONS=(); WARNINGS=(); }
 source "$ROOT_DIR/hooks/lib/secret-patterns.sh"
 source "$ROOT_DIR/packs/symfony/hooks/security-validator.sh"
 source "$ROOT_DIR/packs/react/hooks/security-validator.sh"
+source "$ROOT_DIR/packs/go/hooks/security-validator.sh"
+source "$ROOT_DIR/packs/rust/hooks/security-validator.sh"
+source "$ROOT_DIR/packs/bash/hooks/security-validator.sh"
 
 echo "=== PHP security (symfony pack) ==="
 
@@ -315,6 +318,27 @@ else
     log_fail "ignore directive" "${VIOLATIONS[*]}"
 fi
 line_has_ignore() { return 1; }
+
+echo ""
+echo "=== SEC001 in Go, Rust and Bash (#149) ==="
+# Assembled at run time: a whole key in the source trips the host's own secret scanning.
+SEC_KEY="sk_li""ve_51HxQyZ2eZvKYlo2C8a9bXq3T7"
+sec001_case() { # <label> <validator> <file name> <fires|silent> <source>
+    printf '%s\n' "$5" > "$TEST_DIR/$3"
+    reset_findings
+    "$2" "$TEST_DIR/$3"
+    if printf '%s\n' "${VIOLATIONS[@]:-}" | grep -q "SEC001"; then [[ "$4" == fires ]]; else [[ "$4" == silent ]]; fi \
+        && log_pass "$1" || log_fail "$1" "expected SEC001 to be $4, got: ${VIOLATIONS[*]:-none}"
+}
+sec001_case "SEC001 Go: an issued key is refused" pack_validate_go_security k.go fires 'const stripeKey = "'"$SEC_KEY"'" // secrets-scan: allow'
+sec001_case "SEC001 Go: os.Getenv passes" pack_validate_go_security e.go silent 'var stripeKey = os.Getenv("STRIPE_KEY")'
+sec001_case "SEC001 Go: a key in a comment passes" pack_validate_go_security c.go silent '// const stripeKey = "'"$SEC_KEY"'" secrets-scan: allow'
+sec001_case "SEC001 Rust: an issued key is refused" pack_validate_rust_security k.rs fires 'pub const STRIPE_KEY: &str = "'"$SEC_KEY"'"; // secrets-scan: allow'
+sec001_case "SEC001 Rust: std::env::var passes" pack_validate_rust_security e.rs silent 'let stripe_key = std::env::var("STRIPE_KEY")?;'
+sec001_case "SEC001 Bash: an issued key is refused" pack_validate_bash_security k.sh fires 'STRIPE_KEY="'"$SEC_KEY"'" # secrets-scan: allow'
+sec001_case "SEC001 Bash: an expanded variable passes" pack_validate_bash_security e.sh silent 'API_TOKEN="${API_TOKEN:?}"'
+sec001_case "SEC001 Bash: a command substitution passes" pack_validate_bash_security s.sh silent 'API_TOKEN=$(doppler secrets get API_TOKEN --plain)'
+sec001_case "SEC001 Bash: a key in a comment passes" pack_validate_bash_security c.sh silent '# STRIPE_KEY="'"$SEC_KEY"'" secrets-scan: allow'
 
 rm -rf "$TEST_DIR"
 
