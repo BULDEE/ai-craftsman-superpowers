@@ -29,7 +29,7 @@
           "type": "integer",
           "minimum": 0,
           "default": 4000,
-          "description": "Hard cap on session-start injection. 0 disables the injection entirely."
+          "description": "Hard cap on session-start injection. 0 disables the injection entirely: the model gets nothing, the terminal still shows the status line."
         },
         "subagent_digest_skip": {
           "type": "string",

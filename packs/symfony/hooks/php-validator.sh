@@ -64,10 +64,11 @@ _check_php004() {
 }
 
 _check_php005() {
-    local file="$1"
-    if grep -A1 "catch" "$file" 2>/dev/null | grep -qE "^\s*\}\s*$" 2>/dev/null; then
-        add_warning "PHP005" "Possible empty catch block"
-    fi
+    local message
+    _php_lexical_load "$1"
+    while IFS= read -r message; do
+        [[ -n "$message" ]] && add_warning "PHP005" "$message"
+    done < <(printf '%s\n' "$_PHP_LEXICAL_OUT" | sed -n 's/^PHP005|//p')
 }
 
 _check_warn_php001() {

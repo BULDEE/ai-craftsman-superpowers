@@ -27,7 +27,7 @@ else
 fi
 
 # Test: PY001 detects short variable names
-tmpfile=$(mktemp /tmp/test_py_XXXXXX.py)
+tmpfile="$(mktemp -d "${TMPDIR:-/tmp}/test_py.XXXXXX")/case.py"
 cat > "$tmpfile" << 'PYTHON'
 def process():
     ab = 42
@@ -336,7 +336,7 @@ else
     log_fail "Clean Python file: no violations" "got: $(echo -e "$VIOLATIONS")"
 fi
 
-rm -f "$tmpfile"
+rm -rf "$(dirname "$tmpfile")"
 
 echo ""
 echo "=== LAYER001: domain importing infrastructure ==="
@@ -408,5 +408,54 @@ else
     log_fail "noisy warning" "$NOPY_COUNT announcements for two files"
 fi
 rm -rf "$PY_NOPY"
+
+# #158: the number PY002 states is the number it enforces, pinned at the edge.
+PY002_LIMIT=$(awk '/id: PY002/{f=1} f && /text:/{match($0, /[0-9]+/); print substr($0, RSTART, RLENGTH); exit}' "$ROOT_DIR/packs/python/pack.yml")
+PY002_DIR=$(mktemp -d "${TMPDIR:-/tmp}/test_py002.XXXXXX")
+py002_case() { # <body lines>
+    { echo "def edge():"; for ((n = 1; n <= $1; n++)); do echo "    v$n = $n"; done; } > "$PY002_DIR/edge.py"
+    VIOLATIONS=""; pack_validate_python "$PY002_DIR/edge.py"
+    echo -e "$VIOLATIONS" | grep -q "^PY002"
+}
+if ! py002_case "$PY002_LIMIT" && py002_case "$((PY002_LIMIT + 1))"; then
+    log_pass "PY002: the stated limit (${PY002_LIMIT} lines) is the enforced one"
+else
+    log_fail "PY002 boundary" "pack.yml says ${PY002_LIMIT}, the detector disagrees at the edge"
+fi
+rm -rf "$PY002_DIR"
+
+# SEC002 and SEC003: the core declares both block and never ignorable, and the
+# Python pack detected neither (rule audit, 2026-12-02). Each dangerous shape
+# is paired with the safe one a team writes instead.
+source "$ROOT_DIR/packs/python/hooks/security-validator.sh"
+type secret_hits >/dev/null 2>&1 || secret_hits() { cat >/dev/null; }
+SEC_DIR=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-py-sec.XXXXXX")
+sec_case() { # <label> <expected rule or "none"> <source>
+    printf '%s\n' "$3" > "$SEC_DIR/case.py"
+    VIOLATIONS=""; _PY_AST_FILE=""
+    pack_validate_python_security "$SEC_DIR/case.py"
+    local found
+    found=$(echo -e "$VIOLATIONS" | grep -oE '^SEC00[23]' | head -1)
+    if [[ "${found:-none}" == "$2" ]]; then
+        log_pass "$1"
+    else
+        log_fail "$1" "expected $2, got ${found:-none}"
+    fi
+}
+sec_case "SEC003: an f-string query is refused" SEC003 'cur.execute(f"SELECT id FROM u WHERE id = {uid}")'
+sec_case "SEC003: a % query is refused" SEC003 'cur.execute("SELECT id FROM u WHERE id = %s" % uid)'
+sec_case "SEC003: a .format query is refused" SEC003 'cur.execute("SELECT id FROM u WHERE id = {}".format(uid))'
+sec_case "SEC003: a concatenated query is refused" SEC003 'cur.execute("SELECT id FROM u WHERE id = " + uid)'
+sec_case "SEC003: a query assembled in a variable is refused" SEC003 $'sql = f"DELETE FROM u WHERE id = {uid}"\ncur.execute(sql)'
+sec_case "SEC003: bound parameters pass" none 'cur.execute("SELECT id FROM u WHERE id = %s", (uid,))'
+sec_case "SEC003: a constant f-string passes" none 'cur.execute(f"SELECT id FROM u")'
+sec_case "SEC003: SQL text in a log line passes" none 'log.info(f"SELECT id FROM u WHERE id = {uid}")'
+sec_case "SEC003: SQL in a comment passes" none '# cur.execute(f"SELECT id FROM u WHERE id = {uid}")'
+sec_case "SEC002: eval of a value is refused" SEC002 'eval(expression)'
+sec_case "SEC002: os.system of a value is refused" SEC002 'os.system(cmd)'
+sec_case "SEC002: a shell=True subprocess of a value is refused" SEC002 'subprocess.run(cmd, shell=True)'
+sec_case "SEC002: an argument list without a shell passes" none 'subprocess.run(["ls", folder])'
+sec_case "SEC002: a constant command passes" none 'subprocess.run("ls -l", shell=True)'
+rm -rf "$SEC_DIR"
 
 echo "=== Python Pack Tests Complete ==="

@@ -45,6 +45,25 @@ PHP
         && log_fail "PARAM001: constructor exempt" "constructor was flagged" \
         || log_pass "PARAM001: constructor exempt from param limit"
 
+    # #150: a trailing comma is no parameter, and a generic is one type.
+    PSM="$ROOT_DIR/hooks/lib/structural_metrics.py"
+    printf '<?php\nfinal class T {\n    public function f(\n        int $a,\n        int $b,\n        int $c,\n    ): void {}\n}\n' > "$TMPD/Trail.php"
+    python3 "$PSM" "$TMPD/Trail.php" php-like 2>/dev/null | grep -q PARAM001 \
+        && log_fail "PARAM001: a trailing comma is no parameter (PHP)" "3 params + comma flagged" \
+        || log_pass "PARAM001: a trailing comma is no parameter (PHP)"
+    printf 'export function f(\n    a: string,\n    b: string,\n    c: string,\n): string {\n    return a;\n}\n' > "$TMPD/trail.ts"
+    python3 "$PSM" "$TMPD/trail.ts" c-like 2>/dev/null | grep -q PARAM001 \
+        && log_fail "PARAM001: a trailing comma is no parameter (TS)" "3 params + comma flagged" \
+        || log_pass "PARAM001: a trailing comma is no parameter (TS)"
+    printf 'export function g(a: Map<string, number>, b: string, c: string): string {\n    return b;\n}\n' > "$TMPD/gen.ts"
+    python3 "$PSM" "$TMPD/gen.ts" c-like 2>/dev/null | grep -q PARAM001 \
+        && log_fail "PARAM001: a generic argument list is one type" "Map<string, number> counted twice" \
+        || log_pass "PARAM001: a generic argument list is one type"
+    printf 'export function h(a: string, b: string, c: string, d: string,): string {\n    return a;\n}\n' > "$TMPD/four.ts"
+    python3 "$PSM" "$TMPD/four.ts" c-like 2>/dev/null | grep -q PARAM001 \
+        && log_pass "PARAM001: four parameters and a trailing comma still fire" \
+        || log_fail "PARAM001: four parameters still fire" "not flagged"
+
     # NEST001: 3 nested control blocks
     f_nest="$TMPD/Nest.php"
     cat > "$f_nest" << 'PHP'

@@ -26,7 +26,7 @@ languages:
     # wholesale would stop ordinary work to guard a quality gate. Only files
     # that exist solely to configure a gate belong here.
     protected_configs: ["clippy.toml", ".clippy.toml", "rustfmt.toml"]
-    validators: ["hooks/rust-validator.sh", "hooks/layer-validator.sh"]
+    validators: ["hooks/rust-validator.sh", "hooks/layer-validator.sh", "hooks/security-validator.sh"]
     static_analysis: ["static-analysis/rust-analysis.sh"]
     # clippy resolves types and lint configuration, so where it produces a
     # verdict on an unwrap or an expect it outranks the regex. A claim is a
@@ -101,7 +101,7 @@ rules:
   static_analysis: ["CLIPPY001"]
 
 hooks:
-  validators: ["hooks/rust-validator.sh", "hooks/layer-validator.sh"]
+  validators: ["hooks/rust-validator.sh", "hooks/layer-validator.sh", "hooks/security-validator.sh"]
 
 static_analysis:
   tools: ["static-analysis/rust-analysis.sh"]

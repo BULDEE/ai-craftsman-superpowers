@@ -7,7 +7,59 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- The rules engine keeps the parsed form of each `.craft-config.yml` while
+  neither the file nor the parser is newer than the copy (CR-381). Every hook
+  re-parsed the same unchanged YAML, one python3 start: a clean PHP write now
+  starts three python3 processes instead of four (measured with a counting
+  shim on a warm cache). A failed parse is never kept.
+  The planned merge of the mirror, targets and hold helpers (CR-355) was
+  dropped: the last two only run on the refusal path.
+
 ### Fixed
+- SEC001 refuses a hardcoded secret in Go, Rust and Bash sources (#149).
+  `rules/core.yml` says security holds in every language, and only the
+  TypeScript, PHP and Python packs ran it: a Stripe-shaped key was refused in
+  a `.ts` file and written clean in a `.go`, `.rs` or `.sh` one. Each pack now
+  ships a security validator over the shared shapes of
+  `hooks/lib/secret-patterns.sh`, with its own runtime idioms spared
+  (`os.Getenv`, `std::env::var`, an expanded variable or a command
+  substitution in Bash). Hook and CI give the same verdict.
+- SH003 honours its allowlist (#157). The filter ran after `grep -n` had
+  prefixed each line with its number, so it never matched and `i=0` was
+  reported. WARN-SH001 no longer reads `VAR=value` on a continuation line as
+  an assignment: there it is an argument to `env`. Both rules now have firing
+  and silent fixtures.
+- PHP005 reads the catch body from masked source (#153). The two-line grep
+  warned on a one-line catch that logs, and on catch text in a string, and
+  missed a catch holding only a comment. The finding now names its line.
+- TS003 reads masked source (#152). The line grep excluded `!.`, so
+  `value!.trim()`, the commonest non-null assertion, passed, while a `!` in a
+  comment or a string fired. TS001 and TS003 now share one interpreter start.
+- PY002 states the limit it enforces: "past 25 lines" (#158). The manifest
+  said 30 while the detector refused from 26, so a user read one number and
+  was blocked at the other. The behaviour is unchanged, and a test pins both
+  sides of the edge to the number in the manifest.
+- PARAM001 no longer counts a trailing comma as a parameter in PHP and
+  TypeScript, and reads a generic such as `Map<string, number>` as one type
+  (#150). A three-parameter signature laid out one parameter per line, as
+  formatters write it, was refused. The split is the one Go and Rust already
+  used.
+- The Python pack enforces SEC002 and SEC003. The core declares both block
+  and never ignorable, and the pack detected neither: `cur.execute(f"SELECT
+  ... {uid}")` and `subprocess.run(cmd, shell=True)` were written clean. An
+  AST pass now refuses an f-string, `%`, `+` or `.format` query handed to a
+  database call (directly or through a variable of the same function) and
+  `eval`/`exec`, `os.system` or a `shell=True` subprocess fed a value. Bound
+  parameters, constant commands and SQL text in a log line pass. Hook and CI
+  give the same verdict.
+- PHP SEC003 refuses a query assembled by `sprintf`.
+- `docs/reference/hooks.md` states what SEC002 and SEC003 do not see: a
+  concatenation continued on the next line, a value assembled in another
+  function, and Bash beyond `eval` (CR-373).
+- `context_budget.session_start_max_chars: 0` now does what the schema says
+  (CR-361): the model gets no session-start injection. It still received the
+  status line, 1,243 characters measured. The terminal keeps the status.
 - The outcome benchmark charges a run for the reviews its hooks bought
   (CR-370). The session total never includes the headless Haiku reviews: on
   the audited runs that was 52 calls and nearly half the cost, invisible.
@@ -18,6 +70,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The `t01` oracle reads the `PriceCents` declaration. A bare
   `type PriceCents = number` passed every runtime check, so a task named
   "branded type" rewarded not having one.
+
+### Documentation
+- `AGENTS.md` points to `CLAUDE.md` instead of copying it. The copy named
+  version 4.10.3 and missed the hook-position, factory and end-of-turn rules.
+  `tests/core/test-doc-claims.sh` keeps it a pointer.
 
 ## [4.23.0] - 2026-12-02
 

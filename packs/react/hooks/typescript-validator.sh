@@ -23,7 +23,20 @@ _check_ts001() {
         else
             metrics_record_violation "TS001" "$FILE_PATTERN" "critical" 0 1 2>/dev/null || true
         fi
-    done < <(python3 "$_TS_LEXICAL_CHECKS" "$file" 2>/dev/null)
+    done < <(_ts_lexical_lines "TS001" "$file")
+}
+
+# One interpreter start for TS001 and TS003: the helper's `all` mode prefixes
+# each original line with its rule. Loaded in this shell, never in a process
+# substitution, or the cache dies with the subshell.
+_TS_LEXICAL_FILE=""
+_TS_LEXICAL_OUT=""
+_ts_lexical_lines() { # <rule> <file>: the original lines that rule matched
+    if [[ "$_TS_LEXICAL_FILE" != "$2" ]]; then
+        _TS_LEXICAL_OUT=$(python3 "$_TS_LEXICAL_CHECKS" all "$2" 2>/dev/null)
+        _TS_LEXICAL_FILE="$2"
+    fi
+    printf '%s\n' "$_TS_LEXICAL_OUT" | sed -n "s/^${1}|//p"
 }
 
 # Next.js, Remix, Storybook and every tool that loads a config by path require
@@ -66,14 +79,15 @@ _check_ts002() {
 _check_ts003() {
     local file="$1"
     local line suppressed=0
-    # No non-null assertion (!) - exclude !=, !==, !., logical NOT (!expr), and end-of-line
+    # Read on masked source by the TS lexer: `v!.trim()` is seen, a `!` in a
+    # comment or a string is not (#152).
     while IFS= read -r line; do
         if ! line_has_ignore "$line" "TS003"; then
             add_violation "TS003" "Non-null assertion (!) found - handle null explicitly"
             return 0
         fi
         suppressed=1
-    done < <(grep -E "[a-zA-Z0-9_\)]\!([^=\.!(]|$)" "$file" 2>/dev/null)
+    done < <(_ts_lexical_lines "TS003" "$file")
     [[ $suppressed -eq 1 ]] \
         && { metrics_record_violation "TS003" "$FILE_PATTERN" "warning" 0 1 2>/dev/null || true; }
     return 0

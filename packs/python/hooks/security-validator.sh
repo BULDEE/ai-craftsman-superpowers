@@ -5,6 +5,10 @@
 #
 # Rules:
 #   SEC001 - hardcoded secret (api key, token, password, private key) in source
+#   SEC002 - eval/exec, os.system or a shell=True subprocess fed a value
+#   SEC003 - SQL built by f-string, %, + or .format and handed to a database call
+#   SEC002 and SEC003 come from the pack's AST pass (python_ast_checks.py),
+#   loaded once per file with the PY rules by _check_py_ast.
 # Requires: add_violation(), line_has_ignore(), secret_hits()
 #   The orchestrator provides the first two (post-write-check.sh,
 #   craftsman-ci.sh); secret_hits and the credential shapes come from
@@ -31,4 +35,10 @@ _security_py_check_secrets() {
 
 pack_validate_python_security() {
     _security_py_check_secrets "$1"
+    # The core declares SEC002 and SEC003 block and never ignorable, and this
+    # pack detected neither: f"SELECT ... {uid}" handed to execute() was
+    # written clean (rule audit, 2026-12-02).
+    type _check_py_ast >/dev/null 2>&1 || return 0
+    _check_py_ast "SEC002" "$1"
+    _check_py_ast "SEC003" "$1"
 }

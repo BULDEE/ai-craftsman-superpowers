@@ -318,4 +318,13 @@ if grep -q 'composer.json' "$ROOT_DIR/FAQ.md"; then
         || log_fail "FAQ says the layer rules read composer.json" "php-namespace.sh no longer reads the psr-4 map"
 fi
 
+# AGENTS.md is a pointer to CLAUDE.md, never a second copy: the copy drifted
+# to a version eleven releases old and missed three rule families.
+if grep -q '(CLAUDE.md)' "$ROOT_DIR/AGENTS.md" && ! grep -q 'Current version' "$ROOT_DIR/AGENTS.md" \
+    && [[ "$(wc -l < "$ROOT_DIR/AGENTS.md")" -le 20 ]]; then
+    log_pass "AGENTS.md points to CLAUDE.md and holds no copy of it"
+else
+    log_fail "AGENTS.md copies CLAUDE.md instead of pointing to it" "a copy drifts: keep AGENTS.md a pointer"
+fi
+
 test_summary

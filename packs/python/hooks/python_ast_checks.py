@@ -7,13 +7,15 @@ the test suite. Here they are lintable, testable and callable from one line of
 shell.
 
 Usage: python_ast_checks.py <check> <file>
-where <check> is one of: py003, py005, py006, py007, warn_py001, all, syntax.
+where <check> is one of: py003, py005, py006, py007, warn_py001, sec002,
+sec003, all, syntax.
 `all` runs every check in one interpreter start and prefixes each message
 with its rule (`PY003|line 5: ...`): the validator reads it once per file.
 """
 from __future__ import annotations
 
 import ast
+import re
 import sys
 
 
@@ -122,12 +124,115 @@ def check_warn_py001(tree: ast.Module) -> list[str]:
     return []
 
 
+_SQL_SHAPE = re.compile(
+    r"\b(SELECT\s+.+?\s+FROM|INSERT\s+INTO|UPDATE\s+\S+\s+SET|DELETE\s+FROM)\b",
+    re.IGNORECASE | re.DOTALL,
+)
+_SQL_SINKS = {"execute", "executemany", "executescript", "raw", "query",
+              "exec_driver_sql", "read_sql", "read_sql_query", "text"}
+_SHELL_CALLS = {"run", "call", "check_call", "check_output", "Popen"}
+
+
+def _literal(node: ast.expr | None) -> bool:
+    """A value the author wrote whole: a string, or an f-string with no field."""
+    if isinstance(node, ast.Constant):
+        return True
+    return isinstance(node, ast.JoinedStr) and not any(
+        isinstance(part, ast.FormattedValue) for part in node.values
+    )
+
+
+def _text_of(node: ast.expr) -> str:
+    """The SQL a node spells, with every field left out."""
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return node.value
+    if isinstance(node, ast.JoinedStr):
+        return " ".join(_text_of(part) for part in node.values)
+    if isinstance(node, ast.BinOp):
+        return f"{_text_of(node.left)} {_text_of(node.right)}"
+    return ""
+
+
+def _assembled_sql(node: ast.expr) -> bool:
+    """SQL text with a value spliced in: f-string field, %, + or .format."""
+    if isinstance(node, ast.JoinedStr):
+        return not _literal(node) and bool(_SQL_SHAPE.search(_text_of(node)))
+    if isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Mod, ast.Add)):
+        spliced = not (_literal(node.left) and _literal(node.right))
+        return spliced and bool(_SQL_SHAPE.search(_text_of(node)))
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+        owner = node.func.value
+        return node.func.attr == "format" and bool(_SQL_SHAPE.search(_text_of(owner)))
+    return False
+
+
+def _callee(node: ast.Call) -> str:
+    func = node.func
+    if isinstance(func, ast.Attribute):
+        return func.attr
+    return func.id if isinstance(func, ast.Name) else ""
+
+
+def _scopes(tree: ast.Module) -> list[ast.AST]:
+    return [tree, *(n for n in ast.walk(tree) if isinstance(n, _FUNCTIONS))]
+
+
+def _bindings(scope: ast.AST) -> dict[str, ast.expr]:
+    """Each name's last single-target assignment in this scope."""
+    bound: dict[str, ast.expr] = {}
+    for node in ast.walk(scope):
+        if isinstance(node, ast.Assign) and len(node.targets) == 1:
+            target = node.targets[0]
+            if isinstance(target, ast.Name):
+                bound[target.id] = node.value
+    return bound
+
+
+def check_sec003(tree: ast.Module) -> list[str]:
+    """A database call fed SQL with a value spliced in, directly or by a name."""
+    for scope in _scopes(tree):
+        bound = _bindings(scope)
+        for node in ast.walk(scope):
+            if not (isinstance(node, ast.Call) and node.args and _callee(node) in _SQL_SINKS):
+                continue
+            query = node.args[0]
+            if isinstance(query, ast.Name):
+                query = bound.get(query.id, query)
+            if _assembled_sql(query):
+                return [f"line {node.lineno}: SQL built by f-string, %, + or .format"
+                        " - bind the values as parameters"]
+    return []
+
+
+def _shell_out(node: ast.Call) -> bool:
+    name = _callee(node)
+    first = node.args[0] if node.args else None
+    if name in ("eval", "exec") and isinstance(node.func, ast.Name):
+        return not _literal(first)
+    if name in ("system", "popen") and isinstance(node.func, ast.Attribute):
+        return not _literal(first)
+    shell = any(k.arg == "shell" and isinstance(k.value, ast.Constant) and k.value.value is True
+                for k in node.keywords)
+    return name in _SHELL_CALLS and shell and not _literal(first)
+
+
+def check_sec002(tree: ast.Module) -> list[str]:
+    """eval/exec, os.system or a shell=True subprocess fed a value."""
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and _shell_out(node):
+            return [f"line {node.lineno}: Data executed as code"
+                    " - never eval or shell out with values you did not author"]
+    return []
+
+
 CHECKS = {
     "py003": check_py003,
     "py005": check_py005,
     "py006": check_py006,
     "py007": check_py007,
     "warn_py001": check_warn_py001,
+    "sec002": check_sec002,
+    "sec003": check_sec003,
 }
 
 

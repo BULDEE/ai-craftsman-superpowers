@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""Print original TS lines containing a real explicit-any expression."""
+"""TS001 and TS003 on masked source, printing the original lines.
+
+Usage:
+  typescript_lexical_checks.py <file>        lines with an explicit any (TS001)
+  typescript_lexical_checks.py all <file>    `TS001|<line>` and `TS003|<line>`,
+                                             one interpreter start for both
+"""
 
 import re
 import sys
@@ -25,21 +31,34 @@ ANY_TYPE = re.compile(
 )
 
 
+# A non-null assertion: an operand (name, call, index) followed by `!` that is
+# not the start of `!=` or `!==`. Read on masked source, so a `!` in a comment
+# or a string is gone, and `v!.trim()`, the commonest form, is seen: the line
+# grep it replaces excluded `!.` and so missed it (#152).
+NON_NULL = re.compile(r"[\w$)\]]!(?!=)")
+
+CHECKS = (("TS001", ANY_TYPE), ("TS003", NON_NULL))
+
+
 def main() -> int:
-    if len(sys.argv) != 2:
-        print(f"usage: {sys.argv[0]} <file>", file=sys.stderr)
+    args = sys.argv[1:]
+    prefixed = len(args) == 2 and args[0] == "all"
+    if len(args) != 1 and not prefixed:
+        print(f"usage: {sys.argv[0]} [all] <file>", file=sys.stderr)
         return 2
     try:
-        raw = Path(sys.argv[1]).read_text(encoding="utf-8", errors="replace")
+        raw = Path(args[-1]).read_text(encoding="utf-8", errors="replace")
     except OSError as error:
         print(str(error), file=sys.stderr)
         return 2
+    checks = CHECKS if prefixed else CHECKS[:1]
     masked_lines = clean(raw).splitlines()
     raw_lines = raw.splitlines()
     for masked, original in zip(masked_lines, raw_lines):
-        if ANY_TYPE.search(masked):
-            # The orchestrator needs the original line to see craftsman-ignore.
-            print(original)
+        for rule, pattern in checks:
+            if pattern.search(masked):
+                # The orchestrator needs the original line to see craftsman-ignore.
+                print(f"{rule}|{original}" if prefixed else original)
     return 0
 
 

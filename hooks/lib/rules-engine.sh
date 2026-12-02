@@ -223,6 +223,25 @@ _rules_apply_strictness() {
     fi
 }
 
+# The parser's JSON for one config file, kept while neither the file nor the
+# parser is newer than the copy: every hook re-parsed the same unchanged YAML,
+# one python3 start (CR-381). A failed parse is never kept, and with no cache
+# directory resolved without a process the parser simply runs.
+_rules_parsed_config() { # <parser> <file>
+    local parser="$1" file="$2" cache=""
+    if [[ -n "${_CRAFTSMAN_CACHE_DIR:-}" && -d "$_CRAFTSMAN_CACHE_DIR" ]]; then
+        cache="$_CRAFTSMAN_CACHE_DIR/config-$(printf '%s' "$file" | cksum | tr -d ' \t').json"
+        if [[ -s "$cache" && ! "$file" -nt "$cache" && ! "$parser" -nt "$cache" ]]; then
+            cat "$cache"
+            return 0
+        fi
+    fi
+    local out
+    out=$(python3 "$parser" "$file" "config") || return 1
+    [[ -n "$cache" && -n "$out" ]] && printf '%s' "$out" > "$cache.$$" 2>/dev/null && mv -f "$cache.$$" "$cache" 2>/dev/null
+    printf '%s' "$out"
+}
+
 _rules_parse_config() {
     local file="$1"
     local source_label="$2"
@@ -237,7 +256,7 @@ _rules_parse_config() {
     # ceased to exist, silently, and CI suppressed the stderr that would have
     # said so. Announce it: a rule the team wrote and that never fires is
     # worse than no rule, because they believe it is running.
-    json_output=$(python3 "$parser_path" "$file" "config") || {
+    json_output=$(_rules_parsed_config "$parser_path" "$file") || {
         echo "craftsman: could not parse $file, its custom rules will not be enforced" >&2
         json_output="{}"
     }

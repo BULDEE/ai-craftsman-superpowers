@@ -70,7 +70,7 @@ rules:
       default_severity: block
     - id: PY002
       group: Python
-      text: "a function past 30 lines is extracted"
+      text: "a function past 25 lines is extracted"
       default_severity: block
       decision: "scoped - 96 of the 99 suppressions came from two throwaway generator scripts and the rate outside them is 5.6 percent, level with PY001, so it keeps blocking and a project relaxes its generated and scratchpad paths in .craft-rules.yml"
     - id: PY003

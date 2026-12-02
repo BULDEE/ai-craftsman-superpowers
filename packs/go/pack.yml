@@ -28,7 +28,7 @@ languages:
     # wholesale would stop ordinary work to guard a quality gate. Only files
     # that exist solely to configure a gate belong here.
     protected_configs: [".golangci.yml", ".golangci.yaml"]
-    validators: ["hooks/go-validator.sh", "hooks/layer-validator.sh"]
+    validators: ["hooks/go-validator.sh", "hooks/layer-validator.sh", "hooks/security-validator.sh"]
     static_analysis: ["static-analysis/go-analysis.sh"]
     # errcheck resolves types, so where it produces a verdict on an ignored
     # error it outranks the standard-library call list in go_structure.py. A
@@ -107,7 +107,7 @@ rules:
   static_analysis: ["ERRCHECK001"]
 
 hooks:
-  validators: ["hooks/go-validator.sh", "hooks/layer-validator.sh"]
+  validators: ["hooks/go-validator.sh", "hooks/layer-validator.sh", "hooks/security-validator.sh"]
 
 static_analysis:
   tools: ["static-analysis/go-analysis.sh"]

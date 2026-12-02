@@ -16,7 +16,7 @@ WORK="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/craftsman-githooks.XXXXXX")" && pwd -P)
 trap 'rm -rf "$WORK"' EXIT
 mkdir -p "$WORK/home" "$WORK/repo/src"
 
-bare() { # a terminal with no Claude Code in it. craftsman-ignore: WARN-SH001 (wrong: HOME= and PATH= are arguments to env, not shell assignments)
+bare() { # a terminal with no Claude Code in it
     env -i HOME="$WORK/home" PATH="$PATH" TMPDIR="${TMPDIR:-/tmp}" \
         GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t "$@"
 }

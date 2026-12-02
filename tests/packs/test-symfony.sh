@@ -68,6 +68,19 @@ else
     log_fail "Clean PHP file passes validation" "got: $(echo -e "$VIOLATIONS")"
 fi
 
+# #153: PHP005 reads the catch body, not the line after the catch.
+php005_case() { # <label> <fires|silent> <catch body source>
+    printf '<?php\ndeclare(strict_types=1);\nfinal class Guard\n{\n    public function run(): void\n    {\n%s\n    }\n}\n' "$3" > "$tmpfile2"
+    VIOLATIONS=""; _PHP_LEXICAL_FILE=""
+    pack_validate_php "$tmpfile2"
+    if echo -e "$VIOLATIONS" | grep -q "PHP005"; then [[ "$2" == fires ]]; else [[ "$2" == silent ]]; fi \
+        && log_pass "$1" || log_fail "$1" "expected PHP005 to be $2, got: $(echo -e "$VIOLATIONS" | tr '\n' ' ')"
+}
+php005_case "PHP005: a one-line catch that logs is not empty" silent '        try { $this->work(); } catch (\Throwable $e) { $this->logger->error($e); }'
+php005_case "PHP005: a catch holding only a comment is empty" fires $'        try {\n            $this->work();\n        } catch (\\Throwable $e) {\n            // ignored on purpose\n        }'
+php005_case "PHP005: an empty pair of braces is empty" fires '        try { $this->work(); } catch (\Throwable $e) {}'
+php005_case "PHP005: catch text inside a string is no catch" silent '        $doc = "catch (E $e) {}";'
+
 # PHP004 reads code, not comments or string literals.
 cat > "$tmpfile2" << 'PHP'
 <?php
