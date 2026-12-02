@@ -89,6 +89,19 @@ else
     log_pass "PHP004: comments and strings are not instantiations"
 fi
 
+# PHP004 is file-level (one finding per file, the baseline's contract), so
+# each spelling gets its own file: one file holding both would prove only one.
+for spelling in 'new DateTime()' 'new \DateTime()'; do
+    printf '<?php\ndeclare(strict_types=1);\nfinal class ClockUsage\n{\n    public function now(): \\DateTime { return %s; }\n}\n' "$spelling" > "$tmpfile2"
+    VIOLATIONS=""
+    pack_validate_php "$tmpfile2"
+    if [[ "$(echo -e "$VIOLATIONS" | grep -c 'PHP004')" -eq 1 ]]; then
+        log_pass "PHP004: $spelling is detected"
+    else
+        log_fail "PHP004: $spelling" "got: $(echo -e "$VIOLATIONS")"
+    fi
+done
+
 cat > "$tmpfile2" << 'PHP'
 <?php
 declare(strict_types=1);
@@ -100,10 +113,10 @@ final class ClockUsage
 PHP
 VIOLATIONS=""
 pack_validate_php "$tmpfile2"
-if [[ "$(echo -e "$VIOLATIONS" | grep -c 'PHP004')" -eq 2 ]]; then
-    log_pass "PHP004: real local and fully-qualified DateTime instantiations are detected"
+if [[ "$(echo -e "$VIOLATIONS" | grep -c 'PHP004')" -eq 1 ]]; then
+    log_pass "PHP004: a file with two instantiations reports once (file-level)"
 else
-    log_fail "PHP004: real DateTime instantiations" "got: $(echo -e "$VIOLATIONS")"
+    log_fail "PHP004: file-level" "got: $(echo -e "$VIOLATIONS")"
 fi
 
 # A final sibling, a comment, or an entity must not exempt another class.

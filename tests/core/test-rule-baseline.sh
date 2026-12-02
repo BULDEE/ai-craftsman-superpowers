@@ -139,6 +139,44 @@ else
     log_pass "a file-level rule stays reported, not blocked, when a class is added"
 fi
 
+# PHP004 counted once per file up to 4.21. A mark taken then records 1 for a
+# file holding two `new DateTime()`; counting per occurrence would read the
+# second as new debt and block a file nobody touched (the 4.22.0 regression).
+UPGRADE="$WORK/upgrade"
+mkdir -p "$UPGRADE/src/Domain"
+cat > "$UPGRADE/src/Domain/Clocked.php" <<'PHP'
+<?php
+declare(strict_types=1);
+namespace App\Domain;
+final class Clocked {
+    public function a(): \DateTime { return new \DateTime(); }
+    public function b(): \DateTime { return new \DateTime(); }
+}
+PHP
+( cd "$UPGRADE" && git init -q && git add -A && bash "$ROOT_DIR/ci/craftsman-ci.sh" baseline src ) >/dev/null 2>&1
+python3 - "$UPGRADE/.craftsman-baseline.json" <<'PY'
+import json, sys
+path = sys.argv[1]
+out = []
+for line in open(path):
+    body = line.strip().rstrip(",")
+    if body.startswith("{") and "Clocked.php" in body:
+        row = json.loads(body)
+        row.setdefault("rules", {})["PHP004"] = 1
+        line = line.replace(body, json.dumps(row))
+    out.append(line)
+open(path, "w").write("".join(out))
+PY
+upgraded="$(printf '{"tool_name":"Write","tool_input":{"file_path":"%s"},"cwd":"%s"}' \
+    "$UPGRADE/src/Domain/Clocked.php" "$UPGRADE" \
+    | ( cd "$UPGRADE" && bash "$ROOT_DIR/hooks/post-write-check.sh" 2>&1 ))"
+if echo "$upgraded" | grep -q "BLOCKED"; then
+    log_fail "a mark from before 4.22 does not block the DateTimes it already held" \
+        "$(echo "$upgraded" | grep -m2 -E 'BLOCKED|PHP004')"
+else
+    log_pass "a mark from before 4.22 does not block the DateTimes it already held"
+fi
+
 # A rule that DOES count per occurrence keeps the full guarantee. PY004 fires
 # once per bare except, so a second one is a second count and blocks.
 mkdir -p "$REPO/src/py"

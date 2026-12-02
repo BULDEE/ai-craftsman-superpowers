@@ -35,11 +35,12 @@ def php002(raw: str, masked: str) -> list:
 
 
 def php004(masked: str) -> list:
-    return [
-        f"line {masked.count(chr(10), 0, match.start()) + 1}: "
-        "new DateTime() found - inject Clock instead"
-        for match in DATETIME.finditer(masked)
-    ]
+    # File-level, like PHP002: a mark taken before 4.22 counted one per file,
+    # and per-occurrence counting read its pre-existing debt as new.
+    for match in DATETIME.finditer(masked):
+        line = masked.count("\n", 0, match.start()) + 1
+        return [f"line {line}: new DateTime() found - inject Clock instead"]
+    return []
 
 
 CHECKS = {"php002": lambda raw, masked: php002(raw, masked), "php004": lambda raw, masked: php004(masked)}

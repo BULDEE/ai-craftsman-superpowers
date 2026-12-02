@@ -31,6 +31,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and the plain statement that the combination is not benchmarked.
 
 ### Fixed
+- A baseline taken before 4.22 no longer blocks a file for the
+  `new DateTime()` it already held. 4.22.0 started counting PHP004 once per
+  occurrence, while the marks recorded it once per file, so a file with two
+  instantiations read the second as new debt and blocked on a write that
+  added nothing. PHP004 is file-level again, like PHP002. The cost is the
+  one stated for PHP002: a second `new DateTime()` added to a file that
+  already had one is reported, not blocked.
 - The final and DDD reviews keep a finding on a line range (CR-371). The
   shape filter wanted `path:line message`, so `CheckoutController.php:12-17
   Business logic in a controller` was dropped whole and the business-logic
