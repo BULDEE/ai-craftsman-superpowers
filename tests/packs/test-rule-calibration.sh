@@ -174,6 +174,22 @@ else
     log_fail "TS003" "line-level suppression ignored"
 fi
 
+# #152: the commonest form fires, and a `!` that is no assertion stays silent.
+ts003_case() { # <label> <fires|silent> <source>
+    printf '%s\n' "$3" > "$TEST_DIR/Case003.ts"
+    reset_findings
+    _check_ts003 "$TEST_DIR/Case003.ts"
+    if fired "TS003"; then [[ "$2" == fires ]]; else [[ "$2" == silent ]]; fi \
+        && log_pass "$1" || log_fail "$1" "expected TS003 to be $2"
+}
+ts003_case "TS003: value!.trim() fires" fires 'const a = value!.trim();'
+ts003_case "TS003: obj.a!.b fires" fires 'const c = obj.a!.b;'
+ts003_case "TS003: an assertion inside a template interpolation fires" fires 'const u = `${value!.x}`;'
+ts003_case "TS003: a logical NOT is silent" silent 'const d = !flag;'
+ts003_case "TS003: a strict inequality without spaces is silent" silent 'if (a!==b) { run(); }'
+ts003_case "TS003: a ! in a comment is silent" silent '// value!.trim() is banned here'
+ts003_case "TS003: a ! in a string is silent" silent 'const s = "hello!";'
+
 echo ""
 echo "=== The layer rules follow the project's own root namespace ==="
 

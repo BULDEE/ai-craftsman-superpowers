@@ -17,6 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   dropped: the last two only run on the refusal path.
 
 ### Fixed
+- TS003 reads masked source (#152). The line grep excluded `!.`, so
+  `value!.trim()`, the commonest non-null assertion, passed, while a `!` in a
+  comment or a string fired. TS001 and TS003 now share one interpreter start.
 - PY002 states the limit it enforces: "past 25 lines" (#158). The manifest
   said 30 while the detector refused from 26, so a user read one number and
   was blocked at the other. The behaviour is unchanged, and a test pins both
