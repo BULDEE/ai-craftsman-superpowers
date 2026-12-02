@@ -17,6 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   dropped: the last two only run on the refusal path.
 
 ### Fixed
+- PHP005 reads the catch body from masked source (#153). The two-line grep
+  warned on a one-line catch that logs, and on catch text in a string, and
+  missed a catch holding only a comment. The finding now names its line.
 - TS003 reads masked source (#152). The line grep excluded `!.`, so
   `value!.trim()`, the commonest non-null assertion, passed, while a `!` in a
   comment or a string fired. TS001 and TS003 now share one interpreter start.

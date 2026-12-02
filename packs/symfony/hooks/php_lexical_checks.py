@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Lexical PHP002/PHP004 checks over source with comments/strings masked."""
+"""Lexical PHP002/PHP004/PHP005 checks over source with comments/strings masked."""
 
 import re
 import sys
@@ -12,6 +12,9 @@ from structural_metrics import clean  # noqa: E402
 CLASS = re.compile(r"(?<![A-Za-z0-9_$:])class\s+([A-Za-z_][A-Za-z0-9_]*)")
 DATETIME = re.compile(r"\bnew\s+\\?DateTime\s*\(\s*\)", re.IGNORECASE)
 ENTITY = re.compile(r"#\[\s*ORM\\Entity|@ORM\\Entity")
+# A catch whose body holds nothing once comments are masked: a body with only
+# a comment is as empty as `{}`, and a one-line body that acts is not (#153).
+EMPTY_CATCH = re.compile(r"\bcatch\s*\([^)]*\)\s*\{\s*\}")
 
 
 def _declaration_start(source: str, position: int) -> int:
@@ -43,14 +46,25 @@ def php004(masked: str) -> list:
     return []
 
 
-CHECKS = {"php002": lambda raw, masked: php002(raw, masked), "php004": lambda raw, masked: php004(masked)}
+def php005(masked: str) -> list:
+    for match in EMPTY_CATCH.finditer(masked):
+        line = masked.count("\n", 0, match.start()) + 1
+        return [f"line {line}: Empty catch block - handle, log or rethrow the failure"]
+    return []
+
+
+CHECKS = {
+    "php002": lambda raw, masked: php002(raw, masked),
+    "php004": lambda raw, masked: php004(masked),
+    "php005": lambda raw, masked: php005(masked),
+}
 
 
 def main() -> int:
     """`all` runs every check in one process: a python3 start costs ~45 ms per write."""
     names = list(CHECKS) if len(sys.argv) == 3 and sys.argv[1] == "all" else sys.argv[1:2]
     if len(sys.argv) != 3 or not names or any(name not in CHECKS for name in names):
-        print(f"usage: {sys.argv[0]} <php002|php004|all> <file>", file=sys.stderr)
+        print(f"usage: {sys.argv[0]} <php002|php004|php005|all> <file>", file=sys.stderr)
         return 2
     try:
         raw = Path(sys.argv[2]).read_text(encoding="utf-8", errors="replace")
