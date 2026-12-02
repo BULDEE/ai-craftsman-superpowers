@@ -27,7 +27,7 @@ else
 fi
 
 # Test: PY001 detects short variable names
-tmpfile=$(mktemp /tmp/test_py_XXXXXX.py)
+tmpfile="$(mktemp -d "${TMPDIR:-/tmp}/test_py.XXXXXX")/case.py"
 cat > "$tmpfile" << 'PYTHON'
 def process():
     ab = 42
@@ -336,7 +336,7 @@ else
     log_fail "Clean Python file: no violations" "got: $(echo -e "$VIOLATIONS")"
 fi
 
-rm -f "$tmpfile"
+rm -rf "$(dirname "$tmpfile")"
 
 echo ""
 echo "=== LAYER001: domain importing infrastructure ==="
@@ -408,6 +408,21 @@ else
     log_fail "noisy warning" "$NOPY_COUNT announcements for two files"
 fi
 rm -rf "$PY_NOPY"
+
+# #158: the number PY002 states is the number it enforces, pinned at the edge.
+PY002_LIMIT=$(awk '/id: PY002/{f=1} f && /text:/{match($0, /[0-9]+/); print substr($0, RSTART, RLENGTH); exit}' "$ROOT_DIR/packs/python/pack.yml")
+PY002_DIR=$(mktemp -d "${TMPDIR:-/tmp}/test_py002.XXXXXX")
+py002_case() { # <body lines>
+    { echo "def edge():"; for ((n = 1; n <= $1; n++)); do echo "    v$n = $n"; done; } > "$PY002_DIR/edge.py"
+    VIOLATIONS=""; pack_validate_python "$PY002_DIR/edge.py"
+    echo -e "$VIOLATIONS" | grep -q "^PY002"
+}
+if ! py002_case "$PY002_LIMIT" && py002_case "$((PY002_LIMIT + 1))"; then
+    log_pass "PY002: the stated limit (${PY002_LIMIT} lines) is the enforced one"
+else
+    log_fail "PY002 boundary" "pack.yml says ${PY002_LIMIT}, the detector disagrees at the edge"
+fi
+rm -rf "$PY002_DIR"
 
 # SEC002 and SEC003: the core declares both block and never ignorable, and the
 # Python pack detected neither (rule audit, 2026-12-02). Each dangerous shape

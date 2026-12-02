@@ -26,7 +26,7 @@ else
 fi
 
 # Test: SH001 detects missing set -u
-tmpfile=$(mktemp /tmp/test_sh_XXXXXX.sh)
+tmpfile="$(mktemp -d "${TMPDIR:-/tmp}/test_sh.XXXXXX")/case.sh"
 cat > "$tmpfile" << 'SHELL'
 #!/usr/bin/env bash
 echo "hello"
@@ -151,5 +151,5 @@ else
     log_pass "Clean bash file: no blocking violations"
 fi
 
-rm -f "$tmpfile"
+rm -rf "$(dirname "$tmpfile")"
 echo "=== Bash Pack Tests Complete ==="
