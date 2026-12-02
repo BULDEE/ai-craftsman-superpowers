@@ -103,9 +103,10 @@ _sh_check_short_names() {
         variable_name="${variable_name%%=*}"
         variable_name="${variable_name//[[:space:]]/}"
         add_warning "SH003" "line ${lineno}: name '${variable_name}' is one or two characters - use a descriptive name"
+    # The allowlist reads the `<line>:` prefix grep -n puts first: written as
+    # `^\s*name=`, it never matched a numbered line, and `i=0` was reported.
     done < <(grep -nE '^\s*[a-z]{1,2}=' "$file" 2>/dev/null \
-        | grep -vE "^\s*${_SH_ALLOWED_SHORT_VARS}=" \
-        | grep -vE '(^\s*#|^\s*if |^\s*for |^\s*while )' \
+        | grep -vE "^[0-9]+:\s*${_SH_ALLOWED_SHORT_VARS}=" \
         | head -5)
 }
 

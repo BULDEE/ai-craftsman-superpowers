@@ -17,6 +17,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   dropped: the last two only run on the refusal path.
 
 ### Fixed
+- SH003 honours its allowlist (#157). The filter ran after `grep -n` had
+  prefixed each line with its number, so it never matched and `i=0` was
+  reported. WARN-SH001 no longer reads `VAR=value` on a continuation line as
+  an assignment: there it is an argument to `env`. Both rules now have firing
+  and silent fixtures.
 - PHP005 reads the catch body from masked source (#153). The two-line grep
   warned on a one-line catch that logs, and on catch text in a string, and
   missed a catch holding only a comment. The finding now names its line.

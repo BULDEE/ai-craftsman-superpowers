@@ -151,5 +151,19 @@ else
     log_pass "Clean bash file: no blocking violations"
 fi
 
+# #157: SH003 and WARN-SH001 in both directions.
+sh_case() { # <label> <rule> <fires|silent> <script body>
+    printf '#!/usr/bin/env bash\nset -u\n%s\n' "$4" > "$tmpfile"
+    VIOLATIONS=""; pack_validate_bash "$tmpfile"
+    if echo -e "$VIOLATIONS" | grep -q ":$2:"; then [[ "$3" == fires ]]; else [[ "$3" == silent ]]; fi \
+        && log_pass "$1" || log_fail "$1" "expected $2 to be $3, got: $(echo -e "$VIOLATIONS" | tr '\n' ' ')"
+}
+sh_case "SH003: a two-letter name is reported" SH003 fires $'ab=1\necho "$ab"'
+sh_case "SH003: a loop convention (i) is allowed" SH003 silent $'i=0\necho "$i"'
+sh_case "SH003: a descriptive name is silent" SH003 silent $'count=1\necho "$count"'
+sh_case "WARN-SH001: a function assigning without local is reported" WARN-SH001 fires $'tally() {\n    count=1\n    echo "$count"\n}'
+sh_case "WARN-SH001: a function declaring local is silent" WARN-SH001 silent $'tally() {\n    local count=1\n    echo "$count"\n}'
+sh_case "WARN-SH001: env arguments on a continuation line are no assignment" WARN-SH001 silent $'bare() {\n    env -i HOME=/x PATH=/y \\\n        GIT_AUTHOR_NAME=t "$@"\n}'
+
 rm -rf "$(dirname "$tmpfile")"
 echo "=== Bash Pack Tests Complete ==="

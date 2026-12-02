@@ -92,10 +92,22 @@ def check_length(lines: list) -> None:
             print(f"line {start}: function {name}() is {length} lines - consider extracting")
 
 
+def _statement_heads(body: list) -> list:
+    """The lines that start a statement: a line after one ending in a backslash
+    continues it, so `GIT_AUTHOR_NAME=t` there is an argument to `env`, not a
+    shell assignment."""
+    heads, continued = [], False
+    for line in body:
+        if not continued and not line.startswith("#"):
+            heads.append(line)
+        continued = line.endswith("\\")
+    return heads
+
+
 def check_locals(lines: list) -> None:
     for name, start, _, body in iter_functions(lines):
         has_local = any("local " in line for line in body)
-        assigns = any(ASSIGN_RE.match(line) for line in body if not line.startswith("#"))
+        assigns = any(ASSIGN_RE.match(line) for line in _statement_heads(body))
         if assigns and not has_local:
             print(f"line {start}: function {name}() assigns variables without local declarations")
 
