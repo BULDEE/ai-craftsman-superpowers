@@ -745,4 +745,45 @@ _assert_rows 2 "a rule dropped by a second refusal stays owed: both are answered
     "corrections WHERE action='fixed' AND file_path='src/Domain/TwiceGate.php' AND rule IN ('PHP002','PHP004')"
 rm -rf "$GATE_DIR"
 
+# =============================================================================
+# An advisory finding has an outcome too (#151)
+#
+# Only a blocking rule was ever pending, so a warning that the developer fixed
+# left no row and 97.7 percent of the findings of a month had no outcome. PHP005
+# is advisory by default: written with an empty catch it warns, rewritten
+# without it the warning is gone, and that is a fix.
+# =============================================================================
+echo ""
+echo "--- Advisory outcomes ---"
+ADV_FILE="$FIXTURES_DIR/src/Domain/Advisory.php"
+printf '<?php\ndeclare(strict_types=1);\n\nfinal class Advisory\n{\n    public function run(): void\n    {\n        try { $this->work(); } catch (\\Throwable $e) {}\n    }\n\n    private function work(): void {}\n}\n' > "$ADV_FILE"
+run_post_hook "$ADV_FILE" >/dev/null
+_advisory_rows() { # <action>
+    python3 "$ROOT_DIR/hooks/lib/metrics-query.py" --raw "$CLAUDE_PLUGIN_DATA/metrics.db" \
+        "SELECT COUNT(*) FROM corrections WHERE rule='PHP005' AND action='$1' AND file_path='src/Domain/Advisory.php'" 2>/dev/null
+}
+[[ "$(_advisory_rows fixed)" == "0" ]] \
+    && log_pass "a warning still showing has no verdict yet" \
+    || log_fail "advisory verdict too early" "rows: $(_advisory_rows fixed)"
+run_post_hook "$ADV_FILE" >/dev/null
+[[ "$(_advisory_rows fixed)" == "0" ]] \
+    && log_pass "the same warning on a second write is still no verdict" \
+    || log_fail "advisory verdict recounted" "rows: $(_advisory_rows fixed)"
+printf '<?php\ndeclare(strict_types=1);\n\nfinal class Advisory\n{\n    public function run(): void\n    {\n        try { $this->work(); } catch (\\Throwable $e) { throw $e; }\n    }\n\n    private function work(): void {}\n}\n' > "$ADV_FILE"
+run_post_hook "$ADV_FILE" >/dev/null
+[[ "$(_advisory_rows fixed)" == "1" ]] \
+    && log_pass "a warning that is gone on the next write is recorded fixed" \
+    || log_fail "advisory fix not recorded" "rows: $(_advisory_rows fixed)"
+run_post_hook "$ADV_FILE" >/dev/null
+[[ "$(_advisory_rows fixed)" == "1" ]] \
+    && log_pass "and only once" \
+    || log_fail "advisory fix recounted" "rows: $(_advisory_rows fixed)"
+printf '<?php\ndeclare(strict_types=1);\n\nfinal class Advisory\n{\n    public function run(): void\n    {\n        try { $this->work(); } catch (\\Throwable $e) {}\n    }\n\n    private function work(): void {}\n}\n' > "$ADV_FILE"
+run_post_hook "$ADV_FILE" >/dev/null
+printf '<?php\ndeclare(strict_types=1);\n\n// craftsman-ignore: PHP005\nfinal class Advisory\n{\n    public function run(): void\n    {\n        try { $this->work(); } catch (\\Throwable $e) {}\n    }\n\n    private function work(): void {}\n}\n' > "$ADV_FILE"
+run_post_hook "$ADV_FILE" >/dev/null
+[[ "$(_advisory_rows ignored)" == "1" ]] \
+    && log_pass "a warning silenced by a marker is recorded ignored, not fixed" \
+    || log_fail "advisory ignore not recorded" "ignored rows: $(_advisory_rows ignored)"
+
 test_summary
