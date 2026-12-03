@@ -172,6 +172,33 @@ _pack_yml_nested_compile() {
     ' "$1" 2>/dev/null
 }
 
+# A header line, not an mtime comparison. It carries the parser version and
+# the manifest's size and mtime, so a cache truncated by a crash, written by
+# an older parser, or left behind by a manifest that moved backwards in time
+# all fail the same equality test. An empty COMPILE is legitimate (a
+# manifest with no nested arrays), so emptiness cannot be the test.
+_pack_yml_cache_fresh() { # <cache> <wanted header>
+    local header
+    [[ -f "$1" ]] && IFS= read -r header < "$1" 2>/dev/null && [[ "$header" == "$2" ]]
+}
+
+# Written to a temp file and renamed over the target, the same rule
+# CLAUDE.md states for session-state.json, and worse here: a torn read does
+# not lose a counter, it loses every validator a pack declares. Measured
+# before this: twelve concurrent readers on a cold cache, three saw zero
+# entries and ran no validator at all, exit 0 and no message.
+_pack_yml_cache_write() { # <manifest> <cache dir> <cache> <header>
+    local temp
+    mkdir -p "$2" 2>/dev/null || return 1
+    chmod 700 "$2" 2>/dev/null || true
+    temp=$(mktemp "${2}/tmp.XXXXXX" 2>/dev/null) || return 1
+    {
+        printf '%s\n' "$4"
+        _pack_yml_nested_compile "$1"
+    } > "$temp" 2>/dev/null || { rm -f "$temp"; return 1; }
+    mv -f "$temp" "$3" 2>/dev/null || { rm -f "$temp"; return 1; }
+}
+
 _pack_yml_nested_cache() {
     local file="$1"
     # The directory pack_loader_init resolved, without a subshell per manifest.
@@ -179,35 +206,9 @@ _pack_yml_nested_cache() {
     [[ -n "$cache_dir" ]] || return 1
     cache_dir="${cache_dir}/cache/pack-yml"
     local cache="${cache_dir}/v${_PACK_YML_CACHE_VERSION}-$(_pack_yml_cache_key "$file")"
-    local want header temp
+    local want="#craftsman-pack-yml v${_PACK_YML_CACHE_VERSION} $(_pack_yml_identity "$file")"
 
-    want="#craftsman-pack-yml v${_PACK_YML_CACHE_VERSION} $(_pack_yml_identity "$file")"
-
-    # A header line, not an mtime comparison. It carries the parser version and
-    # the manifest's size and mtime, so a cache truncated by a crash, written by
-    # an older parser, or left behind by a manifest that moved backwards in time
-    # all fail the same equality test. An empty COMPILE is legitimate (a
-    # manifest with no nested arrays), so emptiness cannot be the test.
-    if [[ -f "$cache" ]] && IFS= read -r header < "$cache" 2>/dev/null \
-        && [[ "$header" == "$want" ]]; then
-        printf '%s' "$cache"
-        return 0
-    fi
-
-    mkdir -p "$cache_dir" 2>/dev/null || return 1
-    chmod 700 "$cache_dir" 2>/dev/null || true
-
-    # Written to a temp file and renamed over the target, the same rule
-    # CLAUDE.md states for session-state.json, and worse here: a torn read does
-    # not lose a counter, it loses every validator a pack declares. Measured
-    # before this: twelve concurrent readers on a cold cache, three saw zero
-    # entries and ran no validator at all, exit 0 and no message.
-    temp=$(mktemp "${cache_dir}/tmp.XXXXXX" 2>/dev/null) || return 1
-    {
-        printf '%s\n' "$want"
-        _pack_yml_nested_compile "$file"
-    } > "$temp" 2>/dev/null || { rm -f "$temp"; return 1; }
-    mv -f "$temp" "$cache" 2>/dev/null || { rm -f "$temp"; return 1; }
+    _pack_yml_cache_fresh "$cache" "$want" || _pack_yml_cache_write "$file" "$cache_dir" "$cache" "$want" || return 1
     printf '%s' "$cache"
 }
 
