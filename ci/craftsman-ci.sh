@@ -539,11 +539,57 @@ FIND_PREDICATE=()
 # precedence.sh is required (_ci_source_engine): a run without it would report
 # every Level 1 rule an analyser already answered for, which is a different
 # verdict from the hook's on the same file.
+# A file-level `craftsman-ignore: RULE` is honoured here too.
+# `file_has_ignore` was defined in this file and never called: the hook
+# suppressed the finding at the keyboard while the pipeline failed the
+# build on it, which is the one disagreement these two front-ends are not
+# allowed to have. The file is passed explicitly rather than read from
+# _CI_CURRENT_FILE, because a flushed precedence finding arrives after the
+# scan of its file has moved on.
+_ci_silenced_by_marker() { # <file> <rule>
+    _rule_marker_honoured "$2" && [[ -f "$1" ]] \
+        && grep -qE "craftsman-ignore:[[:space:]]*[^#]*\b${2}\b" "$1" 2>/dev/null
+}
+
+# An empty answer means the resolver failed, not that the finding is minor.
+# Testing only for "block" turned any rules-engine failure into a pipeline
+# of warnings and a green build. Unknown resolves to block.
+_ci_known_severity() { # <severity> <rule>: prints block or warn
+    case "$1" in
+        block|warn) printf '%s' "$1" ;;
+        *)
+            echo "craftsman-ci: severity unresolved for ${2}, treating as block" >&2
+            printf 'block'
+            ;;
+    esac
+}
+
+# The same engine decision the hook applies. Written here at the same time
+# as there, because the first version had it in the hook only: a file then
+# passed at the keyboard and failed in the pipeline, which is the drift the
+# parity tests exist to catch and did not, because neither knew to look.
+# The same absolute form _severity_for resolves against. Passing the raw
+# path here made the two halves of one decision walk different trees: the
+# severity came from a walk up to the project root, and the baseline
+# question was asked about a path resolved against the working directory.
+# They coincide while the project root IS the working directory, which is
+# a coincidence and not a guarantee.
+_ci_held_by_baseline() { # <file> <rule> <severity>
+    local abs_file="$1"
+    [[ "$abs_file" != /* ]] && abs_file="$PWD/$1"
+    type rules_baseline_holds >/dev/null 2>&1 && rules_baseline_holds "$abs_file" "$2" "$3"
+}
+
+_ci_record_finding() { # <severity> <file> <line> <rule> <message>
+    if [[ "$1" == "block" ]]; then
+        V_FILES+=("$2"); V_LINES+=("$3"); V_RULES+=("$4"); V_MESSAGES+=("$5"); V_SEVERITIES+=("error")
+    else
+        W_FILES+=("$2"); W_LINES+=("$3"); W_RULES+=("$4"); W_MESSAGES+=("$5"); W_SEVERITIES+=("warning")
+    fi
+}
+
 _add_violation() {
-    local file="$1"
-    local line="$2"
-    local rule="$3"
-    local message="$4"
+    local file="$1" line="$2" rule="$3" message="$4"
 
     if precedence_defers "$rule" "$file"; then
         precedence_hold "$rule" "$file" "$line" "$message"
@@ -556,61 +602,14 @@ _add_violation() {
     # The hook drops an ignored rule before it reaches any output. CI has to do
     # the same or the two disagree on a file the team switched the rule off for.
     [[ "$severity" == "ignore" ]] && return 0
+    _ci_silenced_by_marker "$file" "$rule" && return 0
 
-    # A file-level `craftsman-ignore: RULE` is honoured here too.
-    # `file_has_ignore` was defined in this file and never called: the hook
-    # suppressed the finding at the keyboard while the pipeline failed the
-    # build on it, which is the one disagreement these two front-ends are not
-    # allowed to have. The file is passed explicitly rather than read from
-    # _CI_CURRENT_FILE, because a flushed precedence finding arrives after the
-    # scan of its file has moved on.
-    if _rule_marker_honoured "$rule" && [[ -f "$file" ]] \
-        && grep -qE "craftsman-ignore:[[:space:]]*[^#]*\b${rule}\b" "$file" 2>/dev/null; then
-        return 0
-    fi
-
-    # An empty answer means the resolver failed, not that the finding is minor.
-    # Testing only for "block" turned any rules-engine failure into a pipeline
-    # of warnings and a green build. Unknown resolves to block.
-    case "$severity" in
-        block|warn) ;;
-        *)
-            echo "craftsman-ci: severity unresolved for ${rule}, treating as block" >&2
-            severity="block"
-            ;;
-    esac
-
-    # The same engine decision the hook applies. Written here at the same time
-    # as there, because the first version had it in the hook only: a file then
-    # passed at the keyboard and failed in the pipeline, which is the drift the
-    # parity tests exist to catch and did not, because neither knew to look.
-    # The same absolute form _severity_for resolves against. Passing the raw
-    # path here made the two halves of one decision walk different trees: the
-    # severity came from a walk up to the project root, and the baseline
-    # question was asked about a path resolved against the working directory.
-    # They coincide while the project root IS the working directory, which is
-    # a coincidence and not a guarantee.
-    local abs_file="$file"
-    [[ "$abs_file" != /* ]] && abs_file="$PWD/$file"
-    if type rules_baseline_holds >/dev/null 2>&1 \
-       && rules_baseline_holds "$abs_file" "$rule" "$severity"; then
+    severity=$(_ci_known_severity "$severity" "$rule")
+    if _ci_held_by_baseline "$file" "$rule" "$severity"; then
         severity="warn"
         message="${message} (already present at the baseline, not blocking)"
     fi
-
-    if [[ "$severity" == "block" ]]; then
-        V_FILES+=("$file")
-        V_LINES+=("$line")
-        V_RULES+=("$rule")
-        V_MESSAGES+=("$message")
-        V_SEVERITIES+=("error")
-    else
-        W_FILES+=("$file")
-        W_LINES+=("$line")
-        W_RULES+=("$rule")
-        W_MESSAGES+=("$message")
-        W_SEVERITIES+=("warning")
-    fi
+    _ci_record_finding "$severity" "$file" "$line" "$rule" "$message"
 }
 
 # =============================================================================
@@ -733,24 +732,39 @@ _run_static_analysis() {
 # File scanner - delegates to pack validators (single source of truth)
 # =============================================================================
 # craftsman-ignore: SH002 (debt: the scanner dispatcher is long, until: it is split by stage)
+# Discovered, as distinct from scanned. A file whose extension some
+# installed pack declares counts as discovered even when that pack is not
+# loaded here (an external pack absent from this machine, a pack gated by
+# its own `compatibility.stack`): that is a deliberate exclusion and a
+# legitimate pass. A repository where nothing was recognised at all is a
+# gate that never ran. Counting only php|ts|tsx here is what let one PHP
+# file silence this guard for every Python and Bash file in a mixed
+# repository.
+_ci_count_discovered() { # <file>
+    lang_extension_is_known "$1" && FILES_DISCOVERED=$((FILES_DISCOVERED + 1))
+    return 0
+}
+
+# Structural ratchet parity (ADR-0025): identical check to the hook.
+# CI never writes the baseline; the pipeline is read-only.
+# Anchored on the file, like the hook and the rule baseline (the mark above
+# the file, not the pipeline's working directory).
+_ci_check_ratchet() { # <file>
+    command -v python3 >/dev/null 2>&1 || return 0
+    { ! type rule_baseline_marked >/dev/null 2>&1 || rule_baseline_marked "$1"; } || return 0
+    local ratchet_out ratchet_exit=0 ratchet_line
+    ratchet_out=$(python3 "$PLUGIN_ROOT/hooks/lib/ratchet.py" check "$1" 2>/dev/null) || ratchet_exit=$?
+    [[ $ratchet_exit -eq 1 && -n "$ratchet_out" ]] || return 0
+    while IFS= read -r ratchet_line; do
+        [[ -z "$ratchet_line" ]] && continue
+        add_violation "RATCHET001" "structural regression: ${ratchet_line#RATCHET001 }" "$1"
+    done <<< "$ratchet_out"
+}
+
 scan_file() {
-    local file="$1"
-    local ext="${file##*.}"
-
-    local language=""
+    local file="$1" language=""
     language=$(lang_for_file "$file")
-
-    # Discovered, as distinct from scanned. A file whose extension some
-    # installed pack declares counts as discovered even when that pack is not
-    # loaded here (an external pack absent from this machine, a pack gated by
-    # its own `compatibility.stack`): that is a deliberate exclusion and a
-    # legitimate pass. A repository where nothing was recognised at all is a
-    # gate that never ran. Counting only php|ts|tsx here is what let one PHP
-    # file silence this guard for every Python and Bash file in a mixed
-    # repository.
-    if lang_extension_is_known "$file"; then
-        FILES_DISCOVERED=$((FILES_DISCOVERED + 1))
-    fi
+    _ci_count_discovered "$file"
 
     # Set globals for pack validator compatibility
     _CI_CURRENT_FILE="$file"
@@ -767,22 +781,7 @@ scan_file() {
     precedence_reset
     type rule_baseline_reset >/dev/null 2>&1 && rule_baseline_reset
     pack_dispatch_file "$file"
-
-    # Structural ratchet parity (ADR-0025): identical check to the hook.
-    # CI never writes the baseline; the pipeline is read-only.
-    # Anchored on the file, like the hook and the rule baseline (the mark above
-    # the file, not the pipeline's working directory).
-    if command -v python3 >/dev/null 2>&1 && { ! type rule_baseline_marked >/dev/null 2>&1 || rule_baseline_marked "$file"; }; then
-        local ratchet_out ratchet_exit
-        ratchet_exit=0
-        ratchet_out=$(python3 "$PLUGIN_ROOT/hooks/lib/ratchet.py" check "$file" 2>/dev/null) || ratchet_exit=$?
-        if [[ $ratchet_exit -eq 1 && -n "$ratchet_out" ]]; then
-            while IFS= read -r ratchet_line; do
-                [[ -z "$ratchet_line" ]] && continue
-                add_violation "RATCHET001" "structural regression: ${ratchet_line#RATCHET001 }" "$file"
-            done <<< "$ratchet_out"
-        fi
-    fi
+    _ci_check_ratchet "$file"
 
     # Static analysis Level 2/3 (PHPStan, ESLint, Deptrac, dependency-cruiser)
     _run_static_analysis "$file"
