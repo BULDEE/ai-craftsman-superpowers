@@ -15,6 +15,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   URL of both paths with a stand-in `curl` and passes on the old code and the
   new one: no behaviour moved.
 
+### Fixed
+- An advisory finding has an outcome (#151). Only a blocking rule was ever
+  pending, so a warning the developer fixed left no row: 97.7 percent of a
+  month's findings on the maintainer's database had no outcome, and the
+  acceptance report read 100 percent by construction. The post-write hook now
+  keeps each file's advisory findings and records `fixed` when one is gone on
+  the next write, `ignored` when a marker silenced it, `scoped` when the rule
+  stopped applying. A warning still showing has no verdict yet, as for a
+  blocking one. Writes with no finding pay nothing more. The exit metric of
+  #151 (no-outcome share under 50 percent) is measured again after 30 days of
+  use, not claimed here.
+
 ## [4.24.1] - 2026-12-03
 
 ### Documentation
