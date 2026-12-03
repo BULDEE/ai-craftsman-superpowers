@@ -260,28 +260,28 @@ config_sentry_org() {
 # the repository's code. Off unless the machine owner opts in globally; every
 # other level (regex rules, layer rules, security rules, the ratchet) is ours
 # and keeps working untouched.
+# Read in-shell. This was grep | head | awk | tr | tr: five processes to
+# answer one boolean, on a hook that runs on every write.
+#
+# Three shapes had to be decided explicitly rather than inherited from what
+# a pipeline happened to do, because this key is the plugin's ONLY consent
+# to run a cloned repository's own analysers:
+#
+#   trust_project_tools:true          NOT a YAML mapping (no space after
+#                                     the colon), so not this key. Refused,
+#                                     as the pipeline refused it.
+#   trust_project_tools: true # why   a comment is not part of the value.
+#                                     Honoured, as the pipeline honoured it.
+#   trust_project_tools: true\r\n      a CRLF file is valid YAML and the
+#                                     machine owner wrote it. Honoured,
+#                                     where the pipeline silently ignored
+#                                     the whole line. This one is a
+#                                     deliberate change, asserted in
+#                                     tests/core/test-config.sh.
 config_trust_project_tools() {
     local config_file
     config_file=$(config_global_file)
     [[ -n "$config_file" && -f "$config_file" ]] || return 1
-    # Read in-shell. This was grep | head | awk | tr | tr: five processes to
-    # answer one boolean, on a hook that runs on every write.
-    #
-    # Three shapes had to be decided explicitly rather than inherited from what
-    # a pipeline happened to do, because this key is the plugin's ONLY consent
-    # to run a cloned repository's own analysers:
-    #
-    #   trust_project_tools:true          NOT a YAML mapping (no space after
-    #                                     the colon), so not this key. Refused,
-    #                                     as the pipeline refused it.
-    #   trust_project_tools: true # why   a comment is not part of the value.
-    #                                     Honoured, as the pipeline honoured it.
-    #   trust_project_tools: true\r\n      a CRLF file is valid YAML and the
-    #                                     machine owner wrote it. Honoured,
-    #                                     where the pipeline silently ignored
-    #                                     the whole line. This one is a
-    #                                     deliberate change, asserted in
-    #                                     tests/core/test-config.sh.
     local line value=""
     while IFS= read -r line || [[ -n "$line" ]]; do
         line="${line%$'\r'}"
@@ -300,18 +300,30 @@ config_trust_project_tools() {
     [[ "$value" == "true" ]]
 }
 
+# A `path:` value as the file wrote it, as a directory: no comment, no trailing
+# space, no quotes, and `~` expanded. Empty when nothing is left.
+_config_clean_path() { # <raw value>
+    local path_val="$1"
+    path_val="${path_val%%#*}"
+    path_val="${path_val%"${path_val##*[![:space:]]}"}"
+    path_val="${path_val//\"/}"
+    path_val="${path_val//\'/}"
+    [[ -z "$path_val" ]] && return 0
+    printf '%s' "${path_val/#\~/$HOME}"
+}
+
+# Matched in-shell, one process for the whole file.
+#
+# This ran `echo "$line" | grep` once per line, and up to three times per
+# line inside the block. A 50-line ~/.claude/.craft-config.yml therefore
+# cost 50 to 150 process starts, on a function called by every hook on
+# every write: measured at half of post-write-check.sh's entire runtime,
+# to read a key most installations do not even set.
 config_external_packs() {
     local config_file
     config_file=$(config_global_file)
     [[ -z "$config_file" || ! -f "$config_file" ]] && return
 
-    # Matched in-shell, one process for the whole file.
-    #
-    # This ran `echo "$line" | grep` once per line, and up to three times per
-    # line inside the block. A 50-line ~/.claude/.craft-config.yml therefore
-    # cost 50 to 150 process starts, on a function called by every hook on
-    # every write: measured at half of post-write-check.sh's entire runtime,
-    # to read a key most installations do not even set.
     local in_external=false path_val
     while IFS= read -r line || [[ -n "$line" ]]; do
         # A CRLF file is valid YAML. The pipeline this replaced emitted the
@@ -331,14 +343,8 @@ config_external_packs() {
             continue
         fi
         [[ "$line" =~ path:[[:space:]]*(.*)$ ]] || continue
-        path_val="${BASH_REMATCH[1]}"
-        path_val="${path_val%%#*}"
-        path_val="${path_val%"${path_val##*[![:space:]]}"}"
-        path_val="${path_val//\"/}"
-        path_val="${path_val//\'/}"
-        [[ -z "$path_val" ]] && continue
-        path_val="${path_val/#\~/$HOME}"
-        echo "$path_val"
+        path_val=$(_config_clean_path "${BASH_REMATCH[1]}")
+        [[ -n "$path_val" ]] && echo "$path_val"
     done < "$config_file"
 }
 

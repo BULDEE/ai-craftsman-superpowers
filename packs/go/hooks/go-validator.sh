@@ -17,7 +17,7 @@
 #
 # NOTE: This file is source'd by pack-loader, NOT executed directly.
 #   Do NOT add set -euo pipefail - it would affect the sourcing script.
-# craftsman-ignore: SH001
+# craftsman-ignore: SH001 (wrong: a sourced library runs under its caller's set -u)
 # =============================================================================
 
 # A rule that cannot run is not a rule that passed. Everything routed through
@@ -28,7 +28,7 @@ _GO_PACK_PY3_WARNED=""
 _go_pack_has_python3() {
     command -v python3 >/dev/null 2>&1 && return 0
     if [[ -z "${_GO_PACK_PY3_WARNED}" ]]; then
-        _GO_PACK_PY3_WARNED=1  # craftsman-ignore: WARN-SH001 - once per process, local would reset it
+        _GO_PACK_PY3_WARNED=1  # craftsman-ignore: WARN-SH001 (wrong: the flag lives for the whole process, a local would reset it)
         echo "craftsman: python3 not found, every Go rule except GO005 was skipped" >&2
     fi
     return 1
@@ -63,7 +63,7 @@ _go_structure_lines() {
     local file="$1" out status=0
     out=$(python3 "$_GO_STRUCTURE_PY" "$file" 2>/dev/null) || status=$?
     if [[ "$status" -ne 0 && -z "$out" && -z "${_GO_PACK_SCAN_WARNED}" ]]; then
-        _GO_PACK_SCAN_WARNED=1  # craftsman-ignore: WARN-SH001 - once per process, local would reset it
+        _GO_PACK_SCAN_WARNED=1  # craftsman-ignore: WARN-SH001 (wrong: the flag lives for the whole process, a local would reset it)
         echo "craftsman: go structure scan did not run (exit ${status}), files are not clean, they are unread; set CLAUDE_PLUGIN_ROOT" >&2
     fi
     printf '%s\n' "$out"

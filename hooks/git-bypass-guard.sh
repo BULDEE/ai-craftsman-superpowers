@@ -22,20 +22,33 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/lib/hook-profile.sh"
 hook_profile_should_run "git-bypass-guard" "always" || exit 0
 
-INPUT=$(cat)
-COMMAND=$(jq -r '.tool_input.command // empty' <<< "$INPUT" 2>/dev/null)
-[[ "$COMMAND" == *git* || "$COMMAND" == *HUSKY* || "$COMMAND" == *SKIP* || "$COMMAND" == *LEFTHOOK* ]] || exit 0
+# The bypasses the command carries, one per line, empty when it carries none.
+bypasses_in() { # <command>
+    [[ "$1" == *git* || "$1" == *HUSKY* || "$1" == *SKIP* || "$1" == *LEFTHOOK* ]] || return 0
+    printf '%s' "$1" | python3 "${SCRIPT_DIR}/lib/git_bypass.py"
+}
 
-FOUND=$(printf '%s' "$COMMAND" | python3 "${SCRIPT_DIR}/lib/git_bypass.py")
-[[ -z "$FOUND" ]] && exit 0
+refuse() { # <bypasses>
+    local reason
+    reason="Craftsman refused this command: $(printf '%s' "$1" | paste -sd ';' - | sed 's/;/; /g'). It switches off the project's git hooks, which are its quality gate. Fix what the hooks report and commit without the bypass. Skipping them is the user's call: they can run the command themselves, or disable this guard with hooks.disabled: git-bypass-guard."
+    echo "$reason" >&2
+    jq -n --arg reason "$reason" '{
+        hookSpecificOutput: {
+            hookEventName: "PreToolUse",
+            permissionDecision: "deny",
+            permissionDecisionReason: $reason
+        }
+    }'
+}
 
-REASON="Craftsman refused this command: $(printf '%s' "$FOUND" | paste -sd ';' - | sed 's/;/; /g'). It switches off the project's git hooks, which are its quality gate. Fix what the hooks report and commit without the bypass. Skipping them is the user's call: they can run the command themselves, or disable this guard with hooks.disabled: git-bypass-guard."
-echo "$REASON" >&2
-jq -n --arg reason "$REASON" '{
-    hookSpecificOutput: {
-        hookEventName: "PreToolUse",
-        permissionDecision: "deny",
-        permissionDecisionReason: $reason
-    }
-}'
-exit 0
+main() {
+    local input command found
+    input=$(cat)
+    command=$(jq -r '.tool_input.command // empty' <<< "$input" 2>/dev/null)
+    found=$(bypasses_in "$command")
+    [[ -z "$found" ]] && exit 0
+    refuse "$found"
+    exit 0
+}
+
+main

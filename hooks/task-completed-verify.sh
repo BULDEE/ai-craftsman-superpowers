@@ -37,9 +37,6 @@ source "${SCRIPT_DIR}/lib/session-files.sh"
 session_files_bind "$INPUT"
 SESSION_STATE=$(session_file session-state.json)
 
-VERIFIED=$(python3 "${SCRIPT_DIR}/lib/session_state.py" check-flag "$SESSION_STATE" verified 2>/dev/null || echo "false")
-[[ "$VERIFIED" == "true" ]] && exit 0
-
 # No files written this session? Nothing to verify.
 #
 # A failed read is not zero writes. Defaulting it to 0 meant a missing python3
@@ -50,23 +47,35 @@ VERIFIED=$(python3 "${SCRIPT_DIR}/lib/session_state.py" check-flag "$SESSION_STA
 # appends to, which session-metrics.sh already counts at SessionEnd. This hook
 # read a `writes_count` key of the session state that no hook ever wrote, saw
 # nothing, and let every task through.
-WRITES_FILE=$(session_file session-writes)
-if [[ -z "$WRITES_FILE" ]]; then
-    WRITES="unknown"
-elif [[ -f "$WRITES_FILE" ]]; then
-    WRITES=$(wc -l < "$WRITES_FILE" 2>/dev/null | tr -d ' ') || WRITES="unknown"
-else
-    WRITES=0
-fi
-[[ "$WRITES" =~ ^[0-9]+$ ]] || WRITES="unknown"
+written_count() {
+    local writes_file writes
+    writes_file=$(session_file session-writes)
+    if [[ -z "$writes_file" ]]; then
+        writes="unknown"
+    elif [[ -f "$writes_file" ]]; then
+        writes=$(wc -l < "$writes_file" 2>/dev/null | tr -d ' ') || writes="unknown"
+    else
+        writes=0
+    fi
+    [[ "$writes" =~ ^[0-9]+$ ]] || writes="unknown"
+    printf '%s' "$writes"
+}
+
+VERIFIED=$(python3 "${SCRIPT_DIR}/lib/session_state.py" check-flag "$SESSION_STATE" verified 2>/dev/null || echo "false")
+[[ "$VERIFIED" == "true" ]] && exit 0
+
+WRITES=$(written_count)
 [[ "$WRITES" == "0" ]] && exit 0
 
-REASON="Task '${TASK_SUBJECT:-unknown}' marked complete without verification evidence. Run the test suite or /craftsman:verify first (evidence-before-completion, ADR-0023)."
+# Strict refuses, moderate says so. Either way the reason names the task.
+report_missing_evidence() { # <task subject> <strictness>
+    local reason="Task '${1:-unknown}' marked complete without verification evidence. Run the test suite or /craftsman:verify first (evidence-before-completion, ADR-0023)."
+    if [[ "$2" == "strict" ]]; then
+        echo "$reason" >&2
+        exit 2
+    fi
+    jq -n --arg msg "$reason" '{ systemMessage: $msg }'
+}
 
-if [[ "$STRICTNESS" == "strict" ]]; then
-    echo "$REASON" >&2
-    exit 2
-fi
-
-jq -n --arg msg "$REASON" '{ systemMessage: $msg }'
+report_missing_evidence "$TASK_SUBJECT" "$STRICTNESS"
 exit 0

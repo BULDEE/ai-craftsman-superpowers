@@ -23,6 +23,21 @@ Usage: acceptance_report.py <metrics.db> <project_hash> <days>
   acceptance = fixed / (fixed + ignored), per rule, over the window.
   A rule under --threshold (default 30) with at least --min-occurrences
   (default 20) outcomes is proposed for relaxation, with the line to write.
+
+Verdicts (verdicts_by_rule). Acceptance says what users did; a verdict says
+whether the rule was correct, and only the second justifies relaxing one. A
+rule suppressed 153 times may be wrong 153 times or inconvenient 153 times, and
+the first is a rule to fix while the second is a deadline. A verdict is about a
+finding, not about an outcome, so it lives in its own table: written at the
+moment of the decision when the suppression carries a reason (the ignore
+marker followed by `(wrong: ...)` or `(debt: ...)`), or after the fact through
+/craftsman:metrics. A database from before the table has no verdicts, which is
+a fact and not a crash.
+
+Directory scope (top_pattern_share). The one relaxation this repository has
+recorded was a SCOPE, not a relaxation: 96 of PY002's 99 suppressions came from
+two generator scripts, so the answer was a directory `.craft-rules.yml`, not
+`PY002: warn`.
 """
 
 import os
@@ -114,18 +129,7 @@ def acceptance_by_rule(db: sqlite3.Connection, project_hash: str, window: str) -
 
 
 def verdicts_by_rule(db: sqlite3.Connection, project_hash: str, window: str) -> dict:
-    """rule -> (right, wrong), the findings a human judged.
-
-    Acceptance says what users did; this says whether the rule was correct, and
-    only the second justifies relaxing one. A rule suppressed 153 times may be
-    wrong 153 times or inconvenient 153 times, and the first is a rule to fix
-    while the second is a deadline. A verdict is about a finding, not about an
-    outcome, so it lives in its own table: written at the moment of the
-    decision when the suppression carries a reason (the ignore marker followed
-    by `(wrong: ...)` or `(debt: ...)`), or after the fact through
-    /craftsman:metrics. A database from before the table has no verdicts,
-    which is a fact and not a crash.
-    """
+    """rule -> (right, wrong), the findings a human judged (see the module docstring)."""
     counts = {}
     # _rows answers [] for a table that does not exist yet.
     for rule, verdict, hits in _rows(db, """
@@ -157,12 +161,7 @@ def blocked_by_rule(db: sqlite3.Connection, project_hash: str, window: str) -> d
 
 
 def top_pattern_share(db: sqlite3.Connection, project_hash: str, window: str, rule: str) -> tuple:
-    """(pattern, share) of the rule's rejections held by its most rejecting directory.
-
-    The one relaxation this repository has recorded was a SCOPE, not a
-    relaxation: 96 of PY002's 99 suppressions came from two generator scripts,
-    so the answer was a directory `.craft-rules.yml`, not `PY002: warn`.
-    """
+    """(pattern, share) of the rule's rejections held by its most rejecting directory."""
     rows = _rows(db, """
         SELECT file_pattern, COUNT(*) FROM corrections
         WHERE project_hash = ? AND timestamp > datetime('now', ?)

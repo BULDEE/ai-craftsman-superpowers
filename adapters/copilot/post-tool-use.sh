@@ -18,31 +18,44 @@ export CLAUDE_PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT:-$PLUGIN_ROOT}"
 export CLAUDE_PLUGIN_DATA="${CLAUDE_PLUGIN_DATA:-${CRAFTSMAN_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/craftsman/copilot}}"
 mkdir -p "$CLAUDE_PLUGIN_DATA" 2>/dev/null || true
 
-INPUT=$(cat)
-WHY=$(mktemp "${TMPDIR:-/tmp}/craftsman-copilot-why.XXXXXX") || exit 0
-CORE=$(printf '%s' "$INPUT" | python3 "$ADAPTER_DIR/translate.py" 2>"$WHY") || {
-    # The write has landed and cannot be read: said loudly, not passed.
-    MSG="craftsman: $(cat "$WHY" 2>/dev/null); the file that just landed was NOT validated. Run craftsman-validate on it."
-    rm -f "$WHY"
-    jq -n --arg c "$MSG" '{additionalContext: $c}'
-    printf '%s\n' "$MSG" >&2
-    exit 2
+# The payload in the core's shape, or exit 2 with the reason on both channels.
+translate_payload() { # <input>
+    local why
+    why=$(mktemp "${TMPDIR:-/tmp}/craftsman-copilot-why.XXXXXX") || exit 0
+    CORE=$(printf '%s' "$1" | python3 "$ADAPTER_DIR/translate.py" 2>"$why") || {
+        # The write has landed and cannot be read: said loudly, not passed.
+        local msg="craftsman: $(cat "$why" 2>/dev/null); the file that just landed was NOT validated. Run craftsman-validate on it."
+        rm -f "$why"
+        jq -n --arg c "$msg" '{additionalContext: $c}'
+        printf '%s\n' "$msg" >&2
+        exit 2
+    }
+    rm -f "$why"
 }
-rm -f "$WHY"
-TOOL=$(printf '%s' "$CORE" | jq -r '.tool_name // empty')
-case "$TOOL" in Write|Edit|apply_patch) ;; *) exit 0 ;; esac
 
-RC=0
-STDOUT=$(mktemp "${TMPDIR:-/tmp}/craftsman-copilot-post.XXXXXX") || exit 0
-trap 'rm -f "$STDOUT"' EXIT
-ERR=$(printf '%s' "$CORE" | bash "$PLUGIN_ROOT/hooks/post-write-check.sh" 2>&1 >"$STDOUT") || RC=$?
-OUT=$(cat "$STDOUT" 2>/dev/null)
-CONTEXT=$(printf '%s' "$OUT" | jq -r '.hookSpecificOutput.additionalContext // .systemMessage // empty' 2>/dev/null)
-if [[ "$RC" -eq 2 ]]; then
-    CONTEXT="${ERR}"
-fi
-if [[ -n "$CONTEXT" ]]; then
-    jq -n --arg c "$CONTEXT" '{additionalContext: $c}'
-fi
-[[ "$RC" -eq 2 ]] && { printf '%s\n' "$ERR" >&2; exit 2; }
-exit 0
+# Run the core's post-write check on what landed and hand the findings back.
+validate_landed() {
+    local rc=0 stdout err out context
+    stdout=$(mktemp "${TMPDIR:-/tmp}/craftsman-copilot-post.XXXXXX") || exit 0
+    trap 'rm -f "$stdout"' EXIT
+    err=$(printf '%s' "$CORE" | bash "$PLUGIN_ROOT/hooks/post-write-check.sh" 2>&1 >"$stdout") || rc=$?
+    out=$(cat "$stdout" 2>/dev/null)
+    context=$(printf '%s' "$out" | jq -r '.hookSpecificOutput.additionalContext // .systemMessage // empty' 2>/dev/null)
+    [[ "$rc" -eq 2 ]] && context="${err}"
+    if [[ -n "$context" ]]; then
+        jq -n --arg c "$context" '{additionalContext: $c}'
+    fi
+    [[ "$rc" -eq 2 ]] && { printf '%s\n' "$err" >&2; exit 2; }
+    exit 0
+}
+
+main() {
+    local input tool
+    input=$(cat)
+    translate_payload "$input"
+    tool=$(printf '%s' "$CORE" | jq -r '.tool_name // empty')
+    case "$tool" in Write|Edit|apply_patch) ;; *) exit 0 ;; esac
+    validate_landed
+}
+
+main

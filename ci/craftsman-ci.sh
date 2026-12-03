@@ -442,51 +442,57 @@ _parse_yml_value() {
     grep -E "^${key}:" "$file" 2>/dev/null | head -1 | awk '{print $2}' | tr -d '"' | tr -d "'"
 }
 
-# craftsman-ignore: SH002 - config resolution is inherently sequential, splitting would reduce readability
-_resolve_config() {
-    # The rules engine is the only authority here. A self-contained parser used
-    # to stand in when it could not be sourced; that state now exits 2
-    # (_ci_source_engine), and a second table for strictness is exactly the
-    # duplication #37 removed from the severity path.
-    local project_dir="$PWD"
+# stderr is suppressed on rules_init for the same reason it is on pack_loader_init
+# and sa_analyze_file: the adapters redirect this command's stderr into
+# the JSON report file, so a single warning makes the report unparseable.
+# rules-engine warns on any malformed custom rule, and .craft-config.yml
+# is supplied by the repository under audit - so leaving stderr on let a
+# pull request corrupt its own report and take the gate green with it.
+#
+# The rules engine is the only authority here. A self-contained parser used
+# to stand in when it could not be sourced; that state now exits 2
+# (_ci_source_engine), and a second table for strictness is exactly the
+# duplication #37 removed from the severity path.
+_ci_init_rules() {
     local global_dir
     global_dir=$(rules_global_dir)
-
-    # stderr is suppressed here for the same reason it is on pack_loader_init
-    # and sa_analyze_file: the adapters redirect this command's stderr into
-    # the JSON report file, so a single warning makes the report unparseable.
-    # rules-engine warns on any malformed custom rule, and .craft-config.yml
-    # is supplied by the repository under audit - so leaving stderr on let a
-    # pull request corrupt its own report and take the gate green with it.
-    rules_init "$project_dir" "$global_dir" 2>/dev/null
+    rules_init "$PWD" "$global_dir" 2>/dev/null
 
     # If --config was passed explicitly, feed it to the rules engine
     # (rules_init only looks for .craft-config.yml by convention name)
     if [[ -n "$CONFIG_FILE" && -f "$CONFIG_FILE" ]]; then
         _rules_parse_config "$CONFIG_FILE" "project"
     fi
-
-    # Sync STRICTNESS from engine
     STRICTNESS="$_RULES_STRICTNESS"
+}
 
-    # Stack: rules engine doesn't manage stack, so parse it ourselves
+# Stack: rules engine doesn't manage stack, so parse it ourselves
+_ci_stack_from_config() {
     local config_path=""
     if [[ -n "$CONFIG_FILE" ]]; then
         config_path="$CONFIG_FILE"
     elif [[ -f "$PWD/.craft-config.yml" ]]; then
         config_path="$PWD/.craft-config.yml"
     fi
+    [[ -n "$config_path" && -f "$config_path" ]] || return 0
+    local yml_stack
+    yml_stack=$(_parse_yml_value "stack" "$config_path")
+    [[ -n "$yml_stack" ]] && STACK="$yml_stack"
+    return 0
+}
 
-    if [[ -n "$config_path" && -f "$config_path" ]]; then
-        local yml_stack
-        yml_stack=$(_parse_yml_value "stack" "$config_path")
-        [[ -n "$yml_stack" ]] && STACK="$yml_stack"
-    fi
-
-    # Env var overrides, in the spelling Claude Code exports first
-    # (CLAUDE_PLUGIN_OPTION_<KEY>, uppercased), then the plugin's own
+# Env var overrides, in the spelling Claude Code exports first
+# (CLAUDE_PLUGIN_OPTION_<KEY>, uppercased), then the plugin's own
+_ci_env_overrides() {
     _ci_opt="${CLAUDE_PLUGIN_OPTION_STRICTNESS:-${CLAUDE_PLUGIN_OPTION_strictness:-}}"; [[ -n "$_ci_opt" ]] && STRICTNESS="$_ci_opt"
     _ci_opt="${CLAUDE_PLUGIN_OPTION_STACK:-${CLAUDE_PLUGIN_OPTION_stack:-}}"; [[ -n "$_ci_opt" ]] && STACK="$_ci_opt"
+    return 0
+}
+
+_resolve_config() {
+    _ci_init_rules
+    _ci_stack_from_config
+    _ci_env_overrides
 }
 # block|warn|ignore for this rule on this file, the same three values the hook
 # resolves. It used to be a boolean, which collapsed "ignore" into "warn": a
@@ -539,11 +545,57 @@ FIND_PREDICATE=()
 # precedence.sh is required (_ci_source_engine): a run without it would report
 # every Level 1 rule an analyser already answered for, which is a different
 # verdict from the hook's on the same file.
+# A file-level `craftsman-ignore: RULE` is honoured here too.
+# `file_has_ignore` was defined in this file and never called: the hook
+# suppressed the finding at the keyboard while the pipeline failed the
+# build on it, which is the one disagreement these two front-ends are not
+# allowed to have. The file is passed explicitly rather than read from
+# _CI_CURRENT_FILE, because a flushed precedence finding arrives after the
+# scan of its file has moved on.
+_ci_silenced_by_marker() { # <file> <rule>
+    _rule_marker_honoured "$2" && [[ -f "$1" ]] \
+        && grep -qE "craftsman-ignore:[[:space:]]*[^#]*\b${2}\b" "$1" 2>/dev/null
+}
+
+# An empty answer means the resolver failed, not that the finding is minor.
+# Testing only for "block" turned any rules-engine failure into a pipeline
+# of warnings and a green build. Unknown resolves to block.
+_ci_known_severity() { # <severity> <rule>: prints block or warn
+    case "$1" in
+        block|warn) printf '%s' "$1" ;;
+        *)
+            echo "craftsman-ci: severity unresolved for ${2}, treating as block" >&2
+            printf 'block'
+            ;;
+    esac
+}
+
+# The same engine decision the hook applies. Written here at the same time
+# as there, because the first version had it in the hook only: a file then
+# passed at the keyboard and failed in the pipeline, which is the drift the
+# parity tests exist to catch and did not, because neither knew to look.
+# The same absolute form _severity_for resolves against. Passing the raw
+# path here made the two halves of one decision walk different trees: the
+# severity came from a walk up to the project root, and the baseline
+# question was asked about a path resolved against the working directory.
+# They coincide while the project root IS the working directory, which is
+# a coincidence and not a guarantee.
+_ci_held_by_baseline() { # <file> <rule> <severity>
+    local abs_file="$1"
+    [[ "$abs_file" != /* ]] && abs_file="$PWD/$1"
+    type rules_baseline_holds >/dev/null 2>&1 && rules_baseline_holds "$abs_file" "$2" "$3"
+}
+
+_ci_record_finding() { # <severity> <file> <line> <rule> <message>
+    if [[ "$1" == "block" ]]; then
+        V_FILES+=("$2"); V_LINES+=("$3"); V_RULES+=("$4"); V_MESSAGES+=("$5"); V_SEVERITIES+=("error")
+    else
+        W_FILES+=("$2"); W_LINES+=("$3"); W_RULES+=("$4"); W_MESSAGES+=("$5"); W_SEVERITIES+=("warning")
+    fi
+}
+
 _add_violation() {
-    local file="$1"
-    local line="$2"
-    local rule="$3"
-    local message="$4"
+    local file="$1" line="$2" rule="$3" message="$4"
 
     if precedence_defers "$rule" "$file"; then
         precedence_hold "$rule" "$file" "$line" "$message"
@@ -556,61 +608,14 @@ _add_violation() {
     # The hook drops an ignored rule before it reaches any output. CI has to do
     # the same or the two disagree on a file the team switched the rule off for.
     [[ "$severity" == "ignore" ]] && return 0
+    _ci_silenced_by_marker "$file" "$rule" && return 0
 
-    # A file-level `craftsman-ignore: RULE` is honoured here too.
-    # `file_has_ignore` was defined in this file and never called: the hook
-    # suppressed the finding at the keyboard while the pipeline failed the
-    # build on it, which is the one disagreement these two front-ends are not
-    # allowed to have. The file is passed explicitly rather than read from
-    # _CI_CURRENT_FILE, because a flushed precedence finding arrives after the
-    # scan of its file has moved on.
-    if _rule_marker_honoured "$rule" && [[ -f "$file" ]] \
-        && grep -qE "craftsman-ignore:[[:space:]]*[^#]*\b${rule}\b" "$file" 2>/dev/null; then
-        return 0
-    fi
-
-    # An empty answer means the resolver failed, not that the finding is minor.
-    # Testing only for "block" turned any rules-engine failure into a pipeline
-    # of warnings and a green build. Unknown resolves to block.
-    case "$severity" in
-        block|warn) ;;
-        *)
-            echo "craftsman-ci: severity unresolved for ${rule}, treating as block" >&2
-            severity="block"
-            ;;
-    esac
-
-    # The same engine decision the hook applies. Written here at the same time
-    # as there, because the first version had it in the hook only: a file then
-    # passed at the keyboard and failed in the pipeline, which is the drift the
-    # parity tests exist to catch and did not, because neither knew to look.
-    # The same absolute form _severity_for resolves against. Passing the raw
-    # path here made the two halves of one decision walk different trees: the
-    # severity came from a walk up to the project root, and the baseline
-    # question was asked about a path resolved against the working directory.
-    # They coincide while the project root IS the working directory, which is
-    # a coincidence and not a guarantee.
-    local abs_file="$file"
-    [[ "$abs_file" != /* ]] && abs_file="$PWD/$file"
-    if type rules_baseline_holds >/dev/null 2>&1 \
-       && rules_baseline_holds "$abs_file" "$rule" "$severity"; then
+    severity=$(_ci_known_severity "$severity" "$rule")
+    if _ci_held_by_baseline "$file" "$rule" "$severity"; then
         severity="warn"
         message="${message} (already present at the baseline, not blocking)"
     fi
-
-    if [[ "$severity" == "block" ]]; then
-        V_FILES+=("$file")
-        V_LINES+=("$line")
-        V_RULES+=("$rule")
-        V_MESSAGES+=("$message")
-        V_SEVERITIES+=("error")
-    else
-        W_FILES+=("$file")
-        W_LINES+=("$line")
-        W_RULES+=("$rule")
-        W_MESSAGES+=("$message")
-        W_SEVERITIES+=("warning")
-    fi
+    _ci_record_finding "$severity" "$file" "$line" "$rule" "$message"
 }
 
 # =============================================================================
@@ -732,25 +737,50 @@ _run_static_analysis() {
 # =============================================================================
 # File scanner - delegates to pack validators (single source of truth)
 # =============================================================================
-# craftsman-ignore: SH002 - scanner delegates to pack validators, splitting the dispatcher adds indirection
+# Discovered, as distinct from scanned. A file whose extension some
+# installed pack declares counts as discovered even when that pack is not
+# loaded here (an external pack absent from this machine, a pack gated by
+# its own `compatibility.stack`): that is a deliberate exclusion and a
+# legitimate pass. A repository where nothing was recognised at all is a
+# gate that never ran. Counting only php|ts|tsx here is what let one PHP
+# file silence this guard for every Python and Bash file in a mixed
+# repository.
+_ci_count_discovered() { # <file>
+    lang_extension_is_known "$1" && FILES_DISCOVERED=$((FILES_DISCOVERED + 1))
+    return 0
+}
+
+# Structural ratchet parity (ADR-0025): identical check to the hook.
+# CI never writes the baseline; the pipeline is read-only.
+# Anchored on the file, like the hook and the rule baseline (the mark above
+# the file, not the pipeline's working directory).
+_ci_check_ratchet() { # <file>
+    command -v python3 >/dev/null 2>&1 || return 0
+    { ! type rule_baseline_marked >/dev/null 2>&1 || rule_baseline_marked "$1"; } || return 0
+    local ratchet_out ratchet_exit=0 ratchet_line
+    ratchet_out=$(python3 "$PLUGIN_ROOT/hooks/lib/ratchet.py" check "$1" 2>/dev/null) || ratchet_exit=$?
+    [[ $ratchet_exit -eq 1 && -n "$ratchet_out" ]] || return 0
+    while IFS= read -r ratchet_line; do
+        [[ -z "$ratchet_line" ]] && continue
+        add_violation "RATCHET001" "structural regression: ${ratchet_line#RATCHET001 }" "$1"
+    done <<< "$ratchet_out"
+}
+
+# Per file, not per run: a verdict on one file answers for nothing in the
+# next, and a held finding must not survive into another file's flush. The
+# baseline's occurrence counter is per file for the same reason, and it had
+# no caller at all: a file reached twice through overlapping scan roots
+# inherited the first pass's count and its recorded debt was read as new.
+_ci_reset_per_file() {
+    precedence_reset
+    type rule_baseline_reset >/dev/null 2>&1 && rule_baseline_reset
+    return 0
+}
+
 scan_file() {
-    local file="$1"
-    local ext="${file##*.}"
-
-    local language=""
+    local file="$1" language=""
     language=$(lang_for_file "$file")
-
-    # Discovered, as distinct from scanned. A file whose extension some
-    # installed pack declares counts as discovered even when that pack is not
-    # loaded here (an external pack absent from this machine, a pack gated by
-    # its own `compatibility.stack`): that is a deliberate exclusion and a
-    # legitimate pass. A repository where nothing was recognised at all is a
-    # gate that never ran. Counting only php|ts|tsx here is what let one PHP
-    # file silence this guard for every Python and Bash file in a mixed
-    # repository.
-    if lang_extension_is_known "$file"; then
-        FILES_DISCOVERED=$((FILES_DISCOVERED + 1))
-    fi
+    _ci_count_discovered "$file"
 
     # Set globals for pack validator compatibility
     _CI_CURRENT_FILE="$file"
@@ -759,30 +789,9 @@ scan_file() {
 
     [[ -z "$language" ]] && return 0
 
-    # Per file, not per run: a verdict on one file answers for nothing in the
-    # next, and a held finding must not survive into another file's flush. The
-    # baseline's occurrence counter is per file for the same reason, and it had
-    # no caller at all: a file reached twice through overlapping scan roots
-    # inherited the first pass's count and its recorded debt was read as new.
-    precedence_reset
-    type rule_baseline_reset >/dev/null 2>&1 && rule_baseline_reset
+    _ci_reset_per_file
     pack_dispatch_file "$file"
-
-    # Structural ratchet parity (ADR-0025): identical check to the hook.
-    # CI never writes the baseline; the pipeline is read-only.
-    # Anchored on the file, like the hook and the rule baseline (the mark above
-    # the file, not the pipeline's working directory).
-    if command -v python3 >/dev/null 2>&1 && { ! type rule_baseline_marked >/dev/null 2>&1 || rule_baseline_marked "$file"; }; then
-        local ratchet_out ratchet_exit
-        ratchet_exit=0
-        ratchet_out=$(python3 "$PLUGIN_ROOT/hooks/lib/ratchet.py" check "$file" 2>/dev/null) || ratchet_exit=$?
-        if [[ $ratchet_exit -eq 1 && -n "$ratchet_out" ]]; then
-            while IFS= read -r ratchet_line; do
-                [[ -z "$ratchet_line" ]] && continue
-                add_violation "RATCHET001" "structural regression: ${ratchet_line#RATCHET001 }" "$file"
-            done <<< "$ratchet_out"
-        fi
-    fi
+    _ci_check_ratchet "$file"
 
     # Static analysis Level 2/3 (PHPStan, ESLint, Deptrac, dependency-cruiser)
     _run_static_analysis "$file"
@@ -855,25 +864,34 @@ _find_name_predicate() {
 # the usual default branches. No ref at all is an error, never a full scan: a
 # filter that silently widens to the whole repository would put the 22 minutes
 # back on the day a runner's environment changes.
-_changed_base_ref() {
-    local candidate
-    # An explicit ref that does not resolve is an error, never a fallback. The
-    # first version walked on to origin/main when --base named a typo, which
-    # is a diff against the wrong branch reported with full confidence.
-    if [[ -n "${CHANGED_BASE:-}" ]]; then
-        if git rev-parse --verify --quiet "${CHANGED_BASE}^{commit}" >/dev/null 2>&1; then
-            printf 'explicit %s' "$CHANGED_BASE"
-            return 0
-        fi
-        echo "craftsman-ci: --base ${CHANGED_BASE} is not a ref this repository knows." >&2
-        return 1
+_ref_resolves() { # <ref>
+    git rev-parse --verify --quiet "${1}^{commit}" >/dev/null 2>&1
+}
+
+# The three sources answer 0 (a base, printed), 1 (an error, said on stderr) or
+# 2 (nothing named here, ask the next source).
+
+# An explicit ref that does not resolve is an error, never a fallback. The
+# first version walked on to origin/main when --base named a typo, which
+# is a diff against the wrong branch reported with full confidence.
+_base_from_flag() {
+    [[ -n "${CHANGED_BASE:-}" ]] || return 2
+    if _ref_resolves "$CHANGED_BASE"; then
+        printf 'explicit %s' "$CHANGED_BASE"
+        return 0
     fi
-    # A ref NAMED by the environment or by the provider is as explicit as
-    # --base, and gets the same treatment: an error when it does not resolve.
-    # The first version let `GITHUB_BASE_REF=develop` with `origin/develop`
-    # unfetched slide to a stale `origin/main`, and reported other people's
-    # commits as this pull request's violations with full confidence. The
-    # provider named the base; ignoring it is fail-wrong, not fail-closed.
+    echo "craftsman-ci: --base ${CHANGED_BASE} is not a ref this repository knows." >&2
+    return 1
+}
+
+# A ref NAMED by the environment or by the provider is as explicit as
+# --base, and gets the same treatment: an error when it does not resolve.
+# The first version let `GITHUB_BASE_REF=develop` with `origin/develop`
+# unfetched slide to a stale `origin/main`, and reported other people's
+# commits as this pull request's violations with full confidence. The
+# provider named the base; ignoring it is fail-wrong, not fail-closed.
+_base_from_environment() {
+    local candidate
     for candidate in \
         "${CRAFTSMAN_BASE_REF:-}" \
         "${GITHUB_BASE_REF:+origin/${GITHUB_BASE_REF}}" \
@@ -882,7 +900,7 @@ _changed_base_ref() {
         "${CHANGE_TARGET:+origin/${CHANGE_TARGET}}"
     do
         [[ -z "$candidate" ]] && continue
-        if git rev-parse --verify --quiet "${candidate}^{commit}" >/dev/null 2>&1; then
+        if _ref_resolves "$candidate"; then
             if [[ "$candidate" == "${CRAFTSMAN_BASE_REF:-}" ]]; then
                 printf 'env %s' "$candidate"
             else
@@ -893,17 +911,32 @@ _changed_base_ref() {
         echo "craftsman-ci: the base ref named by the environment, ${candidate}, is not a ref this repository knows (fetch it, or pass --base)." >&2
         return 1
     done
-    # No ref was named anywhere. The default branches are a GUESS, said so on
-    # stderr and in the report, because a repository integrated on `develop`
-    # has an `origin/main` that exists and is months behind.
+    return 2
+}
+
+# No ref was named anywhere. The default branches are a GUESS, said so on
+# stderr and in the report, because a repository integrated on `develop`
+# has an `origin/main` that exists and is months behind.
+_base_guessed() {
+    local candidate
     for candidate in origin/main origin/master main master; do
-        if git rev-parse --verify --quiet "${candidate}^{commit}" >/dev/null 2>&1; then
+        if _ref_resolves "$candidate"; then
             echo "craftsman-ci: base guessed as ${candidate}; pass --base or set CRAFTSMAN_BASE_REF if your integration branch differs." >&2
             printf 'guess %s' "$candidate"
             return 0
         fi
     done
     return 1
+}
+
+_changed_base_ref() {
+    local status=0
+    _base_from_flag || status=$?
+    [[ $status -ne 2 ]] && return "$status"
+    status=0
+    _base_from_environment || status=$?
+    [[ $status -ne 2 ]] && return "$status"
+    _base_guessed
 }
 
 # Every file that differs from the base: committed on this branch since the
@@ -998,16 +1031,11 @@ _changed_in_scope() {
     done
 }
 
-apply_changed_only() {
-    [[ "$CHANGED_ONLY" == true ]] || return 0
-
-    if ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-        echo "craftsman-ci: --changed-only needs a git repository, and this is not one." >&2
-        exit 2
-    fi
-    # Two words on stdout, because this runs in a subshell and a variable set
-    # inside `_changed_base_ref` would be gone before the report could read it.
-    local base resolved file
+# Sets CHANGED_BASE_SOURCE and CHANGED_BASE_RESOLVED, or exits 2 with the reason.
+# Two words on stdout, because this runs in a subshell and a variable set
+# inside `_changed_base_ref` would be gone before the report could read it.
+_resolve_changed_base() {
+    local resolved base
     if ! resolved=$(_changed_base_ref); then
         {
             echo "craftsman-ci: --changed-only could not resolve a base ref."
@@ -1025,8 +1053,19 @@ apply_changed_only() {
         } >&2
         exit 2
     fi
-
     CHANGED_BASE_RESOLVED="$base"
+}
+
+apply_changed_only() {
+    [[ "$CHANGED_ONLY" == true ]] || return 0
+
+    if ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+        echo "craftsman-ci: --changed-only needs a git repository, and this is not one." >&2
+        exit 2
+    fi
+    _resolve_changed_base
+
+    local file
     local -a changed_paths=()
     # A Bash variable cannot hold NUL, but an array element can hold every other
     # byte a filename contains, including a newline. Keep the records framed
@@ -1035,7 +1074,7 @@ apply_changed_only() {
     # original array as the requested scope.
     while IFS= read -r -d '' file; do
         changed_paths+=("$file")
-    done < <(_changed_files "$base" | _changed_in_scope)
+    done < <(_changed_files "$CHANGED_BASE_RESOLVED" | _changed_in_scope)
 
     if [[ ${#changed_paths[@]} -eq 0 ]]; then
         # Not a pass and not a failure: nothing to validate, said out loud.
@@ -1048,6 +1087,26 @@ apply_changed_only() {
     SCAN_PATHS=("${changed_paths[@]}")
 }
 
+# Every file of one scan root, NUL-framed, appended to the list file.
+# Dependency and build trees are not the project's code, and the
+# walk had no exclusions at all: harmless while the default was
+# src/, ruinous the moment a path resolves to the repository root.
+#
+# find's stderr is NOT discarded. Silencing it is what hid the
+# broken predicate above for the life of the pipeline; a walk that
+# complains has to reach the build log, and a walk that found
+# nothing is caught by the FILES_DISCOVERED guard in main().
+_list_scan_root() { # <directory> <list file>
+    local file
+    _find_name_predicate
+    while IFS= read -r -d '' file; do
+        printf '%s\0' "$file" >> "$2"
+    done < <(find "$1" \
+        \( -name vendor -o -name node_modules -o -name .git \
+           -o -name dist -o -name build -o -name var \) -prune -o \
+        -type f \( "${FIND_PREDICATE[@]}" \) -print0)
+}
+
 scan_paths() {
     local path file list unique
     list=$(mktemp "${TMPDIR:-/tmp}/craftsman-scan-XXXXXX") || return 1
@@ -1057,21 +1116,7 @@ scan_paths() {
         if [[ -f "$path" ]]; then
             printf '%s\0' "$path" >> "$list"
         elif [[ -d "$path" ]]; then
-            _find_name_predicate
-            # Dependency and build trees are not the project's code, and the
-            # walk had no exclusions at all: harmless while the default was
-            # src/, ruinous the moment a path resolves to the repository root.
-            #
-            # find's stderr is NOT discarded. Silencing it is what hid the
-            # broken predicate above for the life of the pipeline; a walk that
-            # complains has to reach the build log, and a walk that found
-            # nothing is caught by the FILES_DISCOVERED guard in main().
-            while IFS= read -r -d '' file; do
-                printf '%s\0' "$file" >> "$list"
-            done < <(find "$path" \
-                \( -name vendor -o -name node_modules -o -name .git \
-                   -o -name dist -o -name build -o -name var \) -prune -o \
-                -type f \( "${FIND_PREDICATE[@]}" \) -print0)
+            _list_scan_root "$path" "$list"
         fi
     done
 
@@ -1096,7 +1141,6 @@ scan_paths() {
 # =============================================================================
 # Output: text format
 # =============================================================================
-# craftsman-ignore: SH002 - text formatter is a single cohesive output block
 # The debt the scanned tree carries (CR-352): `(debt: why, until: trigger)`
 # markers, the ones with no trigger and the ones whose date passed. Reported,
 # never gating: the rule already ruled when the marker went in.
@@ -1116,9 +1160,30 @@ _debt_line() {
     echo "Debt: ${DEBT_MARKERS} marker(s), ${DEBT_NO_TRIGGER} without a trigger, ${DEBT_OVERDUE} past its date"
 }
 
+# One finding row. The file name is printed once, above the rows of its own.
+_TEXT_CURRENT_FILE=""
+_text_row() { # <file> <line> <rule> <message> <severity>
+    if [[ "$1" != "$_TEXT_CURRENT_FILE" ]]; then
+        [[ -n "$_TEXT_CURRENT_FILE" ]] && echo ""
+        echo "$1"
+        _TEXT_CURRENT_FILE="$1"
+    fi
+    printf "  %s:0  %-8s  %-55s  %s\n" "$2" "$5" "$4" "$3"
+}
+
+# The count stays the last line: pipelines read it with tail -1.
+_text_summary() { # <violations> <warnings>
+    echo ""
+    _debt_line
+    if [[ $1 -gt 0 ]]; then
+        echo "x ${1} violation(s), ${2} warning(s) in ${FILES_SCANNED} file(s)"
+    else
+        echo "! 0 violations, ${2} warning(s) in ${FILES_SCANNED} file(s)"
+    fi
+}
+
 output_text() {
-    local total_violations=${#V_FILES[@]}
-    local total_warnings=${#W_FILES[@]}
+    local total_violations=${#V_FILES[@]} total_warnings=${#W_FILES[@]} i
 
     echo "craftsman-ci v${VERSION} - Quality Gate"
     echo "==================================="
@@ -1131,48 +1196,14 @@ output_text() {
         return
     fi
 
-    # Print violations grouped by file
-    local current_file=""
-    local i
-
+    _TEXT_CURRENT_FILE=""
     for i in "${!V_FILES[@]}"; do
-        local file="${V_FILES[$i]}"
-        local line="${V_LINES[$i]}"
-        local rule="${V_RULES[$i]}"
-        local message="${V_MESSAGES[$i]}"
-        local severity="${V_SEVERITIES[$i]}"
-
-        if [[ "$file" != "$current_file" ]]; then
-            [[ -n "$current_file" ]] && echo ""
-            echo "$file"
-            current_file="$file"
-        fi
-        printf "  %s:0  %-8s  %-55s  %s\n" "$line" "$severity" "$message" "$rule"
+        _text_row "${V_FILES[$i]}" "${V_LINES[$i]}" "${V_RULES[$i]}" "${V_MESSAGES[$i]}" "${V_SEVERITIES[$i]}"
     done
-
     for i in "${!W_FILES[@]}"; do
-        local file="${W_FILES[$i]}"
-        local line="${W_LINES[$i]}"
-        local rule="${W_RULES[$i]}"
-        local message="${W_MESSAGES[$i]}"
-        local severity="${W_SEVERITIES[$i]}"
-
-        if [[ "$file" != "$current_file" ]]; then
-            [[ -n "$current_file" ]] && echo ""
-            echo "$file"
-            current_file="$file"
-        fi
-        printf "  %s:0  %-8s  %-55s  %s\n" "$line" "$severity" "$message" "$rule"
+        _text_row "${W_FILES[$i]}" "${W_LINES[$i]}" "${W_RULES[$i]}" "${W_MESSAGES[$i]}" "${W_SEVERITIES[$i]}"
     done
-
-    echo ""
-    # The count stays the last line: pipelines read it with tail -1.
-    _debt_line
-    if [[ $total_violations -gt 0 ]]; then
-        echo "x ${total_violations} violation(s), ${total_warnings} warning(s) in ${FILES_SCANNED} file(s)"
-    else
-        echo "! 0 violations, ${total_warnings} warning(s) in ${FILES_SCANNED} file(s)"
-    fi
+    _text_summary "$total_violations" "$total_warnings"
 }
 
 # =============================================================================
@@ -1190,42 +1221,52 @@ _json_escape() {
     printf '%s\n' "$s"
 }
 
-# craftsman-ignore: SH002 - JSON formatter is a single cohesive output block
+# One entry of the violations array, led by a comma after the first.
+_JSON_FIRST=true
+_json_entry() { # <rule> <file> <line> <message> <severity>
+    local file msg
+    file=$(_json_escape "$2")
+    msg=$(_json_escape "$4")
+    [[ "$_JSON_FIRST" != "true" ]] && printf ','
+    printf '\n    {"rule":"%s","file":"%s","line":%s,"message":"%s","severity":"%s"}' "$1" "$file" "$3" "$msg" "$5"
+    _JSON_FIRST=false
+}
+
+_json_entries() {
+    local i
+    _JSON_FIRST=true
+    for i in "${!V_FILES[@]}"; do
+        _json_entry "${V_RULES[$i]}" "${V_FILES[$i]}" "${V_LINES[$i]}" "${V_MESSAGES[$i]}" "critical"
+    done
+    for i in "${!W_FILES[@]}"; do
+        _json_entry "${W_RULES[$i]}" "${W_FILES[$i]}" "${W_LINES[$i]}" "${W_MESSAGES[$i]}" "warning"
+    done
+}
+
+_json_scope() {
+    cat <<EOF
+  "scope": {
+    "changed_only": ${CHANGED_ONLY},
+    "base": "${CHANGED_BASE_RESOLVED}",
+    "base_source": "${CHANGED_BASE_SOURCE}"
+  },
+EOF
+}
+
+_json_summary() { # <violations> <warnings>
+    cat <<EOF
+  "summary": {
+    "files_scanned": ${FILES_SCANNED},
+    "violations": ${1},
+    "warnings": ${2},
+    "debt": {"markers": ${DEBT_MARKERS}, "no_trigger": ${DEBT_NO_TRIGGER}, "overdue": ${DEBT_OVERDUE}}
+  },
+EOF
+}
+
 output_json() {
     local timestamp
     timestamp=$(date -u +"%Y-%m-%dT%H:%M:%SZ" 2>/dev/null || date +"%Y-%m-%dT%H:%M:%SZ")
-
-    local total_violations=${#V_FILES[@]}
-    local total_warnings=${#W_FILES[@]}
-
-    # Build violations JSON array
-    local violations_json=""
-    local first=true
-    local i
-
-    for i in "${!V_FILES[@]}"; do
-        local file msg
-        file=$(_json_escape "${V_FILES[$i]}")
-        msg=$(_json_escape "${V_MESSAGES[$i]}")
-        if [[ "$first" != "true" ]]; then
-            violations_json="${violations_json},"
-        fi
-        violations_json="${violations_json}
-    {\"rule\":\"${V_RULES[$i]}\",\"file\":\"${file}\",\"line\":${V_LINES[$i]},\"message\":\"${msg}\",\"severity\":\"critical\"}"
-        first=false
-    done
-
-    for i in "${!W_FILES[@]}"; do
-        local file msg
-        file=$(_json_escape "${W_FILES[$i]}")
-        msg=$(_json_escape "${W_MESSAGES[$i]}")
-        if [[ "$first" != "true" ]]; then
-            violations_json="${violations_json},"
-        fi
-        violations_json="${violations_json}
-    {\"rule\":\"${W_RULES[$i]}\",\"file\":\"${file}\",\"line\":${W_LINES[$i]},\"message\":\"${msg}\",\"severity\":\"warning\"}"
-        first=false
-    done
 
     cat <<EOF
 {
@@ -1235,18 +1276,9 @@ output_json() {
     "strictness": "${STRICTNESS}",
     "stack": "${STACK}"
   },
-  "scope": {
-    "changed_only": ${CHANGED_ONLY},
-    "base": "${CHANGED_BASE_RESOLVED}",
-    "base_source": "${CHANGED_BASE_SOURCE}"
-  },
-  "summary": {
-    "files_scanned": ${FILES_SCANNED},
-    "violations": ${total_violations},
-    "warnings": ${total_warnings},
-    "debt": {"markers": ${DEBT_MARKERS}, "no_trigger": ${DEBT_NO_TRIGGER}, "overdue": ${DEBT_OVERDUE}}
-  },
-  "violations": [${violations_json}
+$(_json_scope)
+$(_json_summary "${#V_FILES[@]}" "${#W_FILES[@]}")
+  "violations": [$(_json_entries)
   ]
 }
 EOF
@@ -1267,13 +1299,7 @@ _rebuild_registry_for_stack() {
     pack_loader_init 2>/dev/null || true
 }
 
-main() {
-    _resolve_config
-    _rebuild_registry_for_stack
-    apply_changed_only
-    scan_paths
-    _debt_ledger
-
+_emit_report() {
     case "$FORMAT" in
         json)  output_json ;;
         text)  output_text ;;
@@ -1282,16 +1308,16 @@ main() {
             exit 2
             ;;
     esac
+}
 
-    local total_violations=${#V_FILES[@]}
-    local total_warnings=${#W_FILES[@]}
-
-    # A gate that opened no file has not passed, it has not run. Reporting
-    # clean on files_scanned=0 is the failure mode secrets-scan.sh already
-    # guards with assert_scanner_is_live, and this pipeline had no equivalent:
-    # any repository whose sources sit outside the default roots got a green
-    # build with nothing inspected.
-    if [[ $FILES_DISCOVERED -eq 0 && "$CHANGED_NONE" == true ]]; then
+# A gate that opened no file has not passed, it has not run. Reporting
+# clean on files_scanned=0 is the failure mode secrets-scan.sh already
+# guards with assert_scanner_is_live, and this pipeline had no equivalent:
+# any repository whose sources sit outside the default roots got a green
+# build with nothing inspected.
+_refuse_empty_scan() {
+    [[ $FILES_DISCOVERED -eq 0 ]] || return 0
+    if [[ "$CHANGED_NONE" == true ]]; then
         # The one empty scan that is a true statement: nothing differs from the
         # base, so there is nothing to validate. Said explicitly, because a
         # silent green here would be indistinguishable from a filter that
@@ -1302,25 +1328,31 @@ main() {
         [[ "$FORMAT" != "json" ]] && echo "craftsman-ci: --changed-only found no file differing from ${CHANGED_BASE_RESOLVED}. Nothing to validate."
         exit 0
     fi
+    {
+        echo "craftsman-ci: no source file was found, so this is not a pass."
+        echo "  scanned: ${SCAN_PATHS[*]}"
+        echo "  stack:   ${STACK}"
+        echo "  languages: $(lang_registered | tr '\n' ' ')"
+        echo "  Pass the source paths explicitly, or set stack: in .craft-config.yml."
+    } >&2
+    exit 2
+}
 
-    if [[ $FILES_DISCOVERED -eq 0 ]]; then
-        {
-            echo "craftsman-ci: no source file was found, so this is not a pass."
-            echo "  scanned: ${SCAN_PATHS[*]}"
-            echo "  stack:   ${STACK}"
-            echo "  languages: $(lang_registered | tr '\n' ' ')"
-            echo "  Pass the source paths explicitly, or set stack: in .craft-config.yml."
-        } >&2
-        exit 2
-    fi
+main() {
+    _resolve_config
+    _rebuild_registry_for_stack
+    apply_changed_only
+    scan_paths
+    _debt_ledger
+    _emit_report
+    _refuse_empty_scan
 
-    if [[ $total_violations -gt 0 ]]; then
+    if [[ ${#V_FILES[@]} -gt 0 ]]; then
         exit 2
-    elif [[ $total_warnings -gt 0 ]]; then
+    elif [[ ${#W_FILES[@]} -gt 0 ]]; then
         exit 1
-    else
-        exit 0
     fi
+    exit 0
 }
 
 main

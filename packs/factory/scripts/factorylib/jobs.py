@@ -115,7 +115,8 @@ class Jobs:
         numbers = [int(job['id'].split('-')[0]) for job in self.all() if job['id'].split('-')[0].isdigit()]
         return f'{max(numbers, default=0) + 1:03d}-{slug(title)}'
 
-    def create(self, reference: str) -> dict:
+    def _admit(self, reference: str) -> dict:
+        """The issue to build, or a refusal that says why it may not be."""
         open_jobs = [job for job in self.all() if job['issue_ref'] == reference and job['stage'] not in TERMINAL]
         if open_jobs:
             raise Refused(f'issue {reference} already has job {open_jobs[0]["id"]} in stage {open_jobs[0]["stage"]}')
@@ -127,8 +128,10 @@ class Jobs:
             raise Refused(f'issue {reference} does not carry the `{label}` label: the label is the trust boundary')
         if issue.get('state') == 'closed':
             raise Refused(f'issue {reference} is closed')
-        identifier = self._next_id(issue['title'])
-        job = {
+        return issue
+
+    def _new_job(self, identifier: str, issue: dict) -> dict:
+        return {
             'id': identifier, 'issue_ref': issue['ref'], 'issue_title': issue['title'],
             'issue_url': issue.get('url', ''), 'queue': self.queue.kind, 'stage': 'intake',
             'round': 0, 'round_budget_end': 0, 'rounds_total': 0, 'branch': f'factory/{identifier}',
@@ -136,6 +139,10 @@ class Jobs:
             'intake': None, 'spec_source': '', 'reviewers': [], 'spawned': {}, 'history': [],
             'created_at': now(),
         }
+
+    def create(self, reference: str) -> dict:
+        issue = self._admit(reference)
+        job = self._new_job(self._next_id(issue['title']), issue)
         self.write_issue(job, issue)
         self.note(job, 'created')
         self.save(job)

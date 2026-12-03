@@ -6,7 +6,7 @@
 # Rules: TS001-003 (regex) + NEST001/LOC001/GOD001/PARAM001
 #   (brace-aware, via structural_check_file).
 # Requires: add_violation(), add_warning(), line_has_ignore(), metrics_record_violation()
-# craftsman-ignore: SH001
+# craftsman-ignore: SH001 (wrong: a sourced library runs under its caller's set -u)
 # =============================================================================
 
 _TS_LEXICAL_CHECKS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/typescript_lexical_checks.py"

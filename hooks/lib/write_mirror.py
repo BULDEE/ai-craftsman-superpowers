@@ -259,16 +259,19 @@ def _patch_changes_of(payload: dict, args: dict, paths_only: bool) -> list:
     return _patch_paths(command, cwd) if paths_only else _patch_changes(command, cwd)
 
 
+def _target_path(path: str, cwd: str) -> str:
+    """A relative path is relative to the session's working directory, when it has one."""
+    return path if os.path.isabs(path) or not cwd else os.path.join(cwd, path)
+
+
 def changes_of(payload: dict, paths_only: bool = False) -> list:
     """The change list of any payload shape this helper reads; [] when it reads none.
 
     `paths_only` names the files without computing their would-be content:
     the post-write listing, where the files are already on disk.
     """
-    tool = payload.get("tool_name") or ""
     args = _arguments(payload)
-    if not tool:
-        tool = "Edit" if "old_string" in args else "Write"
+    tool = payload.get("tool_name") or ("Edit" if "old_string" in args else "Write")
     if not tool_kind(tool):
         return []
     if _is_v4a(args):
@@ -280,8 +283,7 @@ def changes_of(payload: dict, paths_only: bool = False) -> list:
     path = args.get("path") or args.get("file_path")
     if not path:
         return []
-    cwd = str(payload.get("cwd") or "")
-    target = str(path) if os.path.isabs(str(path)) or not cwd else os.path.join(cwd, str(path))
+    target = _target_path(str(path), str(payload.get("cwd") or ""))
     return [Change("update" if tool_kind(tool) == "edit" else "add", target, None, _would_be_content(tool, args, target))]
 
 

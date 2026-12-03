@@ -14,7 +14,6 @@
 #   Level 3: Architecture (if tools installed) - deptrac, dependency-cruiser
 # The cost is measured, not promised: tests/perf/test-hook-latency.sh --report.
 # Levels 2 and 3 run under CRAFTSMAN_SA_BUDGET_FILE and _PROJECT (SECURITY.md).
-# craftsman-ignore: SH001
 # =============================================================================
 set -uo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib/exported-gate.sh" # one gate per write on Grok (CR-310)

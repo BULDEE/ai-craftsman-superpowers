@@ -8,7 +8,7 @@
 #
 # Requires: add_violation() from the orchestrator (post-write-check.sh).
 # No-op (fail-open) when python3 is unavailable, mirroring PY002.
-# craftsman-ignore: SH001
+# craftsman-ignore: SH001 (wrong: a sourced library runs under its caller's set -u)
 # =============================================================================
 
 _STRUCTURAL_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

@@ -1,4 +1,5 @@
 ---
+name: factory
 model: sonnet
 description: "Issue-driven software factory. Use to drain a queue of labelled GitHub or Linear issues into reviewed pull requests: intake, spec, test-first build, deterministic gate, routed review, and a review-depth label computed for the human who merges. Never merges."
 effort: medium

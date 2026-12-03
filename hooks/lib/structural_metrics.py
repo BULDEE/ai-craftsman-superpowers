@@ -32,7 +32,7 @@
 #
 # The scanner functions stay single, sequential state machines on purpose:
 # splitting them would scatter the brace/string state and hurt readability.
-# craftsman-ignore: PY002
+# craftsman-ignore: PY002 (debt: the scanner is one long state machine, until: it is split per state)
 # =============================================================================
 import os
 import re
@@ -65,79 +65,135 @@ def _regex_can_start(out):
     return True
 
 
+class _Cleaner:
+    """Blanks literals and comments, one state per method.
+
+    The states are None (code), 'line', 'block', 'regex', a quote character, and
+    '`' (the raw part of a template literal). Each backtick frame keeps its
+    ${...} brace depth, so a nested template inside an expression is read as code
+    and its braces are counted.
+    """
+
+    def __init__(self, source):
+        self.source = source
+        self.length = len(source)
+        self.out = []
+        self.cursor = 0
+        self.state = None
+        self.templates = []
+        self.regex_class = False
+
+    def run(self):
+        steps = {None: self._code, 'line': self._line, 'block': self._block, 'regex': self._regex}
+        while self.cursor < self.length:
+            char = self.source[self.cursor]
+            peek = self.source[self.cursor + 1] if self.cursor + 1 < self.length else ''
+            steps.get(self.state, self._quoted)(char, peek)
+        return ''.join(self.out)
+
+    def _move(self, text, width, state):
+        self.out.append(text)
+        self.cursor += width
+        self.state = state
+
+    def _blank(self, char):
+        self.out.append('\n' if char == '\n' else ' ')
+        self.cursor += 1
+
+    def _code(self, char, peek):
+        if char == '/' and peek == '/':
+            return self._move('  ', 2, 'line')
+        if char == '/' and peek == '*':
+            return self._move('  ', 2, 'block')
+        if char == '/' and _regex_can_start(self.out):
+            self.regex_class = False
+            return self._move(' ', 1, 'regex')
+        if char == '`':
+            self.templates.append({'expression': False, 'depth': 0})
+            return self._move(' ', 1, '`')
+        if char in ("'", '"'):
+            return self._move(' ', 1, char)
+        if self.templates and self.templates[-1]['expression'] and self._template_brace(char):
+            return None
+        self.out.append(char)
+        self.cursor += 1
+        return None
+
+    def _template_brace(self, char):
+        """Count a brace inside ${...}; True when it closes the expression."""
+        frame = self.templates[-1]
+        if char == '{':
+            frame['depth'] += 1
+        elif char == '}':
+            if frame['depth'] == 0:
+                frame['expression'] = False
+                self._move(' ', 1, '`')
+                return True
+            frame['depth'] -= 1
+        return False
+
+    def _line(self, char, peek):
+        self._blank(char)
+        if char == '\n':
+            self.state = None
+
+    def _block(self, char, peek):
+        if char == '*' and peek == '/':
+            return self._move('  ', 2, None)
+        return self._blank(char)
+
+    def _regex(self, char, peek):
+        if char == '\\':
+            return self._move('  ', 2, 'regex')
+        if char == '[':
+            self.regex_class = True
+        elif char == ']':
+            self.regex_class = False
+        elif char == '/' and not self.regex_class:
+            return self._move(' ', 1, None)
+        elif char == '\n':
+            self.state = None
+        return self._blank(char)
+
+    def _quoted(self, char, peek):
+        """Inside a quoted string or the raw portion of a template literal."""
+        if self.state == '`' and char == '$' and peek == '{':
+            self.out.append('  ')
+            self.cursor += 2
+            self.templates[-1]['expression'] = True
+            self.templates[-1]['depth'] = 0
+            self.state = None
+            return None
+        if char == '\\':
+            return self._move('  ', 2, self.state)
+        if char == self.state:
+            self._move(' ', 1, None)
+            if char == '`':
+                self.templates.pop()
+            return None
+        return self._blank(char)
+
+
 def clean(source):
     """Blank literals/comments, preserving newlines, length and ${expressions}."""
-    out = []
-    cursor, length = 0, len(source)
-    state = None  # None | 'line' | 'block' | 'regex' | "'" | '"' | '`'
-    templates = []  # each backtick frame tracks its ${...} brace depth
-    regex_class = False
-    while cursor < length:
-        char = source[cursor]
-        peek = source[cursor + 1] if cursor + 1 < length else ''
-        if state is None:
-            if char == '/' and peek == '/':
-                out.append('  '); cursor += 2; state = 'line'; continue
-            if char == '/' and peek == '*':
-                out.append('  '); cursor += 2; state = 'block'; continue
-            if char == '/' and _regex_can_start(out):
-                out.append(' '); cursor += 1; state = 'regex'; regex_class = False; continue
-            if char == '`':
-                out.append(' '); templates.append({'expression': False, 'depth': 0})
-                state = '`'; cursor += 1; continue
-            if char in ("'", '"'):
-                out.append(' '); state = char; cursor += 1; continue
-            if templates and templates[-1]['expression']:
-                if char == '{':
-                    templates[-1]['depth'] += 1
-                elif char == '}':
-                    if templates[-1]['depth'] == 0:
-                        templates[-1]['expression'] = False
-                        out.append(' '); state = '`'; cursor += 1; continue
-                    templates[-1]['depth'] -= 1
-            out.append(char); cursor += 1; continue
-        if state == 'line':
-            out.append('\n' if char == '\n' else ' ')
-            if char == '\n':
-                state = None
-            cursor += 1; continue
-        if state == 'block':
-            if char == '*' and peek == '/':
-                out.append('  '); cursor += 2; state = None; continue
-            out.append('\n' if char == '\n' else ' '); cursor += 1; continue
-        if state == 'regex':
-            if char == '\\':
-                out.append('  '); cursor += 2; continue
-            if char == '[':
-                regex_class = True
-            elif char == ']':
-                regex_class = False
-            elif char == '/' and not regex_class:
-                out.append(' '); cursor += 1; state = None; continue
-            elif char == '\n':
-                state = None
-            out.append('\n' if char == '\n' else ' '); cursor += 1; continue
-        if state == '`':
-            if char == '$' and peek == '{':
-                out.append('  '); cursor += 2
-                templates[-1]['expression'] = True
-                templates[-1]['depth'] = 0
-                state = None
-                continue
-        # Inside a quoted string or the raw portion of a template literal.
-        if char == '\\':
-            out.append('  '); cursor += 2; continue
-        if char == state:
-            out.append(' '); state = None; cursor += 1
-            if char == '`':
-                templates.pop()
-            continue
-        out.append('\n' if char == '\n' else ' '); cursor += 1; continue
-    return ''.join(out)
+    return _Cleaner(source).run()
 
 
 def line_of(source, pos):
     return source.count('\n', 0, pos) + 1
+
+
+def _group_start(header, end):
+    """Index of the `(` that balances the `)` at `end`, -1 when none does."""
+    depth = 0
+    for idx in range(end, -1, -1):
+        if header[idx] == ')':
+            depth += 1
+        elif header[idx] == '(':
+            depth -= 1
+            if depth == 0:
+                return idx
+    return -1
 
 
 def count_params(header, angle_brackets=False):
@@ -149,19 +205,7 @@ def count_params(header, angle_brackets=False):
     one type, not two parameters (rule audit, 2026-12-02).
     """
     end = header.rfind(')')
-    if end == -1:
-        return 0
-    depth = 0
-    start = -1
-    for idx in range(end, -1, -1):
-        char = header[idx]
-        if char == ')':
-            depth += 1
-        elif char == '(':
-            depth -= 1
-            if depth == 0:
-                start = idx
-                break
+    start = _group_start(header, end) if end != -1 else -1
     if start == -1:
         return 0
     return len(split_params(header[start + 1:end], angle_brackets))
@@ -173,19 +217,23 @@ def count_params(header, angle_brackets=False):
 MAX_SOURCE_BYTES = 2 * 1024 * 1024
 
 
-def analyze(path, lang):
+def _read_source(path):
+    """The file's text, None when it is a link, not a file, too large or unreadable."""
     try:
         # islink first: getsize on a symlink to /dev/zero reports 0 and the
         # read below would never end.
         if os.path.islink(path) or not os.path.isfile(path):
-            return []
+            return None
         if os.path.getsize(path) > MAX_SOURCE_BYTES:
-            return []
+            return None
         with open(path, 'r', encoding='utf-8', errors='replace') as handle:
-            raw = handle.read()
+            return handle.read()
     except OSError:
-        return []
-    source = clean(raw)
+        return None
+
+
+def _walk_braces(source, lang):
+    """Every NEST001 and PARAM001 of one cleaned source, from its braces."""
     findings = []
     seen_nest = set()
     stack = []
@@ -209,6 +257,35 @@ def analyze(path, lang):
     return findings
 
 
+def analyze(path, lang):
+    raw = _read_source(path)
+    if raw is None:
+        return []
+    return _walk_braces(clean(raw), lang)
+
+
+def _check_function(source, pos, header, lang, func_name_re, findings):
+    """The function's name, and PARAM001 when it takes too many parameters."""
+    match = func_name_re.search(header)
+    name = match.group(1) if match else None
+    params = count_params(header, angle_brackets=lang != 'php-like')
+    if name not in ('__construct', 'constructor') and params > PARAM_MAX:
+        findings.append(('PARAM001', 'line %d: %s() has %d parameters (max %d): pass an object/DTO'
+                         % (line_of(source, pos), name or 'closure', params, PARAM_MAX)))
+    return name
+
+
+def _check_nesting(source, pos, control_depth, findings, seen_nest):
+    """NEST001, once per line, when control flow is nested too deep."""
+    if control_depth < NEST_MAX:
+        return
+    line_num = line_of(source, pos)
+    if line_num not in seen_nest:
+        seen_nest.add(line_num)
+        findings.append(('NEST001', 'line %d: control-flow nested %d levels deep: extract a method or use guard clauses'
+                         % (line_num, control_depth)))
+
+
 def _open_brace(source, pos, header_start, lang, func_name_re, stack, control_depth, findings, seen_nest):
     header = source[header_start:pos]
     kind, name = 'other', None
@@ -218,22 +295,12 @@ def _open_brace(source, pos, header_start, lang, func_name_re, stack, control_de
         lang != 'php-like' and ARROW_RE.search(header.rstrip())
     ):
         kind = 'func'
-        match = func_name_re.search(header)
-        name = match.group(1) if match else None
-        params = count_params(header, angle_brackets=lang != 'php-like')
-        if name not in ('__construct', 'constructor') and params > PARAM_MAX:
-            findings.append(('PARAM001', 'line %d: %s() has %d parameters (max %d): pass an object/DTO'
-                             % (line_of(source, pos), name or 'closure', params, PARAM_MAX)))
+        name = _check_function(source, pos, header, lang, func_name_re, findings)
     elif CONTROL_HEAD_RE.search(header):
         kind = 'control'
     if kind == 'control':
         control_depth += 1
-        if control_depth >= NEST_MAX:
-            line_num = line_of(source, pos)
-            if line_num not in seen_nest:
-                seen_nest.add(line_num)
-                findings.append(('NEST001', 'line %d: control-flow nested %d levels deep: extract a method or use guard clauses'
-                                 % (line_num, control_depth)))
+        _check_nesting(source, pos, control_depth, findings, seen_nest)
     stack.append({'kind': kind, 'open': pos, 'name': name})
     return control_depth
 

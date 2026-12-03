@@ -31,36 +31,50 @@ set -uo pipefail
 ADAPTER_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PLUGIN_ROOT="$(cd "$ADAPTER_DIR/../.." && pwd)"
 
-command -v claude >/dev/null 2>&1 || {
-    echo "claude-craftsman: the Claude Code CLI is not installed" >&2
-    exit 127
+require_claude() {
+    command -v claude >/dev/null 2>&1 || {
+        echo "claude-craftsman: the Claude Code CLI is not installed" >&2
+        exit 127
+    }
 }
 
 # The OAuth token wins only if no API key is in the environment to outrank it.
 # Dropping the key here rather than in the image keeps it available to
 # everything else in the container that legitimately uses it.
-if [[ -n "${CLAUDE_CODE_OAUTH_TOKEN:-}" ]]; then
-    if [[ -n "${ANTHROPIC_API_KEY:-}" ]]; then
-        echo "claude-craftsman: ANTHROPIC_API_KEY outranks CLAUDE_CODE_OAUTH_TOKEN, dropping it for this call" >&2
-        unset ANTHROPIC_API_KEY
+resolve_credentials() {
+    if [[ -n "${CLAUDE_CODE_OAUTH_TOKEN:-}" ]]; then
+        if [[ -n "${ANTHROPIC_API_KEY:-}" ]]; then
+            echo "claude-craftsman: ANTHROPIC_API_KEY outranks CLAUDE_CODE_OAUTH_TOKEN, dropping it for this call" >&2
+            unset ANTHROPIC_API_KEY
+        fi
+        unset ANTHROPIC_AUTH_TOKEN 2>/dev/null || true
+    elif [[ -z "${ANTHROPIC_API_KEY:-}" && -z "${ANTHROPIC_AUTH_TOKEN:-}" ]]; then
+        echo "claude-craftsman: no credential found, set CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY" >&2
+        exit 78
     fi
-    unset ANTHROPIC_AUTH_TOKEN 2>/dev/null || true
-elif [[ -z "${ANTHROPIC_API_KEY:-}" && -z "${ANTHROPIC_AUTH_TOKEN:-}" ]]; then
-    echo "claude-craftsman: no credential found, set CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY" >&2
-    exit 78
-fi
+}
 
 # Refuse --bare rather than silently producing an ungated run. A caller that
 # passes it is asking for the opposite of what this wrapper is for, and the
 # failure would otherwise be invisible: no hooks, no plugin, and a credential
 # resolved from somewhere other than the one supplied.
-for arg in "$@"; do
-    [[ "$arg" == "--bare" ]] || continue
-    echo "claude-craftsman: --bare disables the plugin and ignores CLAUDE_CODE_OAUTH_TOKEN, refusing" >&2
-    exit 64
-done
+refuse_bare() {
+    local arg
+    for arg in "$@"; do
+        [[ "$arg" == "--bare" ]] || continue
+        echo "claude-craftsman: --bare disables the plugin and ignores CLAUDE_CODE_OAUTH_TOKEN, refusing" >&2
+        exit 64
+    done
+}
 
-exec claude -p \
-    --plugin-dir "$PLUGIN_ROOT" \
-    --permission-mode "${CRAFTSMAN_PERMISSION_MODE:-acceptEdits}" \
-    "$@"
+main() {
+    require_claude
+    resolve_credentials
+    refuse_bare "$@"
+    exec claude -p \
+        --plugin-dir "$PLUGIN_ROOT" \
+        --permission-mode "${CRAFTSMAN_PERMISSION_MODE:-acceptEdits}" \
+        "$@"
+}
+
+main "$@"

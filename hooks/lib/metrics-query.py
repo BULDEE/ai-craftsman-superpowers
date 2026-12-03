@@ -69,6 +69,20 @@ def _batch_rows(query: str, lines) -> list:
     return rows
 
 
+def _answer(mode: str, query: str, cur: sqlite3.Cursor, conn: sqlite3.Connection) -> None:
+    """What a single statement prints, and whether it is committed."""
+    if mode == "raw":
+        for row in cur.fetchall():
+            print("|".join("" if value is None else str(value) for value in row))
+        conn.commit()
+        return
+    query_type = query.strip().split()[0].upper() if query.strip() else ""
+    if query_type == "SELECT":
+        _print_select_results(cur)
+    else:
+        conn.commit()
+
+
 def _execute_query(mode: str, db_path: str, query: str, params: list[str]) -> None:
     conn = sqlite3.connect(db_path)
     try:
@@ -82,16 +96,7 @@ def _execute_query(mode: str, db_path: str, query: str, params: list[str]) -> No
             conn.commit()
             return
         cur.execute(query, params)
-        if mode == "raw":
-            for row in cur.fetchall():
-                print("|".join("" if value is None else str(value) for value in row))
-            conn.commit()
-            return
-        query_type = query.strip().split()[0].upper() if query.strip() else ""
-        if query_type == "SELECT":
-            _print_select_results(cur)
-        else:
-            conn.commit()
+        _answer(mode, query, cur, conn)
     finally:
         conn.close()
 

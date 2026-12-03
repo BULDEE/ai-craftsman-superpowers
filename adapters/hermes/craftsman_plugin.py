@@ -174,6 +174,16 @@ def _payload(session_id: str, cwd: str, coding: bool, attempt: int, changed_path
     }
 
 
+def _learn_quietly(session_id: str, attempt: int, directive: Any, cwd: str) -> None:
+    """Only a coding turn teaches anything: the gate stays silent on the others,
+    and letting that silence reset the session's rule state erased the violation
+    between attempt 0 and the fix that followed."""
+    try:
+        _learn(session_id, attempt, directive, cwd)
+    except Exception as exc:  # learning must never change the verdict
+        _log(f"learning skipped: {exc}")
+
+
 def on_pre_verify(
     session_id: str = "",
     coding: bool = False,
@@ -186,14 +196,8 @@ def on_pre_verify(
         _track_workspace(session_id, cwd)
         attempt = int(attempt or 0)
         directive = _run_gate(_payload(session_id, cwd, bool(coding), attempt, list(changed_paths or [])), cwd)
-        try:
-            # Only a coding turn teaches anything: the gate stays silent on the
-            # others, and letting that silence reset the session's rule state
-            # erased the violation between attempt 0 and the fix that followed.
-            if coding:
-                _learn(session_id, attempt, directive, cwd)
-        except Exception as exc:  # learning must never change the verdict
-            _log(f"learning skipped: {exc}")
+        if coding:
+            _learn_quietly(session_id, attempt, directive, cwd)
         return directive
     except Exception as exc:
         return {
@@ -223,6 +227,18 @@ def _task_cwd(task_id: str, session: str) -> str:
     return str(_session_cwd.get(session) or _last_cwd or "")
 
 
+def _first_verdict(proc: subprocess.CompletedProcess) -> dict[str, Any] | None:
+    out = (proc.stdout or "").strip()
+    if not out:
+        # The script reports its own failures as a block, so a nonzero exit
+        # with no verdict means it never ran: bash could not find it, or the
+        # interpreter died. Same rule as the conclusion gate.
+        if proc.returncode != 0:
+            raise RuntimeError(f"write gate exited {proc.returncode} with no verdict")
+        return None
+    return json.loads(out.splitlines()[0])
+
+
 def _run_write_gate(tool_name: str, args: Any, cwd: str) -> dict[str, Any] | None:
     # cwd is a hint for a relative path, nothing more: the script derives the
     # workspace from the written path itself.
@@ -240,15 +256,7 @@ def _run_write_gate(tool_name: str, args: Any, cwd: str) -> dict[str, Any] | Non
         env=env,
         cwd=cwd or None,
     )
-    out = (proc.stdout or "").strip()
-    if not out:
-        # The script reports its own failures as a block, so a nonzero exit
-        # with no verdict means it never ran: bash could not find it, or the
-        # interpreter died. Same rule as the conclusion gate.
-        if proc.returncode != 0:
-            raise RuntimeError(f"write gate exited {proc.returncode} with no verdict")
-        return None
-    return json.loads(out.splitlines()[0])
+    return _first_verdict(proc)
 
 
 def on_pre_tool_call(tool_name: str = "", args: Any = None, task_id: str = "", **kwargs: Any) -> dict[str, Any] | None:

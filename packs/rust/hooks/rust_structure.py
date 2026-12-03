@@ -344,6 +344,19 @@ def _preamble(raw_lines, index):
     return "\n".join(reversed(collected))
 
 
+def _walk_span(stripped: str, span: dict, key: str, head: str, tail: str) -> bool:
+    """One upward step through a span that opens on its closing line (`tail`) and
+    closes on its opening one (`head`). True when this line belongs to it."""
+    if span[key]:
+        if stripped.startswith(head):
+            span[key] = False
+        return True
+    if stripped.endswith(tail) and not stripped.startswith(head):
+        span[key] = True
+        return True
+    return False
+
+
 def _preamble_takes(stripped: str, span: dict) -> bool:
     """Does this line belong to the preamble, given the span the walk is in.
 
@@ -353,21 +366,11 @@ def _preamble_takes(stripped: str, span: dict) -> bool:
     rustfmt puts one item per line in there. Both spans are walked upward, so
     a span opens on its closing line and closes on its opening one.
     """
-    if span["block_comment"]:
-        if stripped.startswith("/*"):
-            span["block_comment"] = False
-        return True
-    if not stripped:
+    if not stripped and not span["block_comment"]:
         return False
-    if stripped.endswith("*/") and not stripped.startswith("/*"):
-        span["block_comment"] = True
+    if _walk_span(stripped, span, "block_comment", "/*", "*/"):
         return True
-    if span["attribute"]:
-        if stripped.startswith("#["):
-            span["attribute"] = False
-        return True
-    if stripped.endswith(")]") and not stripped.startswith("#["):
-        span["attribute"] = True
+    if _walk_span(stripped, span, "attribute", "#[", ")]"):
         return True
     return stripped.startswith(("//", "#[", "*", "/*"))
 
@@ -470,6 +473,15 @@ def _line_offsets(source: str) -> list:
     return offsets
 
 
+def _attached_item_lines(source: str, offset: int) -> range:
+    """The lines of the item an attribute at `offset` is attached to."""
+    attribute = source.find("#", offset)
+    if attribute == -1:
+        return range(0)
+    closing = _item_end(source, attribute)
+    return range(source.count("\n", 0, offset) + 1, source.count("\n", 0, closing) + 2)
+
+
 def test_line_range(source: str, raw: str) -> set:
     """Line numbers inside a `#[cfg(test)]` module or a `#[test]` function.
 
@@ -484,17 +496,8 @@ def test_line_range(source: str, raw: str) -> set:
     raw_lines = raw.split("\n")
     offsets = _line_offsets(source)
     for index, raw_line in enumerate(raw_lines):
-        if not TEST_ATTR_RE.match(raw_line):
-            continue
-        if index >= len(offsets):
-            continue
-        attribute = source.find("#", offsets[index])
-        if attribute == -1:
-            continue
-        closing = _item_end(source, attribute)
-        first = source.count("\n", 0, offsets[index]) + 1
-        last = source.count("\n", 0, closing) + 1
-        inside.update(range(first, last + 1))
+        if TEST_ATTR_RE.match(raw_line) and index < len(offsets):
+            inside.update(_attached_item_lines(source, offsets[index]))
     return inside
 
 

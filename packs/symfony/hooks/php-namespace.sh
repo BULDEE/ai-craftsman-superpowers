@@ -6,7 +6,7 @@
 # hooks/lib/config.sh, where the engine carried a composer.json reader that no
 # other language could use: a pack's knowledge of its own ecosystem belongs
 # to the pack. Requires jq, as the validators do.
-# craftsman-ignore: SH001
+# craftsman-ignore: SH001 (wrong: a sourced library runs under its caller's set -u)
 # =============================================================================
 
 # The LAYER rules used to look for "App\Domain" and "App\Infrastructure"

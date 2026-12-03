@@ -659,4 +659,25 @@ else
 fi
 rm -rf "$REG_DATA"
 
+# --- debt_function_lines has a consumer, and a bad value is refused ---
+echo ""
+echo "--- debt_function_lines is read by the debt gate ---"
+DEBT_DIR=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-debt-cap.XXXXXX")
+declared_bash=$(python3 "$ROOT_DIR/hooks/lib/lang_registry.py" "$ROOT_DIR/packs/bash/pack.yml" | awk -F'\t' '$1 == "bash" && $2 == "debt_function_lines" {print $3}')
+declared_python=$(python3 "$ROOT_DIR/hooks/lib/lang_registry.py" "$ROOT_DIR/packs/python/pack.yml" | awk -F'\t' '$1 == "python" && $2 == "debt_function_lines" {print $3}')
+if [[ "$declared_bash" == "30" && "$declared_python" == "25" ]]; then
+    log_pass "bash and python declare the limits their rules state (30 and 25)"
+else
+    log_fail "debt_function_lines declared" "bash='$declared_bash' python='$declared_python'"
+fi
+printf 'name: fake\nversion: "1"\nlanguages:\n  - id: fake\n    extensions: [fk]\n    debt_function_lines: abc\n' > "$DEBT_DIR/pack.yml"
+refused=$(python3 "$ROOT_DIR/hooks/lib/lang_registry.py" "$DEBT_DIR/pack.yml" 2>&1 >/dev/null)
+bad_rows=$(python3 "$ROOT_DIR/hooks/lib/lang_registry.py" "$DEBT_DIR/pack.yml" 2>/dev/null | grep -c debt_function_lines)
+if [[ "$refused" == *"debt_function_lines 'abc'"* && "$bad_rows" == "0" ]]; then
+    log_pass "a limit that is not a whole number is refused, by name, and not compiled"
+else
+    log_fail "bad debt limit" "stderr='$refused' rows=$bad_rows"
+fi
+rm -rf "$DEBT_DIR"
+
 test_summary

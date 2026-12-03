@@ -18,6 +18,20 @@ Usage:
   rule_baseline.py get <path> <rule> [--baseline FILE]     the recorded count, or 0
   rule_baseline.py counts <path> [--baseline FILE]         every count for one file, RULE=N
   rule_baseline.py record <report.json> [--baseline FILE]  fold a craftsman-ci report in
+
+Merging counts (_merged_rules). A mark that adopted the current count would
+absorb, as inherited, every violation added since it was taken: a second
+`craftsman-ci baseline` run, or the command wired into CI by mistake, would
+pardon new debt under a reason that says "the state this repository arrived
+in". A count that went down stays down, which is the ratchet direction.
+
+Tightening (_cmd_tighten). The structural half of the row tightens on every
+green pass (ratchet.py update); the rule half was written once, by
+`craftsman-ci baseline`, and never moved again. So a file whose debt was paid
+kept its count, and the same debt coming back was reported as "already present
+at the baseline" on the very write the ratchet refused as a regression. One
+row, one cadence: the counts follow the pass that observed them, downward
+only. A rule the pass did not mention was observed zero times.
 """
 
 from __future__ import annotations
@@ -158,14 +172,7 @@ _ADMITTED: list = []
 
 
 def _merged_rules(recorded: dict, rules: dict, admit_new: bool) -> dict:
-    """The lower of the two counts, never the newer.
-
-    A mark that adopted the current count would absorb, as inherited, every
-    violation added since it was taken: a second `craftsman-ci baseline` run, or
-    the command wired into CI by mistake, would pardon new debt under a reason
-    that says "the state this repository arrived in". A count that went down
-    stays down, which is the ratchet direction.
-    """
+    """The lower of the two counts, never the newer (see the module docstring)."""
     merged = {}
     for rule, count in rules.items():
         previous = recorded.get(rule)
@@ -176,11 +183,8 @@ def _merged_rules(recorded: dict, rules: dict, admit_new: bool) -> dict:
             # at the mark: a pack added later, a language newly declared.
             # Admitted only on a re-mark the user asked for by name.
             merged[rule] = count
-    for rule, previous in recorded.items():
-        # Fired at the mark, silent now: the debt was paid, and it is not
-        # granted back.
-        if rule not in merged and rule in rules:
-            merged[rule] = previous
+    # Fired at the mark, silent now: the debt was paid, and it is not granted back.
+    merged.update({rule: previous for rule, previous in recorded.items() if rule not in merged and rule in rules})
     return merged
 
 
@@ -194,6 +198,19 @@ def _admits_unmarked(key: str, admit_new: bool, first_mark: bool) -> bool:
         return True
     _ADMITTED.append(key)
     return admit_new
+
+
+def _entry_with_counts(entry, key: str, rules: dict, admit_new: bool, first_mark: bool):
+    """The row with its rule counts merged, or None when an unmarked file is not admitted."""
+    recorded = entry.get("rules") if isinstance(entry, dict) else None
+    if isinstance(recorded, dict):
+        entry["rules"] = _merged_rules(recorded, rules, admit_new)
+        return entry
+    if not _admits_unmarked(key, admit_new, first_mark):
+        return None
+    entry = entry if isinstance(entry, dict) else {"path": key}
+    entry["rules"] = rules
+    return entry
 
 
 def _merge_counts(entries: dict, counts: dict, admit_new: bool = False,
@@ -210,16 +227,22 @@ def _merge_counts(entries: dict, counts: dict, admit_new: bool = False,
         key = _key_for(path)
         if key is None:
             continue
-        entry = entries.get(key)
-        recorded = entry.get("rules") if isinstance(entry, dict) else None
-        if isinstance(recorded, dict):
-            entry["rules"] = _merged_rules(recorded, rules, admit_new)
-        else:
-            if not _admits_unmarked(key, admit_new, first_mark):
-                continue
-            entry = entry if isinstance(entry, dict) else {"path": key}
-            entry["rules"] = rules
-        entries[key] = entry
+        entry = _entry_with_counts(entries.get(key), key, rules, admit_new, first_mark)
+        if entry is not None:
+            entries[key] = entry
+
+
+def _recorded_rules(args) -> dict:
+    """The `rules` counts the baseline holds for the file named first, {} when it holds none."""
+    if "--baseline" not in args:
+        anchor = _anchor_for_file(args[0])
+        if anchor is not None:
+            set_project_root(anchor)
+    entries = load_baseline(_baseline_path(args))
+    key = _key_for(args[0])
+    entry = entries.get(key) if key is not None else None
+    rules = entry.get("rules") if isinstance(entry, dict) else None
+    return rules if isinstance(rules, dict) else {}
 
 
 def _cmd_counts(args) -> int:
@@ -232,16 +255,7 @@ def _cmd_counts(args) -> int:
     """
     if not args:
         return 1
-    if "--baseline" not in args:
-        anchor = _anchor_for_file(args[0])
-        if anchor is not None:
-            set_project_root(anchor)
-    entries = load_baseline(_baseline_path(args))
-    key = _key_for(args[0])
-    entry = entries.get(key) if key is not None else None
-    rules = entry.get("rules") if isinstance(entry, dict) else None
-    if not isinstance(rules, dict):
-        return 0
+    rules = _recorded_rules(args)
     for rule in sorted(rules):
         count = rules[rule]
         if isinstance(count, int) and count >= 0:
@@ -367,16 +381,7 @@ def _row_for(args: list):
 
 
 def _cmd_tighten(args) -> int:
-    """`tighten <file> [RULE=COUNT ...]`: a green pass moves the rule counts.
-
-    The structural half of the row tightens on every green pass (ratchet.py
-    update); the rule half was written once, by `craftsman-ci baseline`, and
-    never moved again. So a file whose debt was paid kept its count, and the
-    same debt coming back was reported as "already present at the baseline"
-    on the very write the ratchet refused as a regression. One row, one
-    cadence: the counts follow the pass that observed them, downward only.
-    A rule the pass did not mention was observed zero times.
-    """
+    """`tighten <file> [RULE=COUNT ...]`: a green pass moves the rule counts (see the module docstring)."""
     if not args:
         sys.stderr.write("rule_baseline: tighten needs a file\n")
         return 1
