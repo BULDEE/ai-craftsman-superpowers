@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.26.0] - 2026-12-04
+
 ### Added
 - A technical-debt evaluation stack, per language (`scripts/debt_gate.py`).
   A pack declares `debt_function_lines` under a language, the longest function
