@@ -310,6 +310,23 @@ def check_syntax(path: str) -> int:
     return 0
 
 
+def _print_checks(tree: ast.Module | None) -> None:
+    """Every AST check's findings, each line prefixed with its rule; none when the file did not parse."""
+    for check_name, check in CHECKS.items() if tree is not None else ():
+        rule = check_name.upper().replace("_", "-")
+        for message in check(tree):
+            print(f"{rule}|{message}")
+
+
+def _short_names_in(path: str) -> list:
+    """PY001's findings, none when the file cannot be tokenised."""
+    try:
+        with open(path, encoding="utf-8", errors="ignore") as handle:
+            return list(short_names(handle.read()))
+    except (tokenize.TokenError, IndentationError, SyntaxError):
+        return []
+
+
 def run_pack(path: str) -> int:
     """Every Python rule in one interpreter start (#155): PY008 first, and on a
     file that does not parse, PY008 alone, as the validator did with two
@@ -323,18 +340,10 @@ def run_pack(path: str) -> int:
     tree = _parse(path)
     if tree is None:
         return 0
-    try:
-        with open(path, encoding="utf-8", errors="ignore") as handle:
-            names = list(short_names(handle.read()))
-    except (tokenize.TokenError, IndentationError, SyntaxError):
-        names = []
-    for line_number, name in names:
+    for line_number, name in _short_names_in(path):
         print(f"PY001|line {line_number}: name '{name}' is one or two characters"
               " - use a descriptive name")
-    for check_name, check in CHECKS.items():
-        rule = check_name.upper().replace("_", "-")
-        for message in check(tree):
-            print(f"{rule}|{message}")
+    _print_checks(tree)
     return 0
 
 
@@ -347,11 +356,7 @@ def main(argv: list[str]) -> int:
     if argv[1] == "pack":
         return run_pack(argv[2])
     if argv[1] == "all":
-        tree = _parse(argv[2])
-        for name, check in CHECKS.items() if tree is not None else ():
-            rule = name.upper().replace("_", "-")
-            for message in check(tree):
-                print(f"{rule}|{message}")
+        _print_checks(_parse(argv[2]))
         return 0
     if argv[1] not in CHECKS:
         print(f"usage: {argv[0]} <syntax|pack|all|{'|'.join(CHECKS)}> <file>", file=sys.stderr)

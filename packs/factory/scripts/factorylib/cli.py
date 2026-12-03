@@ -68,6 +68,14 @@ def _option(arguments: list[str], name: str) -> str:
     return arguments[arguments.index(name) + 1] if name in arguments and arguments.index(name) + 1 < len(arguments) else ''
 
 
+def _print_init_summary(target: Path, jobs: Jobs, settings: dict) -> None:
+    print(f'config: {target}')
+    print(f'queue: {settings["kind"]}' + (f' ({settings["linear"]["transport"]})' if settings['kind'] == 'linear' else ''))
+    print(f'base branch: {jobs.base}')
+    print('checks: ' + (' ; '.join(jobs.config['checks']) or 'NONE - the gate fails every job until `checks` is filled'))
+    print('setup: ' + (' ; '.join(jobs.config['setup']) or 'none (add the commands a fresh checkout needs)'))
+
+
 def command_init(repo: Path, arguments: list[str]) -> int:
     target = state_dir(repo) / 'config.json'
     kind = _option(arguments, '--queue') or 'github'
@@ -86,11 +94,7 @@ def command_init(repo: Path, arguments: list[str]) -> int:
     jobs.queue.ensure_labels([settings['label'], settings['needs_info_label'], settings['needs_human_label']])
     jobs.forge.ensure_labels()
     page.register(repo)
-    print(f'config: {target}')
-    print(f'queue: {settings["kind"]}' + (f' ({settings["linear"]["transport"]})' if settings['kind'] == 'linear' else ''))
-    print(f'base branch: {jobs.base}')
-    print('checks: ' + (' ; '.join(jobs.config['checks']) or 'NONE - the gate fails every job until `checks` is filled'))
-    print('setup: ' + (' ; '.join(jobs.config['setup']) or 'none (add the commands a fresh checkout needs)'))
+    _print_init_summary(target, jobs, settings)
     return 0
 
 

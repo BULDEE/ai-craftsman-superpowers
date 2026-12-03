@@ -78,6 +78,13 @@ def _emit(concept_id: str, fields: dict) -> None:
     print(f"{concept_id}\t{fields.get('title', concept_id)}")
 
 
+def _emit_matching(bundle: Path, key: str, needle: str) -> None:
+    for concept_id, fields in _concepts(bundle):
+        values = fields.get(key, [])
+        if isinstance(values, list) and needle in values:
+            _emit(concept_id, fields)
+
+
 def main() -> None:
     if len(sys.argv) < 3:
         print(__doc__, file=sys.stderr)
@@ -100,10 +107,7 @@ def main() -> None:
     if key is None:
         print(f"unknown command: {command}", file=sys.stderr)
         sys.exit(1)
-    for concept_id, fields in _concepts(bundle):
-        values = fields.get(key, [])
-        if isinstance(values, list) and needle in values:
-            _emit(concept_id, fields)
+    _emit_matching(bundle, key, needle)
 
 
 if __name__ == "__main__":
