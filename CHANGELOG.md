@@ -23,6 +23,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The planned merge of the mirror, targets and hold helpers (CR-355) was
   dropped: the last two only run on the refusal path.
 
+### Removed
+- WARN-PHP001 and WARN-TS001 (#154). Both counted parameters a second time
+  after PARAM001: 137 of 143 files fired both on the maintainer's database,
+  2,292 redundant findings in 30 days. The TypeScript one read the text after
+  `=>`, so it fired on a call such as `run(() => (a, b, c, d))` and never on
+  an arrow function. A `.craft-config.yml` that names either id can drop the
+  line, PARAM001 carries the rule. PARAM001 still does not see an arrow
+  function whose body has no braces.
+
 ### Fixed
 - SEC001 refuses a hardcoded secret in Go, Rust and Bash sources (#149).
   `rules/core.yml` says security holds in every language, and only the

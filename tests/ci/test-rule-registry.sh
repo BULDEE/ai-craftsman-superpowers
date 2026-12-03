@@ -108,7 +108,7 @@ source "$ROOT_DIR/hooks/lib/config.sh"
 source "$ROOT_DIR/hooks/lib/rules-engine.sh"
 rules_init "$WORK/project" "$HOME/.claude"
 
-control_sev=$(rules_severity "WARN-PHP001" 2>/dev/null)
+control_sev=$(rules_severity "PHP005" 2>/dev/null)
 if [[ "$control_sev" == "warn" ]]; then
     log_pass "control: a shipped advisory rule resolves to warn"
 
@@ -121,7 +121,7 @@ if [[ "$control_sev" == "warn" ]]; then
     fi
 else
     log_fail "control: advisory resolution is broken" \
-        "WARN-PHP001 resolved to '${control_sev}', expected warn"
+        "PHP005 resolved to '${control_sev}', expected warn"
 fi
 
 echo ""

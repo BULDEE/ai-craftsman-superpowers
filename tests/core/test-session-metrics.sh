@@ -160,7 +160,7 @@ echo "$(( $(date +%s) - 90 ))" > "$CLAUDE_PLUGIN_DATA/session-start-ts-abc"
 # recording them is bound to the session its payload names, so the tally is
 # that session's file (CRAFTSMAN_SESSION_ID is what session_files_bind sets).
 CRAFTSMAN_SESSION_ID=abc metrics_record_violation "PHP003" "src/**/*.php" "critical" 1 0 2>/dev/null
-CRAFTSMAN_SESSION_ID=abc metrics_record_violation "WARN-PHP001" "src/**/*.php" "warning" 0 0 2>/dev/null
+CRAFTSMAN_SESSION_ID=abc metrics_record_violation "PARAM001" "src/**/*.php" "warning" 0 0 2>/dev/null
 
 run_session_metrics '{"session_id":"abc","cwd":"/tmp","hook_event_name":"SessionEnd","reason":"other"}' > /dev/null 2>&1
 
