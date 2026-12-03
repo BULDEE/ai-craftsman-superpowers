@@ -7,16 +7,24 @@ the test suite. Here they are lintable, testable and callable from one line of
 shell.
 
 Usage: python_ast_checks.py <check> <file>
-where <check> is one of: py003, py005, py006, py007, warn_py001, sec002,
-sec003, all, syntax.
+where <check> is one of: py002, py003, py005, py006, py007, warn_py001,
+god001, nest001, sec002, sec003, all, syntax, pack. `pack` is what the
+validator calls: PY008, PY001 and every check above in one start.
 `all` runs every check in one interpreter start and prefixes each message
 with its rule (`PY003|line 5: ...`): the validator reads it once per file.
 """
 from __future__ import annotations
 
 import ast
+import contextlib
+import io
+import os
 import re
 import sys
+import tokenize
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from python_names import short_names  # noqa: E402
 
 
 def _parse(path: str) -> ast.Module | None:
@@ -225,6 +233,50 @@ def check_sec002(tree: ast.Module) -> list[str]:
     return []
 
 
+def check_py002(tree: ast.Module) -> list[str]:
+    """A function past 25 lines, the limit packs/python/pack.yml states."""
+    messages = []
+    for node in ast.walk(tree):
+        if isinstance(node, _FUNCTIONS):
+            body_lines = node.end_lineno - node.lineno
+            if body_lines > 25:
+                messages.append(f"line {node.lineno}: function {node.name}() is {body_lines}"
+                                " lines - consider extracting")
+    return messages
+
+
+def check_god001(tree: ast.Module) -> list[str]:
+    """A class spanning more than 300 lines."""
+    messages = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ClassDef):
+            span = (node.end_lineno or node.lineno) - node.lineno
+            if span > 300:
+                messages.append(f"line {node.lineno}: class {node.name} spans {span} lines"
+                                " (max 300): too many responsibilities, extract collaborators")
+    return messages
+
+
+_CONTROL = (ast.If, ast.For, ast.While, ast.With, ast.AsyncFor, ast.AsyncWith, ast.Try)
+
+
+def _depth(node: ast.AST, level: int = 0) -> int:
+    here = level + 1 if isinstance(node, _CONTROL) else level
+    return max([here, *(_depth(child, here) for child in ast.iter_child_nodes(node))])
+
+
+def check_nest001(tree: ast.Module) -> list[str]:
+    """Control flow nested three levels deep inside a function."""
+    messages = []
+    for node in ast.walk(tree):
+        if isinstance(node, _FUNCTIONS):
+            deepest = max((_depth(child) for child in ast.iter_child_nodes(node)), default=0)
+            if deepest >= 3:
+                messages.append(f"line {node.lineno}: function {node.name}() nests control flow"
+                                f" {deepest} levels deep: extract a method or use guard clauses")
+    return messages
+
+
 CHECKS = {
     "py003": check_py003,
     "py005": check_py005,
@@ -233,6 +285,9 @@ CHECKS = {
     "warn_py001": check_warn_py001,
     "sec002": check_sec002,
     "sec003": check_sec003,
+    "py002": check_py002,
+    "god001": check_god001,
+    "nest001": check_nest001,
 }
 
 
@@ -255,12 +310,42 @@ def check_syntax(path: str) -> int:
     return 0
 
 
+def run_pack(path: str) -> int:
+    """Every Python rule in one interpreter start (#155): PY008 first, and on a
+    file that does not parse, PY008 alone, as the validator did with two
+    processes. Then PY001 from python_names and every AST check, each line
+    prefixed with its rule."""
+    with contextlib.redirect_stdout(io.StringIO()) as verdict:
+        status = check_syntax(path)
+    if status != 0:
+        print(f"PY008|{verdict.getvalue().strip()}")
+        return 0
+    tree = _parse(path)
+    if tree is None:
+        return 0
+    try:
+        with open(path, encoding="utf-8", errors="ignore") as handle:
+            names = list(short_names(handle.read()))
+    except (tokenize.TokenError, IndentationError, SyntaxError):
+        names = []
+    for line_number, name in names:
+        print(f"PY001|line {line_number}: name '{name}' is one or two characters"
+              " - use a descriptive name")
+    for check_name, check in CHECKS.items():
+        rule = check_name.upper().replace("_", "-")
+        for message in check(tree):
+            print(f"{rule}|{message}")
+    return 0
+
+
 def main(argv: list[str]) -> int:
     if len(argv) != 3:
-        print(f"usage: {argv[0]} <syntax|all|{'|'.join(CHECKS)}> <file>", file=sys.stderr)
+        print(f"usage: {argv[0]} <syntax|pack|all|{'|'.join(CHECKS)}> <file>", file=sys.stderr)
         return 2
     if argv[1] == "syntax":
         return check_syntax(argv[2])
+    if argv[1] == "pack":
+        return run_pack(argv[2])
     if argv[1] == "all":
         tree = _parse(argv[2])
         for name, check in CHECKS.items() if tree is not None else ():
@@ -269,7 +354,7 @@ def main(argv: list[str]) -> int:
                 print(f"{rule}|{message}")
         return 0
     if argv[1] not in CHECKS:
-        print(f"usage: {argv[0]} <syntax|all|{'|'.join(CHECKS)}> <file>", file=sys.stderr)
+        print(f"usage: {argv[0]} <syntax|pack|all|{'|'.join(CHECKS)}> <file>", file=sys.stderr)
         return 2
     tree = _parse(argv[2])
     if tree is None:
