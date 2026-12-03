@@ -160,20 +160,29 @@ def gate_relpath(root: str, host: str) -> str:
     return declared if isinstance(declared, str) else ""
 
 
-def _write_gate(output: str, payload: dict) -> None:
+def _refuse_symlinks(output: str, directory: str) -> None:
     # A symlinked gate or gate directory is refused, never followed: a project
     # that ships .grok/hooks/craftsman.json as a link would otherwise turn the
     # export into a write anywhere its author chose.
-    directory = os.path.dirname(os.path.abspath(output)) or "."
     for path in (output, directory):
         if os.path.islink(path):
             raise SystemExit(f"refusing to write the gate through a symlink: {path}")
+
+
+def _gate_mode(output: str) -> int:
+    """The mode the gate already has, or the one a new file gets under the umask."""
+    if os.path.exists(output):
+        return os.stat(output).st_mode & 0o777
+    umask = os.umask(0)
+    os.umask(umask)
+    return 0o644 & ~umask
+
+
+def _write_gate(output: str, payload: dict) -> None:
+    directory = os.path.dirname(os.path.abspath(output)) or "."
+    _refuse_symlinks(output, directory)
     os.makedirs(directory, exist_ok=True)
-    mode = os.stat(output).st_mode & 0o777 if os.path.exists(output) else None
-    if mode is None:
-        umask = os.umask(0)
-        os.umask(umask)
-        mode = 0o644 & ~umask
+    mode = _gate_mode(output)
     descriptor, temporary = tempfile.mkstemp(dir=directory, prefix=".craftsman-gate-")
     try:
         with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
@@ -187,6 +196,20 @@ def _write_gate(output: str, payload: dict) -> None:
         raise
 
 
+def _hooks_for(root: str, loaded: set, data: str, facts: dict) -> dict:
+    """The manifest's hooks that this host loads, as the gate file lists them."""
+    with open(os.path.join(root, "hooks", "hooks.json"), encoding="utf-8") as handle:
+        manifest = json.load(handle)
+    hooks = {}
+    for event, groups in manifest.get("hooks", {}).items():
+        if loaded and event not in loaded:
+            continue
+        kept = _groups(groups, root, data, facts)
+        if kept:
+            hooks[event] = kept
+    return hooks
+
+
 def main() -> int:
     if len(sys.argv) >= 4 and sys.argv[1] == "--gate-rel":
         print(gate_relpath(sys.argv[2], sys.argv[3]))
@@ -197,17 +220,7 @@ def main() -> int:
     host, root, output = sys.argv[1:4]
     row = _row(root, host)
     facts = _export_facts(row, host)
-    data = _data_dir(facts)
-    with open(os.path.join(root, "hooks", "hooks.json"), encoding="utf-8") as handle:
-        manifest = json.load(handle)
-    loaded = set(row.get("events_loaded") or ())
-    hooks = {}
-    for event, groups in manifest.get("hooks", {}).items():
-        if loaded and event not in loaded:
-            continue
-        kept = _groups(groups, root, data, facts)
-        if kept:
-            hooks[event] = kept
+    hooks = _hooks_for(root, set(row.get("events_loaded") or ()), _data_dir(facts), facts)
     _write_gate(output, {"craftsman": _marker(root), "hooks": hooks})
     handlers = sum(len(group["hooks"]) for groups in hooks.values() for group in groups)
     print(f"wrote {handlers} handler(s) on {len(hooks)} event(s) to {output}")

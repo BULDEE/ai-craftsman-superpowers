@@ -106,6 +106,16 @@ def _dispatch_yaml_line(
     return in_rules, new_rule, new_props
 
 
+def _content_lines(file_path: str):
+    """Each line that carries content, with its indentation: blanks and comments are skipped."""
+    with open(file_path, "r") as f:
+        for raw_line in f:
+            line = raw_line.rstrip("\n\r")
+            stripped = line.lstrip()
+            if stripped and not stripped.startswith("#"):
+                yield stripped, len(line) - len(stripped)
+
+
 def parse_line_by_line(file_path: str) -> dict:
     """Fallback line-by-line parser when PyYAML is not available."""
     result: dict = {}
@@ -114,17 +124,11 @@ def parse_line_by_line(file_path: str) -> dict:
     current_rule: str | None = None
     current_rule_props: dict = {}
 
-    with open(file_path, "r") as f:
-        for raw_line in f:
-            line = raw_line.rstrip("\n\r")
-            stripped = line.lstrip()
-            if not stripped or stripped.startswith("#"):
-                continue
-            indent = len(line) - len(stripped)
-            in_rules, current_rule, current_rule_props = _dispatch_yaml_line(
-                stripped, indent, in_rules, result, rules,
-                current_rule, current_rule_props,
-            )
+    for stripped, indent in _content_lines(file_path):
+        in_rules, current_rule, current_rule_props = _dispatch_yaml_line(
+            stripped, indent, in_rules, result, rules,
+            current_rule, current_rule_props,
+        )
 
     _flush_rule(rules, current_rule, current_rule_props)
     if rules:
