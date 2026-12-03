@@ -156,7 +156,7 @@
 {"complexity":2,"ignores":0,"instrument":3,"max_fn_lines":8,"path":"hooks/lib/skill-frontmatter.sh"},
 {"complexity":5,"ignores":0,"instrument":3,"max_fn_lines":17,"path":"hooks/lib/static-analysis.sh","reason":"CR-174: a crash or a stopped run is reported as ANALYSER001 (sa_declare_incomplete), with its witnesses"},
 {"complexity":7,"ignores":1,"instrument":3,"max_fn_lines":16,"path":"hooks/lib/structural.sh","reason":"the dialect is read over the known registry, which autoinits in a validator-only harness (CR-108)"},
-{"complexity":15,"ignores":1,"instrument":3,"max_fn_lines":36,"path":"hooks/lib/structural_metrics.py","reason":"the engine holds no list of languages (CR-108): registry consumers replace the literals"},
+{"complexity":6,"ignores":1,"instrument":3,"max_fn_lines":25,"path":"hooks/lib/structural_metrics.py","reason":"the engine holds no list of languages (CR-108): registry consumers replace the literals"},
 {"complexity":4,"ignores":0,"instrument":3,"max_fn_lines":14,"path":"hooks/lib/test_scope.py"},
 {"complexity":6,"ignores":0,"instrument":3,"max_fn_lines":18,"path":"hooks/lib/tool_result.py","reason":"CR-255: the decoder carries what the command printed, read for what a runner says about the tests it ran"},
 {"complexity":7,"ignores":0,"instrument":3,"max_fn_lines":22,"path":"hooks/lib/tooling_detect.py"},
