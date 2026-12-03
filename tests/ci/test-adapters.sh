@@ -680,6 +680,43 @@ for provider in github gitlab bitbucket jenkins generic; do
     fi
 done
 
+# Bitbucket: the request each path sends (#159). A stand-in curl records the
+# method and the URL, and answers the comment listing with the gate's own
+# earlier comment or with none.
+bb_request() { # <existing id or empty>: prints "METHOD URL" of the write
+    local existing="$1" log="$TEMP_DIR/bb-curl.log"
+    : > "$log"
+    (
+        source "$ADAPTER_BASE"; adapter_load bitbucket >/dev/null
+        export BITBUCKET_WORKSPACE=ws BITBUCKET_REPO_SLUG=repo BITBUCKET_PR_ID=5 BITBUCKET_TOKEN=tok
+        curl() {
+            if [[ "$*" == *"-X"* ]]; then
+                local method="" url="" arg prev=""
+                for arg in "$@"; do
+                    [[ "$prev" == "-X" ]] && method="$arg"
+                    url="$arg"; prev="$arg"
+                done
+                printf '%s %s\n' "$method" "$url" >> "$log"
+            elif [[ -n "$existing" ]]; then
+                printf '{"values":[{"id":%s,"content":{"raw":"Craftsman Quality Gate -- Passed"}}]}' "$existing"
+            else
+                printf '{"values":[]}'
+            fi
+            return 0
+        }
+        adapter_comment "$TEMP_DIR/clean-report.json" >/dev/null 2>&1
+    )
+    cat "$log"
+}
+bb_new=$(bb_request "")
+bb_edit=$(bb_request "77")
+[[ "$bb_new" == "POST https://api.bitbucket.org/2.0/repositories/ws/repo/pullrequests/5/comments" ]] \
+    && log_pass "bitbucket: a first run POSTs a new comment on the pull request" \
+    || log_fail "bitbucket first comment" "sent: $bb_new"
+[[ "$bb_edit" == "PUT https://api.bitbucket.org/2.0/repositories/ws/repo/pullrequests/5/comments/77" ]] \
+    && log_pass "bitbucket: a rerun PUTs over the gate's own earlier comment" \
+    || log_fail "bitbucket rerun comment" "sent: $bb_edit"
+
 # =============================================================================
 # 10. Contract parity (static, auto-discovered)
 # -----------------------------------------------------------------------------

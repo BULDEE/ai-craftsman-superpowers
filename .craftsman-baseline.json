@@ -80,7 +80,7 @@
 {"complexity":1,"ignores":0,"instrument":3,"max_fn_lines":1,"path":"benchmarks/outcome/tasks/t10-sorted-listing-bug/check.mjs"},
 {"complexity":1,"ignores":0,"instrument":3,"max_fn_lines":23,"path":"benchmarks/outcome/tasks/t10-sorted-listing-bug/solution/src/catalog/infrastructure/in-memory-product-repository.ts"},
 {"complexity":6,"ignores":0,"instrument":3,"max_fn_lines":29,"path":"ci/adapters/adapter.sh","reason":"CR-211: the comment heading asks adapter_compute_exit for its status"},
-{"complexity":8,"ignores":0,"instrument":3,"max_fn_lines":52,"path":"ci/adapters/bitbucket.sh"},
+{"complexity":8,"ignores":0,"instrument":3,"max_fn_lines":25,"path":"ci/adapters/bitbucket.sh"},
 {"complexity":3,"ignores":0,"instrument":3,"max_fn_lines":24,"path":"ci/adapters/checkstyle_report.py"},
 {"complexity":2,"ignores":0,"instrument":3,"max_fn_lines":14,"path":"ci/adapters/generic.sh"},
 {"complexity":4,"ignores":0,"instrument":3,"max_fn_lines":23,"path":"ci/adapters/github.sh"},

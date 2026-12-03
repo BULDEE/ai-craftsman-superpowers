@@ -169,31 +169,17 @@ _bb_put_annotations() {
     fi
 }
 
-adapter_comment() {
-    local report_file="$1"
+# The comments endpoint of the pull request under review, from the variables
+# Bitbucket Pipelines provides.
+_bb_comments_url() {
+    printf 'https://api.bitbucket.org/2.0/repositories/%s/%s/pullrequests/%s/comments' \
+        "$BITBUCKET_WORKSPACE" "$BITBUCKET_REPO_SLUG" "$BITBUCKET_PR_ID"
+}
 
-    [[ ! -f "$report_file" ]] && return 0
-
-    local workspace="${BITBUCKET_WORKSPACE:-}"
-    local repo_slug="${BITBUCKET_REPO_SLUG:-}"
-    local pr_id="${BITBUCKET_PR_ID:-}"
-    local token="${BITBUCKET_TOKEN:-}"
-    local api_url="https://api.bitbucket.org/2.0"
-
-    if [[ -z "$workspace" || -z "$repo_slug" || -z "$pr_id" || -z "$token" ]]; then
-        echo "Warning: Bitbucket PR vars not set, skipping PR comment" >&2
-        adapter_format_comment "$report_file"
-        return 0
-    fi
-
-    local comment_body
-    comment_body=$(adapter_format_comment "$report_file")
-
-    local existing_comment_id
-    existing_comment_id=$(curl -sf \
-        -H "Authorization: Bearer ${token}" \
-        "${api_url}/repositories/${workspace}/${repo_slug}/pullrequests/${pr_id}/comments" \
-        2>/dev/null | python3 -c "
+# The id of the gate's own earlier comment on the pull request, empty when
+# there is none, so a rerun edits it instead of stacking a second.
+_bb_find_comment_id() { # <token>
+    curl -sf -H "Authorization: Bearer ${1}" "$(_bb_comments_url)" 2>/dev/null | python3 -c "
 import json, sys
 data = json.load(sys.stdin)
 for c in data.get('values', []):
@@ -201,25 +187,41 @@ for c in data.get('values', []):
     if 'Craftsman Quality Gate' in content:
         print(c['id'])
         break
-" 2>/dev/null)
+" 2>/dev/null
+}
 
-    if [[ -n "$existing_comment_id" ]]; then
-        curl -sf \
-            -X PUT \
-            -H "Authorization: Bearer ${token}" \
-            -H "Content-Type: application/json" \
-            --data "$(python3 -c "import json,sys; print(json.dumps({'content':{'raw':sys.stdin.read()}}))" <<< "$comment_body")" \
-            "${api_url}/repositories/${workspace}/${repo_slug}/pullrequests/${pr_id}/comments/${existing_comment_id}" \
-            >/dev/null 2>&1
-    else
-        curl -sf \
-            -X POST \
-            -H "Authorization: Bearer ${token}" \
-            -H "Content-Type: application/json" \
-            --data "$(python3 -c "import json,sys; print(json.dumps({'content':{'raw':sys.stdin.read()}}))" <<< "$comment_body")" \
-            "${api_url}/repositories/${workspace}/${repo_slug}/pullrequests/${pr_id}/comments" \
-            >/dev/null 2>&1
+# Create the comment, or replace the one a previous run left.
+_bb_send_comment() { # <token> <body> <existing id or empty>
+    local token="$1" body="$2" existing_id="$3" method=POST url
+    url="$(_bb_comments_url)"
+    if [[ -n "$existing_id" ]]; then
+        method=PUT
+        url="${url}/${existing_id}"
     fi
+    curl -sf \
+        -X "$method" \
+        -H "Authorization: Bearer ${token}" \
+        -H "Content-Type: application/json" \
+        --data "$(python3 -c "import json,sys; print(json.dumps({'content':{'raw':sys.stdin.read()}}))" <<< "$body")" \
+        "$url" \
+        >/dev/null 2>&1
+}
+
+adapter_comment() {
+    local report_file="$1"
+
+    [[ ! -f "$report_file" ]] && return 0
+
+    if [[ -z "${BITBUCKET_WORKSPACE:-}" || -z "${BITBUCKET_REPO_SLUG:-}" \
+        || -z "${BITBUCKET_PR_ID:-}" || -z "${BITBUCKET_TOKEN:-}" ]]; then
+        echo "Warning: Bitbucket PR vars not set, skipping PR comment" >&2
+        adapter_format_comment "$report_file"
+        return 0
+    fi
+
+    local comment_body
+    comment_body=$(adapter_format_comment "$report_file")
+    _bb_send_comment "$BITBUCKET_TOKEN" "$comment_body" "$(_bb_find_comment_id "$BITBUCKET_TOKEN")"
 }
 
 adapter_exit() {
