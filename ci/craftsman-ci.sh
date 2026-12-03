@@ -443,50 +443,57 @@ _parse_yml_value() {
 }
 
 # craftsman-ignore: SH002 (debt: config resolution is one long sequence, until: it is split into steps)
-_resolve_config() {
-    # The rules engine is the only authority here. A self-contained parser used
-    # to stand in when it could not be sourced; that state now exits 2
-    # (_ci_source_engine), and a second table for strictness is exactly the
-    # duplication #37 removed from the severity path.
-    local project_dir="$PWD"
+# stderr is suppressed on rules_init for the same reason it is on pack_loader_init
+# and sa_analyze_file: the adapters redirect this command's stderr into
+# the JSON report file, so a single warning makes the report unparseable.
+# rules-engine warns on any malformed custom rule, and .craft-config.yml
+# is supplied by the repository under audit - so leaving stderr on let a
+# pull request corrupt its own report and take the gate green with it.
+#
+# The rules engine is the only authority here. A self-contained parser used
+# to stand in when it could not be sourced; that state now exits 2
+# (_ci_source_engine), and a second table for strictness is exactly the
+# duplication #37 removed from the severity path.
+_ci_init_rules() {
     local global_dir
     global_dir=$(rules_global_dir)
-
-    # stderr is suppressed here for the same reason it is on pack_loader_init
-    # and sa_analyze_file: the adapters redirect this command's stderr into
-    # the JSON report file, so a single warning makes the report unparseable.
-    # rules-engine warns on any malformed custom rule, and .craft-config.yml
-    # is supplied by the repository under audit - so leaving stderr on let a
-    # pull request corrupt its own report and take the gate green with it.
-    rules_init "$project_dir" "$global_dir" 2>/dev/null
+    rules_init "$PWD" "$global_dir" 2>/dev/null
 
     # If --config was passed explicitly, feed it to the rules engine
     # (rules_init only looks for .craft-config.yml by convention name)
     if [[ -n "$CONFIG_FILE" && -f "$CONFIG_FILE" ]]; then
         _rules_parse_config "$CONFIG_FILE" "project"
     fi
-
-    # Sync STRICTNESS from engine
     STRICTNESS="$_RULES_STRICTNESS"
+}
 
-    # Stack: rules engine doesn't manage stack, so parse it ourselves
+# Stack: rules engine doesn't manage stack, so parse it ourselves
+_ci_stack_from_config() {
     local config_path=""
     if [[ -n "$CONFIG_FILE" ]]; then
         config_path="$CONFIG_FILE"
     elif [[ -f "$PWD/.craft-config.yml" ]]; then
         config_path="$PWD/.craft-config.yml"
     fi
+    [[ -n "$config_path" && -f "$config_path" ]] || return 0
+    local yml_stack
+    yml_stack=$(_parse_yml_value "stack" "$config_path")
+    [[ -n "$yml_stack" ]] && STACK="$yml_stack"
+    return 0
+}
 
-    if [[ -n "$config_path" && -f "$config_path" ]]; then
-        local yml_stack
-        yml_stack=$(_parse_yml_value "stack" "$config_path")
-        [[ -n "$yml_stack" ]] && STACK="$yml_stack"
-    fi
-
-    # Env var overrides, in the spelling Claude Code exports first
-    # (CLAUDE_PLUGIN_OPTION_<KEY>, uppercased), then the plugin's own
+# Env var overrides, in the spelling Claude Code exports first
+# (CLAUDE_PLUGIN_OPTION_<KEY>, uppercased), then the plugin's own
+_ci_env_overrides() {
     _ci_opt="${CLAUDE_PLUGIN_OPTION_STRICTNESS:-${CLAUDE_PLUGIN_OPTION_strictness:-}}"; [[ -n "$_ci_opt" ]] && STRICTNESS="$_ci_opt"
     _ci_opt="${CLAUDE_PLUGIN_OPTION_STACK:-${CLAUDE_PLUGIN_OPTION_stack:-}}"; [[ -n "$_ci_opt" ]] && STACK="$_ci_opt"
+    return 0
+}
+
+_resolve_config() {
+    _ci_init_rules
+    _ci_stack_from_config
+    _ci_env_overrides
 }
 # block|warn|ignore for this rule on this file, the same three values the hook
 # resolves. It used to be a boolean, which collapsed "ignore" into "warn": a
@@ -1248,13 +1255,7 @@ _rebuild_registry_for_stack() {
     pack_loader_init 2>/dev/null || true
 }
 
-main() {
-    _resolve_config
-    _rebuild_registry_for_stack
-    apply_changed_only
-    scan_paths
-    _debt_ledger
-
+_emit_report() {
     case "$FORMAT" in
         json)  output_json ;;
         text)  output_text ;;
@@ -1263,16 +1264,16 @@ main() {
             exit 2
             ;;
     esac
+}
 
-    local total_violations=${#V_FILES[@]}
-    local total_warnings=${#W_FILES[@]}
-
-    # A gate that opened no file has not passed, it has not run. Reporting
-    # clean on files_scanned=0 is the failure mode secrets-scan.sh already
-    # guards with assert_scanner_is_live, and this pipeline had no equivalent:
-    # any repository whose sources sit outside the default roots got a green
-    # build with nothing inspected.
-    if [[ $FILES_DISCOVERED -eq 0 && "$CHANGED_NONE" == true ]]; then
+# A gate that opened no file has not passed, it has not run. Reporting
+# clean on files_scanned=0 is the failure mode secrets-scan.sh already
+# guards with assert_scanner_is_live, and this pipeline had no equivalent:
+# any repository whose sources sit outside the default roots got a green
+# build with nothing inspected.
+_refuse_empty_scan() {
+    [[ $FILES_DISCOVERED -eq 0 ]] || return 0
+    if [[ "$CHANGED_NONE" == true ]]; then
         # The one empty scan that is a true statement: nothing differs from the
         # base, so there is nothing to validate. Said explicitly, because a
         # silent green here would be indistinguishable from a filter that
@@ -1283,25 +1284,31 @@ main() {
         [[ "$FORMAT" != "json" ]] && echo "craftsman-ci: --changed-only found no file differing from ${CHANGED_BASE_RESOLVED}. Nothing to validate."
         exit 0
     fi
+    {
+        echo "craftsman-ci: no source file was found, so this is not a pass."
+        echo "  scanned: ${SCAN_PATHS[*]}"
+        echo "  stack:   ${STACK}"
+        echo "  languages: $(lang_registered | tr '\n' ' ')"
+        echo "  Pass the source paths explicitly, or set stack: in .craft-config.yml."
+    } >&2
+    exit 2
+}
 
-    if [[ $FILES_DISCOVERED -eq 0 ]]; then
-        {
-            echo "craftsman-ci: no source file was found, so this is not a pass."
-            echo "  scanned: ${SCAN_PATHS[*]}"
-            echo "  stack:   ${STACK}"
-            echo "  languages: $(lang_registered | tr '\n' ' ')"
-            echo "  Pass the source paths explicitly, or set stack: in .craft-config.yml."
-        } >&2
-        exit 2
-    fi
+main() {
+    _resolve_config
+    _rebuild_registry_for_stack
+    apply_changed_only
+    scan_paths
+    _debt_ledger
+    _emit_report
+    _refuse_empty_scan
 
-    if [[ $total_violations -gt 0 ]]; then
+    if [[ ${#V_FILES[@]} -gt 0 ]]; then
         exit 2
-    elif [[ $total_warnings -gt 0 ]]; then
+    elif [[ ${#W_FILES[@]} -gt 0 ]]; then
         exit 1
-    else
-        exit 0
     fi
+    exit 0
 }
 
 main
