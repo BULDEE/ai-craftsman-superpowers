@@ -1115,9 +1115,30 @@ _debt_line() {
     echo "Debt: ${DEBT_MARKERS} marker(s), ${DEBT_NO_TRIGGER} without a trigger, ${DEBT_OVERDUE} past its date"
 }
 
+# One finding row. The file name is printed once, above the rows of its own.
+_TEXT_CURRENT_FILE=""
+_text_row() { # <file> <line> <rule> <message> <severity>
+    if [[ "$1" != "$_TEXT_CURRENT_FILE" ]]; then
+        [[ -n "$_TEXT_CURRENT_FILE" ]] && echo ""
+        echo "$1"
+        _TEXT_CURRENT_FILE="$1"
+    fi
+    printf "  %s:0  %-8s  %-55s  %s\n" "$2" "$5" "$4" "$3"
+}
+
+# The count stays the last line: pipelines read it with tail -1.
+_text_summary() { # <violations> <warnings>
+    echo ""
+    _debt_line
+    if [[ $1 -gt 0 ]]; then
+        echo "x ${1} violation(s), ${2} warning(s) in ${FILES_SCANNED} file(s)"
+    else
+        echo "! 0 violations, ${2} warning(s) in ${FILES_SCANNED} file(s)"
+    fi
+}
+
 output_text() {
-    local total_violations=${#V_FILES[@]}
-    local total_warnings=${#W_FILES[@]}
+    local total_violations=${#V_FILES[@]} total_warnings=${#W_FILES[@]} i
 
     echo "craftsman-ci v${VERSION} - Quality Gate"
     echo "==================================="
@@ -1130,48 +1151,14 @@ output_text() {
         return
     fi
 
-    # Print violations grouped by file
-    local current_file=""
-    local i
-
+    _TEXT_CURRENT_FILE=""
     for i in "${!V_FILES[@]}"; do
-        local file="${V_FILES[$i]}"
-        local line="${V_LINES[$i]}"
-        local rule="${V_RULES[$i]}"
-        local message="${V_MESSAGES[$i]}"
-        local severity="${V_SEVERITIES[$i]}"
-
-        if [[ "$file" != "$current_file" ]]; then
-            [[ -n "$current_file" ]] && echo ""
-            echo "$file"
-            current_file="$file"
-        fi
-        printf "  %s:0  %-8s  %-55s  %s\n" "$line" "$severity" "$message" "$rule"
+        _text_row "${V_FILES[$i]}" "${V_LINES[$i]}" "${V_RULES[$i]}" "${V_MESSAGES[$i]}" "${V_SEVERITIES[$i]}"
     done
-
     for i in "${!W_FILES[@]}"; do
-        local file="${W_FILES[$i]}"
-        local line="${W_LINES[$i]}"
-        local rule="${W_RULES[$i]}"
-        local message="${W_MESSAGES[$i]}"
-        local severity="${W_SEVERITIES[$i]}"
-
-        if [[ "$file" != "$current_file" ]]; then
-            [[ -n "$current_file" ]] && echo ""
-            echo "$file"
-            current_file="$file"
-        fi
-        printf "  %s:0  %-8s  %-55s  %s\n" "$line" "$severity" "$message" "$rule"
+        _text_row "${W_FILES[$i]}" "${W_LINES[$i]}" "${W_RULES[$i]}" "${W_MESSAGES[$i]}" "${W_SEVERITIES[$i]}"
     done
-
-    echo ""
-    # The count stays the last line: pipelines read it with tail -1.
-    _debt_line
-    if [[ $total_violations -gt 0 ]]; then
-        echo "x ${total_violations} violation(s), ${total_warnings} warning(s) in ${FILES_SCANNED} file(s)"
-    else
-        echo "! 0 violations, ${total_warnings} warning(s) in ${FILES_SCANNED} file(s)"
-    fi
+    _text_summary "$total_violations" "$total_warnings"
 }
 
 # =============================================================================
@@ -1190,41 +1177,36 @@ _json_escape() {
 }
 
 # craftsman-ignore: SH002 (debt: the JSON formatter is one block, until: it is split by section)
+# One entry of the violations array, led by a comma after the first.
+_JSON_FIRST=true
+_json_entry() { # <rule> <file> <line> <message> <severity>
+    local file msg
+    file=$(_json_escape "$2")
+    msg=$(_json_escape "$4")
+    [[ "$_JSON_FIRST" != "true" ]] && printf ','
+    printf '\n    {"rule":"%s","file":"%s","line":%s,"message":"%s","severity":"%s"}' "$1" "$file" "$3" "$msg" "$5"
+    _JSON_FIRST=false
+}
+
+_json_entries() {
+    local i
+    _JSON_FIRST=true
+    for i in "${!V_FILES[@]}"; do
+        _json_entry "${V_RULES[$i]}" "${V_FILES[$i]}" "${V_LINES[$i]}" "${V_MESSAGES[$i]}" "critical"
+    done
+    for i in "${!W_FILES[@]}"; do
+        _json_entry "${W_RULES[$i]}" "${W_FILES[$i]}" "${W_LINES[$i]}" "${W_MESSAGES[$i]}" "warning"
+    done
+}
+
 output_json() {
     local timestamp
     timestamp=$(date -u +"%Y-%m-%dT%H:%M:%SZ" 2>/dev/null || date +"%Y-%m-%dT%H:%M:%SZ")
 
     local total_violations=${#V_FILES[@]}
     local total_warnings=${#W_FILES[@]}
-
-    # Build violations JSON array
-    local violations_json=""
-    local first=true
-    local i
-
-    for i in "${!V_FILES[@]}"; do
-        local file msg
-        file=$(_json_escape "${V_FILES[$i]}")
-        msg=$(_json_escape "${V_MESSAGES[$i]}")
-        if [[ "$first" != "true" ]]; then
-            violations_json="${violations_json},"
-        fi
-        violations_json="${violations_json}
-    {\"rule\":\"${V_RULES[$i]}\",\"file\":\"${file}\",\"line\":${V_LINES[$i]},\"message\":\"${msg}\",\"severity\":\"critical\"}"
-        first=false
-    done
-
-    for i in "${!W_FILES[@]}"; do
-        local file msg
-        file=$(_json_escape "${W_FILES[$i]}")
-        msg=$(_json_escape "${W_MESSAGES[$i]}")
-        if [[ "$first" != "true" ]]; then
-            violations_json="${violations_json},"
-        fi
-        violations_json="${violations_json}
-    {\"rule\":\"${W_RULES[$i]}\",\"file\":\"${file}\",\"line\":${W_LINES[$i]},\"message\":\"${msg}\",\"severity\":\"warning\"}"
-        first=false
-    done
+    local violations_json
+    violations_json=$(_json_entries)
 
     cat <<EOF
 {
