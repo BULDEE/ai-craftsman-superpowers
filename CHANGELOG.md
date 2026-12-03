@@ -8,6 +8,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- A Python write starts the interpreter once for the whole pack (#155),
+  where it started it six times: PY008, PY001, PY002, GOD001 and
+  NEST001 joined the AST pass the other rules already shared
+  (`python_ast_checks.py pack`). Measured with a counting `python3` on PATH:
+  pre-write 8 starts to 3, post-write 7 to 2. A test
+  holds the pack to one start. No latency ceiling was added: those are
+  calibrated per OS from CI runs, and the count is what regresses.
 - The rules engine keeps the parsed form of each `.craft-config.yml` while
   neither the file nor the parser is newer than the copy (CR-381). Every hook
   re-parsed the same unchanged YAML, one python3 start: a clean PHP write now

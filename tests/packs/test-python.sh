@@ -424,6 +424,25 @@ else
 fi
 rm -rf "$PY002_DIR"
 
+# #155: one write of a Python file starts the interpreter once for the whole
+# pack. A counting python3 on PATH is the witness, since a verdict cannot show
+# how many processes produced it.
+CNT_DIR=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-py-count.XXXXXX")
+REAL_PY=$(command -v python3)
+printf '#!/bin/bash\necho x >> "%s/calls"\nexec "%s" "$@"\n' "$CNT_DIR" "$REAL_PY" > "$CNT_DIR/python3"
+chmod +x "$CNT_DIR/python3"
+printf 'def total(items: list[int]) -> int:\n    return sum(items)\n' > "$CNT_DIR/clean.py"
+hash -r
+( PATH="$CNT_DIR:$PATH"; VIOLATIONS=""; _PY_AST_FILE=""; pack_validate_python "$CNT_DIR/clean.py" )
+PY_STARTS=$(wc -l < "$CNT_DIR/calls" 2>/dev/null | tr -d ' ')
+hash -r
+if [[ "${PY_STARTS:-0}" -le 1 ]]; then
+    log_pass "a clean Python write starts the interpreter once (${PY_STARTS:-0})"
+else
+    log_fail "python3 starts per write" "${PY_STARTS} starts, expected 1"
+fi
+rm -rf "$CNT_DIR"
+
 # SEC002 and SEC003: the core declares both block and never ignorable, and the
 # Python pack detected neither (rule audit, 2026-12-02). Each dangerous shape
 # is paired with the safe one a team writes instead.

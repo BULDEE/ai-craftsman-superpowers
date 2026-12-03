@@ -33,53 +33,25 @@ _PY_AST_CHECKS="${_PY_PACK_DIR}/python_ast_checks.py"
 # Parse once before any other rule. A syntax error used to make every AST
 # helper return no findings, which the orchestrator then reported as clean.
 # PY008 is owned by the pack manifest; add_violation alone resolves severity.
+# It comes from the same interpreter start as every other rule (#155).
 _check_py008() {
-    local file="$1" result
-    local rc=0
     _py_pack_has_python3 || return 0
-    result=$(python3 "$_PY_AST_CHECKS" syntax "$file" 2>/dev/null) || rc=$?
-    [[ "$rc" -eq 0 ]] && return 0
-    if [[ -z "$result" ]]; then
-        result="line 0: Python source could not be parsed (helper exit $rc)"
-    fi
+    _py_ast_load "$1"
+    local result
+    result=$(printf '%s\n' "$_PY_AST_OUT" | sed -n 's/^PY008|//p' | head -1)
+    [[ -z "$result" ]] && return 0
     add_violation "PY008" "$result"
     return 1
 }
 
 _check_py001() {
-    local file="$1"
-    # Tokenised, not grepped: the regex read raw lines, so a docstring line
-    # starting with an English article looked like a two-letter variable and
-    # the rule blocked writes on prose.
-    _py_pack_has_python3 || return 0
-    local line_number
-    while IFS= read -r line_number; do
-        [[ -z "$line_number" ]] && continue
-        add_violation "PY001" "$line_number"
-    done < <(python3 "${_PY_PACK_DIR}/python_names.py" "$file" 2>/dev/null)
+    # Tokenised, not grepped (python_names.py): the regex read raw lines, so a
+    # docstring line starting with an English article looked like a two-letter
+    # variable and the rule blocked writes on prose.
+    _check_py_ast "PY001" "$1"
 }
 
-
-_check_py002() {
-    local file="$1"
-    _py_pack_has_python3 || return 0
-    local warning_message
-    while IFS= read -r warning_message; do
-        [[ -z "$warning_message" ]] && continue
-        add_violation "PY002" "$warning_message"
-    done < <(python3 -c "
-import ast, sys
-try:
-    tree = ast.parse(open(sys.argv[1]).read())
-except SyntaxError:
-    sys.exit(0)
-for node in ast.walk(tree):
-    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-        body_lines = node.end_lineno - node.lineno
-        if body_lines > 25:
-            print(f'line {node.lineno}: function {node.name}() is {body_lines} lines - consider extracting')
-" "$file" 2>/dev/null)
-}
+_check_py002() { _check_py_ast "PY002" "$1"; }
 
 _check_py004() {
     local file="$1"
@@ -103,7 +75,7 @@ _check_py_ast() {
     _py_ast_load "$2"
     while IFS= read -r message; do
         [[ -z "$message" ]] && continue
-        if [[ "$rule" == PY005 || "$rule" == SEC* ]]; then
+        if [[ " PY001 PY002 PY005 GOD001 NEST001 " == *" $rule "* || "$rule" == SEC* ]]; then
             add_violation "$rule" "$message"
         else
             add_warning "$rule" "$message"
@@ -120,7 +92,7 @@ _PY_AST_FILE=""
 _PY_AST_OUT=""
 _py_ast_load() { # <file>
     [[ "$_PY_AST_FILE" == "$1" ]] && return 0
-    _PY_AST_OUT=$(python3 "$_PY_AST_CHECKS" all "$1" 2>/dev/null)
+    _PY_AST_OUT=$(python3 "$_PY_AST_CHECKS" pack "$1" 2>/dev/null)
     _PY_AST_FILE="$1"
 }
 
@@ -130,59 +102,13 @@ _check_py006() { _check_py_ast "PY006" "$1"; }
 _check_py007() { _check_py_ast "PY007" "$1"; }
 _check_warn_py001() { _check_py_ast "WARN-PY001" "$1"; }
 
-_check_god001() {
-    local file="$1"
-    _py_pack_has_python3 || return 0
-    local message
-    while IFS= read -r message; do
-        [[ -z "$message" ]] && continue
-        add_violation "GOD001" "$message"
-    done < <(python3 -c "
-import ast, sys
-try:
-    tree = ast.parse(open(sys.argv[1]).read())
-except SyntaxError:
-    sys.exit(0)
-for node in ast.walk(tree):
-    if isinstance(node, ast.ClassDef):
-        span = (node.end_lineno or node.lineno) - node.lineno
-        if span > 300:
-            print(f'line {node.lineno}: class {node.name} spans {span} lines (max 300): too many responsibilities, extract collaborators')
-" "$file" 2>/dev/null)
-}
-
-_check_nest001() {
-    local file="$1"
-    _py_pack_has_python3 || return 0
-    local message
-    while IFS= read -r message; do
-        [[ -z "$message" ]] && continue
-        add_violation "NEST001" "$message"
-    done < <(python3 -c "
-import ast, sys
-CTRL = (ast.If, ast.For, ast.While, ast.With, ast.AsyncFor, ast.AsyncWith, ast.Try)
-def depth(node, level=0):
-    here = level + 1 if isinstance(node, CTRL) else level
-    best = here
-    for child in ast.iter_child_nodes(node):
-        best = max(best, depth(child, here))
-    return best
-try:
-    tree = ast.parse(open(sys.argv[1]).read())
-except SyntaxError:
-    sys.exit(0)
-for node in ast.walk(tree):
-    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-        deepest = max((depth(child, 0) for child in ast.iter_child_nodes(node)), default=0)
-        if deepest >= 3:
-            print(f'line {node.lineno}: function {node.name}() nests control flow {deepest} levels deep: extract a method or use guard clauses')
-" "$file" 2>/dev/null)
-}
+_check_god001() { _check_py_ast "GOD001" "$1"; }
+_check_nest001() { _check_py_ast "NEST001" "$1"; }
 
 pack_validate_python() {
     local file="$1"
+    _PY_AST_FILE=""   # a new pass reads the file again
     _check_py008 "$file" || return 0
-    _PY_AST_FILE=""
     _check_py001 "$file"
     _check_py002 "$file"
     _check_py003 "$file"
