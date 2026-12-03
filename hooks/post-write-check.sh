@@ -9,9 +9,11 @@
 # OUTPUT: JSON with hookSpecificOutput or systemMessage
 #
 # Three validation levels:
-#   Level 1: Regex (always, <50ms) - strict_types, final, any, setters
-#   Level 2: Static analysis (if tools installed, <2s) - PHPStan, ESLint
-#   Level 3: Architecture (if tools installed, <2s) - deptrac, dependency-cruiser
+#   Level 1: Regex (always) - strict_types, final, any, setters
+#   Level 2: Static analysis (if tools installed) - PHPStan, ESLint
+#   Level 3: Architecture (if tools installed) - deptrac, dependency-cruiser
+# The cost is measured, not promised: tests/perf/test-hook-latency.sh --report.
+# Levels 2 and 3 run under CRAFTSMAN_SA_BUDGET_FILE and _PROJECT (SECURITY.md).
 # craftsman-ignore: SH001
 # =============================================================================
 set -uo pipefail

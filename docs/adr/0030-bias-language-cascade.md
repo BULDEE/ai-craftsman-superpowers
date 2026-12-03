@@ -37,7 +37,12 @@ A two-stage cascade. Stage 1 is a deterministic, data-driven signal net in
 the hook; stage 2 is the main model adjudicating in context. No second model
 is ever invoked.
 
-### Stage 1: signal net (hook, <10ms, all languages)
+### Stage 1: signal net (hook, all languages)
+
+Measured 2026-12-03 on a laptop: the whole `bias-detector.sh` hook takes about
+130 ms end to end, almost all of it process start (`tests/perf/test-hook-latency.sh
+--report`). The "<10ms" this heading used to carry was never measured, and the
+stage itself is not timed apart from the hook.
 
 One pattern file per language under `hooks/lib/bias-patterns/<lang>.conf`,
 loaded by a new `hooks/lib/bias-registry.sh`. Files are shell-sourced (no
