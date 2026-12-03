@@ -54,6 +54,10 @@ SCALAR_CAPABILITIES = (
     "lsp",
     "metrics_dialect",
     "literal_syntax",  # which comment and string syntax a file uses, see ratchet.py
+    # The longest function this language tolerates in production code, the number
+    # its own rule states (SH002 30, PY002 25). Absent means the pack states no
+    # limit and the debt gate says so instead of judging with a borrowed one.
+    "debt_function_lines",
 )
 
 # The grammars the ratchet's blanker knows. A closed set, refused at compile
@@ -289,6 +293,8 @@ class _Indexer:
                 self._index_list(lang_id, capability, entry[capability])
             elif capability == "literal_syntax":
                 self._index_literal_syntax(lang_id, str(entry[capability]).strip())
+            elif capability == "debt_function_lines":
+                self._index_debt_limit(lang_id, entry[capability])
             else:
                 _emit(
                     lang_id,
@@ -296,6 +302,18 @@ class _Indexer:
                     str(entry[capability]).strip(),
                     self._pack_dir,
                 )
+
+    def _index_debt_limit(self, lang_id: str, value: object) -> None:
+        """A limit that is not a whole number above zero is refused: the gate
+        would compare every function against a threshold that means nothing."""
+        text = str(value).strip()
+        if not text.isdigit() or int(text) < 1:
+            sys.stderr.write(
+                f"craftsman: '{lang_id}' declares debt_function_lines '{text}', "
+                "expected a whole number of lines above zero; entry ignored\n"
+            )
+            return
+        _emit(lang_id, "debt_function_lines", text, self._pack_dir)
 
     def _index_literal_syntax(self, lang_id: str, value: str) -> None:
         """A grammar this engine does not know is refused, not passed along:

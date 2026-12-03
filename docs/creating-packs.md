@@ -55,6 +55,7 @@ languages:                             # REQUIRED for a language pack
       - '^0 tests run'                 # these (POSIX ERE, per line) tested nothing
     lsp: "my-lang-langserver"
     metrics_dialect: c-like            # OPTIONAL, and only c-like or php-like
+    debt_function_lines: 30            # OPTIONAL: the longest function your own rule tolerates
 
 rules:
   owned:                               # id, wording and default severity
@@ -255,6 +256,17 @@ in the test. The contract, stated once:
 - every profile option is keyword-only, so a misspelled one is a `TypeError`
   at construction; `param_remedy` is the word PARAM001 uses ("pass an object"
   by default, "pass a struct" for Go and Rust).
+
+### On `debt_function_lines`
+
+The plugin evaluates its own technical debt with `scripts/debt_gate.py`, and
+it asks each language what it tolerates instead of holding a list. Declare
+the number your own rule states (a function-length rule that says 30 lines
+declares 30) and production code in your language is judged against it: a
+longer function is debt, and so is a `craftsman-ignore` marker with no
+`(wrong: ...)`, `(right: ...)` or `(debt: ...)` verdict. Declare nothing when
+no rule states a limit: the gate reports your language as NOT JUDGED and
+counts it out of its coverage, which is more honest than a borrowed number.
 
 ### On `metrics_dialect`
 

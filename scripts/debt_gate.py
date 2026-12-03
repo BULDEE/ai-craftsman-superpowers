@@ -1,16 +1,28 @@
 #!/usr/bin/env python3
-"""The plugin's own debt, measured the way it measures a user's.
+"""The plugin's own debt, evaluated per language with its own instruments.
 
-Usage: debt_gate.py [root]     exit 0 when production holds no debt, 1 otherwise
+Usage: debt_gate.py [root] [--min-coverage PERCENT]
 
-Production is every tracked shell and Python file outside tests/, benchmarks/,
-examples/, docs/ and the packs' knowledge/ (their canonical files are teaching
-material, and the benchmark repositories hold seeded defects on purpose).
+Exit 0 when production holds no debt and, with --min-coverage, enough of it is
+judged. Exit 1 on debt or low coverage, 2 when an instrument gave no figure
+(no verdict is never a clean one).
 
-Two debts, both read with the plugin's own instruments:
+Production is every tracked file a loaded pack claims, outside tests/,
+benchmarks/, examples/ and docs/ and the packs' knowledge/ (canonical files are
+teaching material, and the benchmark repositories hold seeded defects on
+purpose).
 
-- a function past the limit its rule states (SH002 30 lines, PY002 25), as
-  `hooks/lib/ratchet.py measure` reports it;
+Which language is which comes from the language registry, never from a list
+here: `language_for_path`. What a language tolerates comes from its own
+manifest: `debt_function_lines`. A language that states no limit is reported as
+NOT JUDGED instead of being held to a borrowed number, and the share of
+production files that are judged is the coverage, the one honest answer to
+"how much of this code did the gate actually look at".
+
+Two debts are read, both with the plugin's instruments:
+
+- a function past the limit its pack states, as `hooks/lib/ratchet.py measure`
+  reports it;
 - a `craftsman-ignore` marker that gives no verdict. A marker records a verdict
   only in the grammar the metrics read, `(wrong: ...)`, `(right: ...)` or
   `(debt: ...)` (hooks/lib/metrics-db.sh); any other marker silences the rule
@@ -24,25 +36,31 @@ import re
 import subprocess
 import sys
 
-LIMITS = {".sh": 30, ".py": 25}
+LIB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "hooks", "lib")
+RATCHET = os.path.join(LIB, "ratchet.py")
 OUTSIDE = ("tests/", "benchmarks/", "examples/", "docs/")
 MARKER = re.compile(r"(?:^|\s)(?:#|//)\s*craftsman-ignore:\s*([A-Z][^\n]*)")
 VERDICT = re.compile(r"\((?:wrong|right|debt):[^)]*\)")
+
+
+def registry():
+    """The language registry's reader, imported when first asked for."""
+    if LIB not in sys.path:
+        sys.path.insert(0, LIB)
+    import lang_registry_read
+    return lang_registry_read
+
+
+class Unmeasured(Exception):
+    """The ratchet gave no figure: no verdict, never a clean one."""
 
 
 def production_files(root: str) -> list[str]:
     listed = subprocess.run(["git", "-C", root, "ls-files", "-z"], capture_output=True, check=True).stdout
     names = [name for name in listed.decode(errors="ignore").split("\0") if name]
     return [name for name in names
-            if os.path.splitext(name)[1] in LIMITS
-            and not name.startswith(OUTSIDE) and "/knowledge/" not in name]
-
-
-RATCHET = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "hooks", "lib", "ratchet.py")
-
-
-class Unmeasured(Exception):
-    """The ratchet gave no figure: no verdict, never a clean one."""
+            if not name.startswith(OUTSIDE) and "/knowledge/" not in name
+            and registry().language_for_path(name)]
 
 
 def longest_function(root: str, name: str) -> int:
@@ -61,23 +79,65 @@ def bare_markers(root: str, name: str) -> list[int]:
             if (found := MARKER.search(line)) and not VERDICT.search(found.group(1))]
 
 
-def main(argv: list[str]) -> int:
-    root = os.path.abspath(argv[1] if len(argv) > 1 else ".")
-    long_functions, markers = [], []
+def judge(root: str, name: str, entry: dict) -> None:
+    """Add one file's debt to its language's entry."""
+    if entry["limit"]:
+        length = longest_function(root, name)
+        if length > entry["limit"]:
+            entry["long"].append(f"{name}: longest function {length} lines (limit {entry['limit']})")
+    entry["markers"].extend(f"{name}:{number}: craftsman-ignore without a verdict"
+                            for number in bare_markers(root, name))
+
+
+def evaluate(root: str) -> dict:
+    """Per language: files, its declared limit, long functions, markers without a verdict."""
+    stack: dict = {}
     for name in production_files(root):
-        limit = LIMITS[os.path.splitext(name)[1]]
-        try:
-            length = longest_function(root, name)
-        except Unmeasured as error:
-            print(f"debt gate: {error}, no verdict", file=sys.stderr)
-            return 2
-        if length > limit:
-            long_functions.append(f"{name}: longest function {length} lines (limit {limit})")
-        markers.extend(f"{name}:{number}: craftsman-ignore without a verdict" for number in bare_markers(root, name))
-    for finding in long_functions + markers:
-        print(finding)
-    print(f"debt: {len(long_functions)} function(s) over their limit, {len(markers)} marker(s) without a verdict")
-    return 1 if long_functions or markers else 0
+        language = registry().language_for_path(name)
+        entry = stack.setdefault(language, {"limit": registry().debt_function_lines(language),
+                                            "files": 0, "long": [], "markers": []})
+        entry["files"] += 1
+        judge(root, name, entry)
+    return stack
+
+
+def coverage(stack: dict) -> float:
+    total = sum(entry["files"] for entry in stack.values())
+    judged = sum(entry["files"] for entry in stack.values() if entry["limit"])
+    return 100.0 * judged / total if total else 100.0
+
+
+def report(stack: dict) -> None:
+    for language, entry in sorted(stack.items()):
+        for finding in entry["long"] + entry["markers"]:
+            print(finding)
+    print(f"{'language':12} {'files':>5} {'limit':>6} {'long fn':>8} {'bare markers':>13}")
+    for language, entry in sorted(stack.items()):
+        limit = entry["limit"] or "NOT JUDGED"
+        print(f"{language:12} {entry['files']:>5} {limit!s:>6} {len(entry['long']):>8} {len(entry['markers']):>13}")
+
+
+def main(argv: list[str]) -> int:
+    args = [argument for argument in argv[1:] if not argument.startswith("--")]
+    minimum = float(argv[argv.index("--min-coverage") + 1]) if "--min-coverage" in argv else 0.0
+    root = os.path.abspath(args[0] if args else ".")
+    try:
+        stack = evaluate(root)
+    except Unmeasured as error:
+        print(f"debt gate: {error}, no verdict", file=sys.stderr)
+        return 2
+    report(stack)
+    debts = sum(len(entry["long"]) + len(entry["markers"]) for entry in stack.values())
+    share = coverage(stack)
+    print(f"debt: {sum(len(e['long']) for e in stack.values())} function(s) over their limit, "
+          f"{sum(len(e['markers']) for e in stack.values())} marker(s) without a verdict")
+    print(f"coverage: {share:.1f} percent of production files are judged")
+    if debts:
+        return 1
+    if share < minimum:
+        print(f"coverage {share:.1f} is under the {minimum:.1f} required", file=sys.stderr)
+        return 1
+    return 0
 
 
 if __name__ == "__main__":

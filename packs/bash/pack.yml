@@ -8,6 +8,9 @@ compatibility:
 languages:
   - id: bash
     extensions: [sh, bash]
+    # SH002: a function past 30 lines is extracted. The debt gate (scripts/
+    # debt_gate.py) holds production code to the same number.
+    debt_function_lines: 30
     # literal_syntax: which comment and string syntax the structural ratchet
     # blanks before measuring, so a control keyword inside a string or a
     # comment is not a decision point. A closed name the engine knows, never a

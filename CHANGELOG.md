@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- A technical-debt evaluation stack, per language (`scripts/debt_gate.py`).
+  A pack declares `debt_function_lines` under a language, the longest function
+  its own rule tolerates (bash 30 for SH002, python 25 for PY002), and the gate
+  reads the language registry, never a list of extensions. For tracked
+  production code it reports a function past its language's limit, as the
+  ratchet measures it, and a `craftsman-ignore` marker with no verdict in the
+  grammar the metrics read. A language that declares no limit is NOT JUDGED
+  and counted out of the coverage, which the gate prints and
+  `--min-coverage` can require. A missing measure is no verdict, never a clean
+  one. Measured on main: 28 functions over their limit and 21 markers with no
+  verdict, 97.5 percent of production files judged. The gate's own test shows
+  it red on seeded debt and green on paid-off code.
+
 ## [4.25.1] - 2026-12-03
 
 ### Fixed

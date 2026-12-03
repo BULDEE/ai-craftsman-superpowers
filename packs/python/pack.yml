@@ -14,6 +14,9 @@ compatibility:
 languages:
   - id: python
     extensions: [py]
+    # PY002: a function past 25 lines is extracted, the number the detector
+    # enforces. The debt gate holds production code to it too.
+    debt_function_lines: 25
     # literal_syntax: which comment and string syntax the structural ratchet
     # blanks before measuring, so a control keyword inside a string or a
     # comment is not a decision point. A closed name the engine knows, never a

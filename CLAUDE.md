@@ -27,14 +27,20 @@ Claude Code plugin that transforms Claude into a disciplined Senior Software Cra
 - The engine holds no list of languages. A pack declares its own in `pack.yml`
   under `languages:` (`extensions`, `validators`, `static_analysis`,
   `test_commands`, `empty_run_markers`, `entry_markers`, `protected_configs`,
-  `lsp`, `metrics_dialect`, `supersedes`, `test_skip_markers`), and `hooks/lib/lang-registry.sh` compiles those manifests
+  `lsp`, `metrics_dialect`, `supersedes`, `test_skip_markers`,
+  `debt_function_lines`), and `hooks/lib/lang-registry.sh` compiles those manifests
   into the registry every hook and `ci/craftsman-ci.sh` reads. Never add a
   `case "$EXT"` or an extension literal to a hook, to the pipeline or to a
   Python helper: use `lang_for_file`, `lang_capability` or `pack_dispatch_file`.
   `tests/core/test-lang-registry.sh` fails when a capability is declared but no
   consumer reads it. `metrics_dialect` accepts `c-like` and `php-like` only;
   a language whose structure the engine cannot extract declares none rather
-  than a dialect that would measure it wrongly.
+  than a dialect that would measure it wrongly. `debt_function_lines` is the
+  longest function the language's own rule tolerates (SH002 30, PY002 25):
+  `scripts/debt_gate.py` holds production code to it, reports a language that
+  declares none as NOT JUDGED rather than borrowing a number, and prints the
+  share of production files it judged. Declare it only with the rule that
+  states it.
 - `supersedes:` declares which Level 1 rules a Level 2/3 analyser owns, one
   `<tool>=<RULE>,<RULE>` entry per line (`vendor/bin/deptrac=LAYER001,LAYER002`).
   A claimed rule is DEFERRED, never dropped: `hooks/lib/precedence.sh` holds the

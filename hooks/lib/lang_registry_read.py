@@ -134,6 +134,12 @@ def dialect_for_path(path: str) -> str:
     return metrics_dialect(language_for_path(path))
 
 
+def debt_function_lines(language: str) -> int:
+    """The limit a pack declares for production functions, 0 when it declares none."""
+    values = _load().get(language, {}).get("debt_function_lines", [])
+    return int(values[0]) if values and values[0].isdigit() else 0
+
+
 def literal_syntax(language: str) -> str:
     """Declared literal grammar, empty when the pack declares none. The
     compiler already refused an unknown name, so what is stored is known."""

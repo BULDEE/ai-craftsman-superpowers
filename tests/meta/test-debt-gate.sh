@@ -43,4 +43,22 @@ else
     log_fail "clean code refused" "rc=$rc $(cat "$WORK/out")"
 fi
 
+
+# A language whose pack states no limit is reported NOT JUDGED and counted out of
+# the coverage, never held to a number borrowed from another language. The
+# throwaway repository holds one shell file (judged, two of them) and one TypeScript file
+# (no limit declared).
+printf 'export const answer = 42;\n' > "$WORK/src/answer.ts"
+track
+rc=$(gate)
+if grep -qE "^typescript +1 +NOT JUDGED" "$WORK/out" && grep -q "coverage: 66.7 percent" "$WORK/out"; then
+    log_pass "a language with no declared limit is NOT JUDGED and lowers the coverage"
+else
+    log_fail "unjudged language" "rc=$rc $(cat "$WORK/out")"
+fi
+python3 "$ROOT_DIR/scripts/debt_gate.py" "$WORK" --min-coverage 90 > "$WORK/out" 2>&1
+[[ $? -eq 1 ]] && grep -q "under the 90.0 required" "$WORK/out" \
+    && log_pass "--min-coverage refuses a stack that judges too little" \
+    || log_fail "min coverage" "$(cat "$WORK/out")"
+
 test_summary
