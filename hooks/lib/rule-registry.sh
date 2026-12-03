@@ -126,6 +126,12 @@ rule_never_ignorable()  { [[ "$(_rule_field "$1" 6)" == "yes" ]]; }
 # The manifest said a test file demotes this rule to warn (`relaxed_in_tests:
 # true`): a 300-line fixture or a credential in a fixture is a fixture.
 rule_relaxed_in_tests() { [[ "$(_rule_field "$1" 7)" == "yes" ]]; }
+# The manifest said this rule can disappear without a fix (`no_outcome: true`):
+# a throttle, an analyser that did not run. No correction is recorded for it.
+rule_no_outcome()       { [[ "$(_rule_field "$1" 8)" == "yes" ]]; }
+# A rule the registry knows. An id it does not know (a Level 2 analyser, a rule
+# a project wrote) has no declared way to vanish, so it gets no outcome.
+rule_is_registered()    { [[ -n "$(_rule_field "$1" 4)" ]]; }
 
 # How the rules named in a findings text ("RULE: message" per line) may be
 # silenced, as the manifest says: the marker is offered only to the rules that

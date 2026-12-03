@@ -778,6 +778,30 @@ run_post_hook "$ADV_FILE" >/dev/null
 [[ "$(_advisory_rows fixed)" == "1" ]] \
     && log_pass "and only once" \
     || log_fail "advisory fix recounted" "rows: $(_advisory_rows fixed)"
+# A rule that can vanish without a fix records no outcome. TEST001 warns once
+# per file per session: it is absent from the next write whatever the code did,
+# and the first live run of 4.25.0 recorded it `fixed` for that reason alone.
+THROTTLED_FILE="$FIXTURES_DIR/src/Domain/Throttled.php"
+printf '<?php\ndeclare(strict_types=1);\n\nfinal class Throttled\n{\n    public function run(int $n): int\n    {\n        if ($n > 0) {\n            return $n;\n        }\n        return 0;\n    }\n}\n' > "$THROTTLED_FILE"
+# TEST001 reads the written content from the payload, which run_post_hook does
+# not carry: this case sends it whole.
+_post_hook_with_content() {
+    local payload
+    payload=$(jq -n --arg path "$1" --rawfile content "$1" '{tool_name:"Write",tool_input:{file_path:$path,content:$content}}')
+    ( cd "$FIXTURES_DIR" && printf '%s' "$payload" | bash "$ROOT_DIR/hooks/post-write-check.sh" 2>/dev/null )
+}
+THROTTLED_FIRST=$(_post_hook_with_content "$THROTTLED_FILE")
+THROTTLED_SECOND=$(_post_hook_with_content "$THROTTLED_FILE")
+THROTTLED_ROWS=$(python3 "$ROOT_DIR/hooks/lib/metrics-query.py" --raw "$CLAUDE_PLUGIN_DATA/metrics.db" \
+    "SELECT COUNT(*) FROM corrections WHERE rule='TEST001'" 2>/dev/null)
+if [[ "$THROTTLED_FIRST" != *TEST001* || "$THROTTLED_SECOND" == *TEST001* ]]; then
+    log_fail "TEST001 fixture" "expected a first warning and a quiet second write"
+elif [[ "$THROTTLED_ROWS" == "0" ]]; then
+    log_pass "a once-per-session warning going quiet is not recorded as a fix"
+else
+    log_fail "throttled warning recorded as fixed" "TEST001 rows: $THROTTLED_ROWS"
+fi
+
 printf '<?php\ndeclare(strict_types=1);\n\nfinal class Advisory\n{\n    public function run(): void\n    {\n        try { $this->work(); } catch (\\Throwable $e) {}\n    }\n\n    private function work(): void {}\n}\n' > "$ADV_FILE"
 run_post_hook "$ADV_FILE" >/dev/null
 printf '<?php\ndeclare(strict_types=1);\n\n// craftsman-ignore: PHP005\nfinal class Advisory\n{\n    public function run(): void\n    {\n        try { $this->work(); } catch (\\Throwable $e) {}\n    }\n\n    private function work(): void {}\n}\n' > "$ADV_FILE"

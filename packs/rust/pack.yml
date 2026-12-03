@@ -87,6 +87,7 @@ rules:
       group: Rust
       text: "clippy reports a lint"
       default_severity: warn
+      no_outcome: true
       decision: "advisory, like the RUST001 and RUST005 it supersedes at their strictest - installing a tool must not make the gate stricter than the regex it replaces"
   # LAYER001 and the four Structure rules are core-owned (rules/core.yml carries
   # their id, text and default_severity); this pack supplies only the Rust

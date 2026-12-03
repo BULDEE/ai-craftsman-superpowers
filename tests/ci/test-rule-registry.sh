@@ -185,6 +185,13 @@ if ! PYTHONPATH="$NOYAML" python3 -c 'import yaml' 2>/dev/null; then
         log_fail "relaxed_in_tests depends on PyYAML or is not compiled" \
             "with='$relaxed_with' without='$relaxed_without'"
     fi
+    outcome_with=$(python3 "$ROOT_DIR/hooks/lib/rule_registry.py" "$ROOT_DIR/rules/core.yml" | awk -F'\t' '$1 == "TEST001" {print $8}')
+    outcome_without=$(PYTHONPATH="$NOYAML" python3 "$ROOT_DIR/hooks/lib/rule_registry.py" "$ROOT_DIR/rules/core.yml" | awk -F'\t' '$1 == "TEST001" {print $8}')
+    if [[ "$outcome_with" == "yes" && "$outcome_without" == "yes" ]]; then
+        log_pass "TEST001 compiles no_outcome=yes with and without PyYAML (column 8)"
+    else
+        log_fail "no_outcome depends on PyYAML or is not compiled" "with='$outcome_with' without='$outcome_without'"
+    fi
     if [[ "$with_yaml" == "yes" && "$without_yaml" == "yes" ]]; then
         log_pass "SEC001 compiles never_ignorable=yes with and without PyYAML"
     else

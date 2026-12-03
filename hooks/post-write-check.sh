@@ -170,6 +170,9 @@ _detect_cross_file_patterns() {
 _check_advisory_outcomes() { # <file> <pattern> <rules>
     local file="$1" file_pattern="$2" rule outcome
     for rule in $3; do
+        # A rule that can vanish without a fix (a throttle, an analyser that
+        # did not run), or one the registry does not know, has no outcome.
+        { rule_is_registered "$rule" && ! rule_no_outcome "$rule"; } || continue
         if printf '%s\n%s' "$(echo -e "$CRITICAL_VIOLATIONS")" "$(echo -e "$WARNING_VIOLATIONS")" | grep -q "^${rule}:"; then
             continue
         fi
