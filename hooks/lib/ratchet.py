@@ -20,6 +20,27 @@ the formatter, not the structure.
 
 Zero dependency, single pass, no AST: this runs on every Write/Edit in the AI
 loop and in CI from the same code path (zero drift).
+
+Function spans (_body_end). Spans used to run from one header to the next,
+which charged every line between them to the earlier function. In a sequential
+test script that is the whole file: run_file_changed in tests/core/test-hooks.sh
+is 7 lines and was measured at 600, and a function inserted above a block of
+regex constants took their keywords into its own complexity. Both numbers then
+look like debt, and refactoring in response to them is refactoring to flatter a
+broken instrument. Brace-delimited bodies close on balance. Indentation-delimited
+ones close on the first line indented no deeper than the header. Anything
+unresolved falls back to the old bound, so this can only narrow a span, never
+widen it.
+
+The project root (project_root). Not `Path.cwd()`. A pipeline that runs
+`cd packages/api && craftsman-ci src`, or a hook fired while the shell sat in a
+subdirectory, looked for the baseline in that subdirectory, found none, and
+reported every recorded violation as new: the exact failure this file exists to
+prevent, silently. A pinned anchor answers for everything; otherwise the walk
+starts where the caller says, which is the file's own directory when there is a
+file. An existing baseline wins over the repository root, so a package that
+marked its own state keeps it, and cwd is the last resort for a directory
+outside any repository.
 """
 import json
 import os
@@ -250,21 +271,24 @@ def _heredoc_end(source, cursor):
 
 # Where the literal or comment starting at `cursor` ends, and how many
 # characters at each end are delimiters to keep. None when `cursor` is code.
-def _literal_run(source, cursor, grammar):
-    hash_c, slash_c, quotes, triples, multiline, raw, heredoc, regex, jsx = grammar
+def _comment_run(source, cursor, hash_c, slash_c, heredoc):
+    """The end of a comment or heredoc that opens at `cursor`, None when none does."""
     char = source[cursor]
     peek = source[cursor + 1] if cursor + 1 < len(source) else ""
-
     if slash_c and char == "/" and peek == "/":
-        return _run_to_line_end(source, cursor), 0, 0
+        return _run_to_line_end(source, cursor)
     if slash_c and char == "/" and peek == "*":
-        return _run_to(source, cursor + 2, "*/"), 0, 0
+        return _run_to(source, cursor + 2, "*/")
     if hash_c and char == "#" and _hash_opens_comment(source, cursor):
-        return _run_to_line_end(source, cursor), 0, 0
+        return _run_to_line_end(source, cursor)
     if heredoc and source.startswith("<<<", cursor):
-        end = _heredoc_end(source, cursor)
-        if end is not None:
-            return end, 0, 0
+        return _heredoc_end(source, cursor)
+    return None
+
+
+def _quoted_run(source, cursor, quotes, triples, multiline, raw, regex):
+    """(end, opening width, closing width) of a string or regex at `cursor`, None when none opens."""
+    char = source[cursor]
     for triple in triples:
         if source.startswith(triple, cursor):
             return _run_to(source, cursor + len(triple), triple), len(triple), len(triple)
@@ -275,6 +299,14 @@ def _literal_run(source, cursor, grammar):
         closer = 1 if end <= len(source) and source[end - 1] == char and end > cursor + 1 else 0
         return end, 1, closer
     return None
+
+
+def _literal_run(source, cursor, grammar):
+    hash_c, slash_c, quotes, triples, multiline, raw, heredoc, regex, jsx = grammar
+    end = _comment_run(source, cursor, hash_c, slash_c, heredoc)
+    if end is not None:
+        return end, 0, 0
+    return _quoted_run(source, cursor, quotes, triples, multiline, raw, regex)
 
 
 # JSX text between `>` and `<` is prose, and an apostrophe in it opened a
@@ -307,6 +339,18 @@ def _jsx_text_starts(source, cursor, grammar):
 # direction is worse: a reworded message could LOWER the number, `update` would
 # write that as the new mark, and a real branch added later would fit under a
 # budget nobody earned.
+def _blank_step(source, cursor, grammar):
+    """(what replaces the source here, where the walk resumes)."""
+    if _jsx_text_starts(source, cursor, grammar):
+        end = _jsx_text_end(source, cursor + 1)
+        return ">" + _blank_span(source[cursor + 1:end]), end
+    run = _literal_run(source, cursor, grammar)
+    if run is None:
+        return source[cursor], cursor + 1
+    end, keep_open, keep_close = run
+    return _blank_keep_delimiters(source[cursor:end], keep_open, keep_close), end
+
+
 def _blank_literals(source, grammar_name):
     grammar = _GRAMMARS.get(grammar_name)
     if grammar is None:
@@ -314,19 +358,8 @@ def _blank_literals(source, grammar_name):
     out = []
     cursor, length = 0, len(source)
     while cursor < length:
-        if _jsx_text_starts(source, cursor, grammar):
-            end = _jsx_text_end(source, cursor + 1)
-            out.append(">" + _blank_span(source[cursor + 1:end]))
-            cursor = end
-            continue
-        run = _literal_run(source, cursor, grammar)
-        if run is None:
-            out.append(source[cursor])
-            cursor += 1
-            continue
-        end, keep_open, keep_close = run
-        out.append(_blank_keep_delimiters(source[cursor:end], keep_open, keep_close))
-        cursor = end
+        text, cursor = _blank_step(source, cursor, grammar)
+        out.append(text)
     return "".join(out)
 
 # Which grammar a file uses is the pack's answer too, through the registry. An
@@ -365,20 +398,7 @@ def _indent_of(line: str) -> int:
 
 
 def _body_end(lines, start: int, limit: int) -> int:
-    """First line past the function body that opens at `start`.
-
-    Spans used to run from one header to the next, which charged every line
-    between them to the earlier function. In a sequential test script that is
-    the whole file: run_file_changed in tests/core/test-hooks.sh is 7 lines and
-    was measured at 600, and a function inserted above a block of regex
-    constants took their keywords into its own complexity. Both numbers then
-    look like debt, and refactoring in response to them is refactoring to
-    flatter a broken instrument.
-
-    Brace-delimited bodies close on balance. Indentation-delimited ones close
-    on the first line indented no deeper than the header. Anything unresolved
-    falls back to the old bound, so this can only narrow a span, never widen it.
-    """
+    """First line past the function body that opens at `start` (see the module docstring)."""
     opening, signature_end = _body_opening(lines, start, limit)
     if opening is not None:
         depth = sum(line.count("{") - line.count("}") for line in lines[start:opening + 1])
@@ -509,19 +529,7 @@ def _nearest_baseline(start: Path, repository: Path):
 
 
 def project_root(start=None) -> Path:
-    """The directory the baseline is anchored to.
-
-    Not `Path.cwd()`. A pipeline that runs `cd packages/api && craftsman-ci src`,
-    or a hook fired while the shell sat in a subdirectory, looked for the
-    baseline in that subdirectory, found none, and reported every recorded
-    violation as new: the exact failure this file exists to prevent, silently.
-
-    A pinned anchor answers for everything; otherwise the walk starts where the
-    caller says, which is the file's own directory when there is a file. An
-    existing baseline wins over the repository root, so a package that marked
-    its own state keeps it, and cwd is the last resort for a directory outside
-    any repository.
-    """
+    """The directory the baseline is anchored to (see the module docstring)."""
     if _PROJECT_ROOT is not None:
         return _PROJECT_ROOT
     override = os.environ.get("CRAFTSMAN_PROJECT_ROOT")
@@ -927,6 +935,15 @@ def _refuse_silent_loosening(roots) -> None:
 # the --repair rebuild. Explicit paths re-photograph only what was named and
 # keep every other row, because scoping a command must narrow what it writes,
 # never widen what it deletes.
+def _carry_over(entry: dict, previous) -> None:
+    """Keep the keys of the previous row that this measure does not produce."""
+    if not isinstance(previous, dict):
+        return
+    for key, value in previous.items():
+        if key not in entry and key != "path" and key not in RETIRED_METRICS:
+            entry[key] = value
+
+
 def _photograph_into(entries: dict, roots: list, reason: str) -> int:
     """Overwrite the metrics of each row, keep everything else it carried.
 
@@ -943,11 +960,7 @@ def _photograph_into(entries: dict, roots: list, reason: str) -> int:
             continue
         if reason:
             entry["reason"] = reason
-        previous = entries.get(entry["path"])
-        if isinstance(previous, dict):
-            for key, value in previous.items():
-                if key not in entry and key != "path" and key not in RETIRED_METRICS:
-                    entry[key] = value
+        _carry_over(entry, entries.get(entry["path"]))
         entries[entry["path"]] = entry
         written += 1
     return written
