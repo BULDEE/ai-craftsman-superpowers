@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- A technical-debt evaluation stack, per language (`scripts/debt_gate.py`).
+  A pack declares `debt_function_lines` under a language, the longest function
+  its own rule tolerates (bash 30 for SH002, python 25 for PY002), and the gate
+  reads the language registry, never a list of extensions. For tracked
+  production code it reports a function past its language's limit, as the
+  ratchet measures it, and a `craftsman-ignore` marker with no verdict in the
+  grammar the metrics read. A language that declares no limit is NOT JUDGED
+  and counted out of the coverage, which the gate prints and
+  `--min-coverage` can require. A missing measure is no verdict, never a clean
+  one. Measured on main: 28 functions over their limit and 21 markers with no
+  verdict, 97.5 percent of production files judged. The gate's own test shows
+  it red on seeded debt and green on paid-off code.
+
 ### Changed
 - `ci/craftsman-ci.sh` has no function past 30 lines (#159): eight were over,
   the longest 73 (`_add_violation`). Each is now a handful of helpers that
@@ -29,20 +43,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   since the functions they cover are over their limit. One marker was stale:
   `hooks/post-write-check.sh` already declares `set -u`, so its `SH001`
   marker was removed rather than given a verdict.
+- `scripts/run-evals.sh` has a `main` and three small functions (#159). The
+  ratchet read the whole script body as one 56-line block, the second of the
+  nine reasonless over-limit files. The longest function is now 11 lines and
+  its baseline mark is tightened. The script had no test: a stand-in `claude`
+  now records the call, so the default options, `--fast`, the environment
+  overrides and the missing-CLI refusal are checked without a model call. The
+  test passes on the old script and the new one.
 
-### Added
-- A technical-debt evaluation stack, per language (`scripts/debt_gate.py`).
-  A pack declares `debt_function_lines` under a language, the longest function
-  its own rule tolerates (bash 30 for SH002, python 25 for PY002), and the gate
-  reads the language registry, never a list of extensions. For tracked
-  production code it reports a function past its language's limit, as the
-  ratchet measures it, and a `craftsman-ignore` marker with no verdict in the
-  grammar the metrics read. A language that declares no limit is NOT JUDGED
-  and counted out of the coverage, which the gate prints and
-  `--min-coverage` can require. A missing measure is no verdict, never a clean
-  one. Measured on main: 28 functions over their limit and 21 markers with no
-  verdict, 97.5 percent of production files judged. The gate's own test shows
-  it red on seeded debt and green on paid-off code.
+### Fixed
+- `skills/factory/SKILL.md` declares `name: factory`. The other twenty-two
+  skills name themselves and Claude Code does not need the field, but Kimi's own
+  plugin validator refused the factory skill ("frontmatter is missing name"),
+  so the plugin failed its check there. A test now holds every skill to a name
+  equal to its directory. The validator bundled with Kimi 1.0.17 reads 0 errors
+  and 3 warnings (the hooks notice, and the `skillOverrides` and `locales`
+  fields a generator change will add).
+
 
 ## [4.25.1] - 2026-12-03
 

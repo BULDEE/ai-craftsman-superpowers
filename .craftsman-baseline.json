@@ -247,7 +247,7 @@
 {"complexity":7,"ignores":0,"instrument":3,"max_fn_lines":25,"path":"scripts/native-manifests.py","reason":"Use the measured Codex native hook format and reject portable shadowing with RED/GREEN controls"},
 {"complexity":1,"ignores":0,"instrument":3,"max_fn_lines":7,"path":"scripts/release-build.sh"},
 {"complexity":0,"ignores":0,"instrument":3,"max_fn_lines":3,"path":"scripts/release-guard.sh"},
-{"complexity":3,"ignores":0,"instrument":3,"max_fn_lines":56,"path":"scripts/run-evals.sh"},
+{"complexity":2,"ignores":0,"instrument":3,"max_fn_lines":11,"path":"scripts/run-evals.sh"},
 {"complexity":5,"ignores":0,"instrument":3,"max_fn_lines":19,"path":"scripts/validate-pack.sh"},
 {"complexity":1,"ignores":0,"instrument":3,"max_fn_lines":2,"path":"tests/adapters/test-copilot.sh"},
 {"complexity":2,"ignores":0,"instrument":3,"max_fn_lines":6,"path":"tests/adapters/test-hermes-plugin.sh","reason":"CR-176: drift check on the committed Hermes skill export"},

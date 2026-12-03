@@ -717,6 +717,7 @@ test_session_metrics() {
     run_subtest "Fresh install from the built archive passes" "$SCRIPT_DIR/meta/test-fresh-install.sh" || true
     run_subtest "Outcome benchmark instruments hold" "$SCRIPT_DIR/meta/test-outcome-bench.sh" || true
     run_subtest "The debt gate reports debt and passes paid-off code" "$SCRIPT_DIR/meta/test-debt-gate.sh" || true
+    run_subtest "The eval entry point builds its call without a model" "$SCRIPT_DIR/meta/test-run-evals.sh" || true
     run_subtest "Haiku canary tells clean from a silent model" "$SCRIPT_DIR/meta/test-haiku-canary.sh" || true
     run_subtest "CI gates hold locally (exec bit, ratchet)" "$SCRIPT_DIR/meta/test-ci-gates.sh" || true
     run_subtest "Turn budget delivery tests pass" "$SCRIPT_DIR/core/test-turn-budget.sh" || true
