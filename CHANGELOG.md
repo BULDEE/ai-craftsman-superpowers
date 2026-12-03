@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.25.1] - 2026-12-03
+
 ### Fixed
 - A warning that goes quiet without a fix records no outcome (#151). The first
   live run of 4.25.0 recorded TEST001 `fixed` on a file nobody had touched:
