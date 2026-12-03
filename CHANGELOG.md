@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- `skills/factory/SKILL.md` declares `name: factory`. The other twenty-two
+  skills name themselves and Claude Code does not need the field, but Kimi's own
+  plugin validator refused the factory skill ("frontmatter is missing name"),
+  so the plugin failed its check there. A test now holds every skill to a name
+  equal to its directory. The validator bundled with Kimi 1.0.17 reads 0 errors
+  and 3 warnings (the hooks notice, and the `skillOverrides` and `locales`
+  fields a generator change will add).
+
 ### Changed
 - `scripts/run-evals.sh` has a `main` and three small functions (#159). The
   ratchet read the whole script body as one 56-line block, the second of the
