@@ -8,6 +8,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- `ci/craftsman-ci.sh` has no function past 30 lines (#159): eight were over,
+  the longest 73 (`_add_violation`). Each is now a handful of helpers that
+  keep the comment recording how that step once failed: the marker check, the
+  severity resolution, the baseline demotion and the recording; the discovered
+  count and the ratchet check; the text and JSON row builders; the report format
+  and the empty-scan guards; the rules init, the stack and the environment
+  overrides; the base ref asked of the flag, the environment and the default
+  branches; the changed-files base and list; the scan roots. Five invocations
+  (text, JSON, a single file, `--changed-only`, a base that does not exist)
+  give the same stdout, stderr and exit code as the previous script, checked
+  against a worktree of the old commit. The four `SH002` markers that covered
+  these functions are gone and the baseline mark is tightened, 73 to 30.
 - Every `craftsman-ignore` marker in production code now carries a verdict
   (#159): 21 had none. The ten sourced libraries that read `SH001` got the
   verdict the repository already used for them ("a sourced library runs under

@@ -442,7 +442,6 @@ _parse_yml_value() {
     grep -E "^${key}:" "$file" 2>/dev/null | head -1 | awk '{print $2}' | tr -d '"' | tr -d "'"
 }
 
-# craftsman-ignore: SH002 (debt: config resolution is one long sequence, until: it is split into steps)
 # stderr is suppressed on rules_init for the same reason it is on pack_loader_init
 # and sa_analyze_file: the adapters redirect this command's stderr into
 # the JSON report file, so a single warning makes the report unparseable.
@@ -738,7 +737,6 @@ _run_static_analysis() {
 # =============================================================================
 # File scanner - delegates to pack validators (single source of truth)
 # =============================================================================
-# craftsman-ignore: SH002 (debt: the scanner dispatcher is long, until: it is split by stage)
 # Discovered, as distinct from scanned. A file whose extension some
 # installed pack declares counts as discovered even when that pack is not
 # loaded here (an external pack absent from this machine, a pack gated by
@@ -768,6 +766,17 @@ _ci_check_ratchet() { # <file>
     done <<< "$ratchet_out"
 }
 
+# Per file, not per run: a verdict on one file answers for nothing in the
+# next, and a held finding must not survive into another file's flush. The
+# baseline's occurrence counter is per file for the same reason, and it had
+# no caller at all: a file reached twice through overlapping scan roots
+# inherited the first pass's count and its recorded debt was read as new.
+_ci_reset_per_file() {
+    precedence_reset
+    type rule_baseline_reset >/dev/null 2>&1 && rule_baseline_reset
+    return 0
+}
+
 scan_file() {
     local file="$1" language=""
     language=$(lang_for_file "$file")
@@ -780,13 +789,7 @@ scan_file() {
 
     [[ -z "$language" ]] && return 0
 
-    # Per file, not per run: a verdict on one file answers for nothing in the
-    # next, and a held finding must not survive into another file's flush. The
-    # baseline's occurrence counter is per file for the same reason, and it had
-    # no caller at all: a file reached twice through overlapping scan roots
-    # inherited the first pass's count and its recorded debt was read as new.
-    precedence_reset
-    type rule_baseline_reset >/dev/null 2>&1 && rule_baseline_reset
+    _ci_reset_per_file
     pack_dispatch_file "$file"
     _ci_check_ratchet "$file"
 
@@ -1028,16 +1031,11 @@ _changed_in_scope() {
     done
 }
 
-apply_changed_only() {
-    [[ "$CHANGED_ONLY" == true ]] || return 0
-
-    if ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-        echo "craftsman-ci: --changed-only needs a git repository, and this is not one." >&2
-        exit 2
-    fi
-    # Two words on stdout, because this runs in a subshell and a variable set
-    # inside `_changed_base_ref` would be gone before the report could read it.
-    local base resolved file
+# Sets CHANGED_BASE_SOURCE and CHANGED_BASE_RESOLVED, or exits 2 with the reason.
+# Two words on stdout, because this runs in a subshell and a variable set
+# inside `_changed_base_ref` would be gone before the report could read it.
+_resolve_changed_base() {
+    local resolved base
     if ! resolved=$(_changed_base_ref); then
         {
             echo "craftsman-ci: --changed-only could not resolve a base ref."
@@ -1055,8 +1053,19 @@ apply_changed_only() {
         } >&2
         exit 2
     fi
-
     CHANGED_BASE_RESOLVED="$base"
+}
+
+apply_changed_only() {
+    [[ "$CHANGED_ONLY" == true ]] || return 0
+
+    if ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+        echo "craftsman-ci: --changed-only needs a git repository, and this is not one." >&2
+        exit 2
+    fi
+    _resolve_changed_base
+
+    local file
     local -a changed_paths=()
     # A Bash variable cannot hold NUL, but an array element can hold every other
     # byte a filename contains, including a newline. Keep the records framed
@@ -1065,7 +1074,7 @@ apply_changed_only() {
     # original array as the requested scope.
     while IFS= read -r -d '' file; do
         changed_paths+=("$file")
-    done < <(_changed_files "$base" | _changed_in_scope)
+    done < <(_changed_files "$CHANGED_BASE_RESOLVED" | _changed_in_scope)
 
     if [[ ${#changed_paths[@]} -eq 0 ]]; then
         # Not a pass and not a failure: nothing to validate, said out loud.
@@ -1078,6 +1087,26 @@ apply_changed_only() {
     SCAN_PATHS=("${changed_paths[@]}")
 }
 
+# Every file of one scan root, NUL-framed, appended to the list file.
+# Dependency and build trees are not the project's code, and the
+# walk had no exclusions at all: harmless while the default was
+# src/, ruinous the moment a path resolves to the repository root.
+#
+# find's stderr is NOT discarded. Silencing it is what hid the
+# broken predicate above for the life of the pipeline; a walk that
+# complains has to reach the build log, and a walk that found
+# nothing is caught by the FILES_DISCOVERED guard in main().
+_list_scan_root() { # <directory> <list file>
+    local file
+    _find_name_predicate
+    while IFS= read -r -d '' file; do
+        printf '%s\0' "$file" >> "$2"
+    done < <(find "$1" \
+        \( -name vendor -o -name node_modules -o -name .git \
+           -o -name dist -o -name build -o -name var \) -prune -o \
+        -type f \( "${FIND_PREDICATE[@]}" \) -print0)
+}
+
 scan_paths() {
     local path file list unique
     list=$(mktemp "${TMPDIR:-/tmp}/craftsman-scan-XXXXXX") || return 1
@@ -1087,21 +1116,7 @@ scan_paths() {
         if [[ -f "$path" ]]; then
             printf '%s\0' "$path" >> "$list"
         elif [[ -d "$path" ]]; then
-            _find_name_predicate
-            # Dependency and build trees are not the project's code, and the
-            # walk had no exclusions at all: harmless while the default was
-            # src/, ruinous the moment a path resolves to the repository root.
-            #
-            # find's stderr is NOT discarded. Silencing it is what hid the
-            # broken predicate above for the life of the pipeline; a walk that
-            # complains has to reach the build log, and a walk that found
-            # nothing is caught by the FILES_DISCOVERED guard in main().
-            while IFS= read -r -d '' file; do
-                printf '%s\0' "$file" >> "$list"
-            done < <(find "$path" \
-                \( -name vendor -o -name node_modules -o -name .git \
-                   -o -name dist -o -name build -o -name var \) -prune -o \
-                -type f \( "${FIND_PREDICATE[@]}" \) -print0)
+            _list_scan_root "$path" "$list"
         fi
     done
 
@@ -1126,7 +1141,6 @@ scan_paths() {
 # =============================================================================
 # Output: text format
 # =============================================================================
-# craftsman-ignore: SH002 (debt: the text formatter is one block, until: it is split by section)
 # The debt the scanned tree carries (CR-352): `(debt: why, until: trigger)`
 # markers, the ones with no trigger and the ones whose date passed. Reported,
 # never gating: the rule already ruled when the marker went in.
@@ -1207,7 +1221,6 @@ _json_escape() {
     printf '%s\n' "$s"
 }
 
-# craftsman-ignore: SH002 (debt: the JSON formatter is one block, until: it is split by section)
 # One entry of the violations array, led by a comma after the first.
 _JSON_FIRST=true
 _json_entry() { # <rule> <file> <line> <message> <severity>
@@ -1230,14 +1243,30 @@ _json_entries() {
     done
 }
 
+_json_scope() {
+    cat <<EOF
+  "scope": {
+    "changed_only": ${CHANGED_ONLY},
+    "base": "${CHANGED_BASE_RESOLVED}",
+    "base_source": "${CHANGED_BASE_SOURCE}"
+  },
+EOF
+}
+
+_json_summary() { # <violations> <warnings>
+    cat <<EOF
+  "summary": {
+    "files_scanned": ${FILES_SCANNED},
+    "violations": ${1},
+    "warnings": ${2},
+    "debt": {"markers": ${DEBT_MARKERS}, "no_trigger": ${DEBT_NO_TRIGGER}, "overdue": ${DEBT_OVERDUE}}
+  },
+EOF
+}
+
 output_json() {
     local timestamp
     timestamp=$(date -u +"%Y-%m-%dT%H:%M:%SZ" 2>/dev/null || date +"%Y-%m-%dT%H:%M:%SZ")
-
-    local total_violations=${#V_FILES[@]}
-    local total_warnings=${#W_FILES[@]}
-    local violations_json
-    violations_json=$(_json_entries)
 
     cat <<EOF
 {
@@ -1247,18 +1276,9 @@ output_json() {
     "strictness": "${STRICTNESS}",
     "stack": "${STACK}"
   },
-  "scope": {
-    "changed_only": ${CHANGED_ONLY},
-    "base": "${CHANGED_BASE_RESOLVED}",
-    "base_source": "${CHANGED_BASE_SOURCE}"
-  },
-  "summary": {
-    "files_scanned": ${FILES_SCANNED},
-    "violations": ${total_violations},
-    "warnings": ${total_warnings},
-    "debt": {"markers": ${DEBT_MARKERS}, "no_trigger": ${DEBT_NO_TRIGGER}, "overdue": ${DEBT_OVERDUE}}
-  },
-  "violations": [${violations_json}
+$(_json_scope)
+$(_json_summary "${#V_FILES[@]}" "${#W_FILES[@]}")
+  "violations": [$(_json_entries)
   ]
 }
 EOF
