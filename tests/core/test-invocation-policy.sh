@@ -278,14 +278,21 @@ fi
 # `skills/factory/SKILL.md` read "frontmatter is missing name" there while the
 # other twenty-two carried one (checked against the validator bundled with
 # Kimi 1.0.17).
+# A pack command is the SOURCE of its skill: the pack loader copies it over
+# skills/<name>/SKILL.md at every session start, so a name added to the copy
+# alone is gone at the next one (it was, for factory). Both are checked.
 NAME_MISS=""
-for skill_file in "$ROOT_DIR"/skills/*/SKILL.md; do
-    skill_dir=$(basename "$(dirname "$skill_file")")
+for skill_file in "$ROOT_DIR"/skills/*/SKILL.md "$ROOT_DIR"/packs/*/commands/*.md; do
+    if [[ "$skill_file" == */commands/*.md ]]; then
+        skill_dir=$(basename "$skill_file" .md)
+    else
+        skill_dir=$(basename "$(dirname "$skill_file")")
+    fi
     declared=$(awk 'NR==1 && $0=="---" {f=1; next} f && $0=="---" {exit} f && /^name:/ {sub(/^name:[[:space:]]*/, ""); gsub(/["'"'"']/, ""); print; exit}' "$skill_file")
     [[ "$declared" == "$skill_dir" ]] || NAME_MISS+=" [${skill_dir}: '${declared}']"
 done
 if [[ -z "$NAME_MISS" ]]; then
-    log_pass "every skill declares a name equal to its directory (Kimi requires it)"
+    log_pass "every skill and every pack command declares a name equal to its directory (Kimi requires it)"
 else
     log_fail "a skill has no name, or a different one" "$NAME_MISS"
 fi

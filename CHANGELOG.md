@@ -52,11 +52,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   test passes on the old script and the new one.
 
 ### Fixed
-- `skills/factory/SKILL.md` declares `name: factory`. The other twenty-two
+- `packs/factory/commands/factory.md` declares `name: factory`, and so does the copy the pack loader makes of it at `skills/factory/SKILL.md`. The first fix touched only the copy, which the loader overwrites from its source at every session start, so the name was gone at the next one. The other twenty-two
   skills name themselves and Claude Code does not need the field, but Kimi's own
   plugin validator refused the factory skill ("frontmatter is missing name"),
-  so the plugin failed its check there. A test now holds every skill to a name
-  equal to its directory. The validator bundled with Kimi 1.0.17 reads 0 errors
+  so the plugin failed its check there. A test now holds every skill, and every pack command that
+  is the source of one, to a name equal to its directory. The validator bundled with Kimi 1.0.17 reads 0 errors
   and 3 warnings (the hooks notice, and the `skillOverrides` and `locales`
   fields a generator change will add).
 
