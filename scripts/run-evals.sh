@@ -35,21 +35,35 @@ THRESHOLD="${CRAFTSMAN_EVAL_THRESHOLD:-0.8}"
 # directly, and the default two-arm run doubles whatever the cases cost.
 MAX_COST="${CRAFTSMAN_EVAL_MAX_COST:-25}"
 
-if ! command -v claude >/dev/null 2>&1; then
+_require_claude() {
+    command -v claude >/dev/null 2>&1 && return 0
     echo "scripts/run-evals.sh: the claude CLI is not on PATH, and the suite is only real when it runs it." >&2
-    exit 1
-fi
+    return 1
+}
 
-ARGS=(--trust-plugin --no-publish --model "$MODEL" --threshold "$THRESHOLD" --max-cost-usd "$MAX_COST")
+# The options every run carries. `--fast` is consumed by the caller, which
+# shifts it before the rest goes through to `claude plugin eval`.
+_base_args() {
+    ARGS=(--trust-plugin --no-publish --model "$MODEL" --threshold "$THRESHOLD" --max-cost-usd "$MAX_COST")
+}
 
-if [[ "${1:-}" == "--fast" ]]; then
-    shift
+_fast_args() {
     # One run per arm and no baseline: for iterating on a grader, never for a
     # verdict. One run of a non-deterministic agent tells you little.
     ARGS+=(--runs 1 --ablation none)
     echo "fast mode: 1 run per case, no baseline arm. Not a verdict, an iteration."
-fi
+}
 
-echo "evals: model ${MODEL}, threshold ${THRESHOLD}, cost ceiling ${MAX_COST} USD"
-echo "every case is a model call on your account; results land in evals/results/"
-exec claude plugin eval . "${ARGS[@]}" "$@"
+main() {
+    _require_claude || exit 1
+    _base_args
+    if [[ "${1:-}" == "--fast" ]]; then
+        shift
+        _fast_args
+    fi
+    echo "evals: model ${MODEL}, threshold ${THRESHOLD}, cost ceiling ${MAX_COST} USD"
+    echo "every case is a model call on your account; results land in evals/results/"
+    exec claude plugin eval . "${ARGS[@]}" "$@"
+}
+
+main "$@"

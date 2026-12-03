@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- `scripts/run-evals.sh` has a `main` and three small functions (#159). The
+  ratchet read the whole script body as one 56-line block, the second of the
+  nine reasonless over-limit files. The longest function is now 11 lines and
+  its baseline mark is tightened. The script had no test: a stand-in `claude`
+  now records the call, so the default options, `--fast`, the environment
+  overrides and the missing-CLI refusal are checked without a model call. The
+  test passes on the old script and the new one.
+
 ## [4.25.1] - 2026-12-03
 
 ### Fixed
