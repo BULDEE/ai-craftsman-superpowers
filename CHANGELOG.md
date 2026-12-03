@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Documentation
+- No document or hook header promises a latency that no test measures (#160).
+  The "<10ms" of the bias cascade's first stage, the "<50ms" of the Flutter
+  spec and of two hook headers, and the "<2s" of Levels 2 and 3 (the analyser
+  budget is 15s per file) are gone. The ADR now states the measured cost of the
+  whole hook, about 130 ms. `tests/core/test-doc-claims.sh` fails on a new one.
+
 ### Changed
 - A Python write starts the interpreter once for the whole pack (#155),
   where it started it six times: PY008, PY001, PY002, GOD001 and

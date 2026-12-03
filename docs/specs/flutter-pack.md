@@ -328,7 +328,7 @@ knowledge: ["knowledge/"]
 templates: ["templates/"]
 ```
 
-### 3.2 Catalogue de règles Level 1 (regex, hook Write/Edit, cible <50ms, zéro outil requis)
+### 3.2 Catalogue de règles Level 1 (regex, hook Write/Edit, coût mesuré par `tests/perf/test-hook-latency.sh --report`, zéro outil requis)
 
 Ces règles tournent **sans SDK Dart installé**. C'est la condition de dégradation gracieuse déjà tenue par les autres packs.
 

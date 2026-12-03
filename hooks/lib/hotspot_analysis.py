@@ -3,7 +3,7 @@
 # Hotspot analysis: churn x complexity ranking for a git repository.
 #
 # COMMAND-TIME ONLY. Never call this from a hook: it shells out to git over the
-# whole history and is far too slow for the <50ms write-time budget. It backs
+# whole history and is far too slow to run on every write. It backs
 # `/craftsman:legacy audit` and `/craftsman:metrics --report`.
 #
 # This is the ZERO-DEPENDENCY FALLBACK for hotspots. When the team runs

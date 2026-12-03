@@ -327,4 +327,12 @@ else
     log_fail "AGENTS.md copies CLAUDE.md instead of pointing to it" "a copy drifts: keep AGENTS.md a pointer"
 fi
 
+# A latency figure is a number the code makes, or it is absent (#160): the
+# "<50ms" that stood for four releases was 15 to 60 times under the real cost.
+# CLAUDE.md quotes the old claim as history, tests discuss it, both are exempt.
+unmeasured=$(cd "$ROOT_DIR" && git grep -nE '(<|under )[[:space:]]*[0-9]+[[:space:]]?ms' -- docs hooks packs scripts skills README.md README.fr.md ':!docs/adr/0030-bias-language-cascade.md' 2>/dev/null | head -5)
+[[ -z "$unmeasured" ]] \
+    && log_pass "no document or hook header promises a latency no test measures" \
+    || log_fail "an unmeasured latency figure" "$(printf '%s' "$unmeasured" | tr '\n' ' ')"
+
 test_summary
