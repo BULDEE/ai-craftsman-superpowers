@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- `adapter_comment` of the Bitbucket adapter is three functions (#159): the
+  comments URL, the lookup of the gate's own earlier comment, and the POST or
+  PUT. The longest function goes from 52 lines to 25, under the 30 of SH002,
+  and the baseline mark is tightened with it. A test records the method and
+  URL of both paths with a stand-in `curl` and passes on the old code and the
+  new one: no behaviour moved.
+
 ### Fixed
 - An advisory finding has an outcome (#151). Only a blocking rule was ever
   pending, so a warning the developer fixed left no row: 97.7 percent of a
