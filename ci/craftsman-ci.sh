@@ -861,25 +861,34 @@ _find_name_predicate() {
 # the usual default branches. No ref at all is an error, never a full scan: a
 # filter that silently widens to the whole repository would put the 22 minutes
 # back on the day a runner's environment changes.
-_changed_base_ref() {
-    local candidate
-    # An explicit ref that does not resolve is an error, never a fallback. The
-    # first version walked on to origin/main when --base named a typo, which
-    # is a diff against the wrong branch reported with full confidence.
-    if [[ -n "${CHANGED_BASE:-}" ]]; then
-        if git rev-parse --verify --quiet "${CHANGED_BASE}^{commit}" >/dev/null 2>&1; then
-            printf 'explicit %s' "$CHANGED_BASE"
-            return 0
-        fi
-        echo "craftsman-ci: --base ${CHANGED_BASE} is not a ref this repository knows." >&2
-        return 1
+_ref_resolves() { # <ref>
+    git rev-parse --verify --quiet "${1}^{commit}" >/dev/null 2>&1
+}
+
+# The three sources answer 0 (a base, printed), 1 (an error, said on stderr) or
+# 2 (nothing named here, ask the next source).
+
+# An explicit ref that does not resolve is an error, never a fallback. The
+# first version walked on to origin/main when --base named a typo, which
+# is a diff against the wrong branch reported with full confidence.
+_base_from_flag() {
+    [[ -n "${CHANGED_BASE:-}" ]] || return 2
+    if _ref_resolves "$CHANGED_BASE"; then
+        printf 'explicit %s' "$CHANGED_BASE"
+        return 0
     fi
-    # A ref NAMED by the environment or by the provider is as explicit as
-    # --base, and gets the same treatment: an error when it does not resolve.
-    # The first version let `GITHUB_BASE_REF=develop` with `origin/develop`
-    # unfetched slide to a stale `origin/main`, and reported other people's
-    # commits as this pull request's violations with full confidence. The
-    # provider named the base; ignoring it is fail-wrong, not fail-closed.
+    echo "craftsman-ci: --base ${CHANGED_BASE} is not a ref this repository knows." >&2
+    return 1
+}
+
+# A ref NAMED by the environment or by the provider is as explicit as
+# --base, and gets the same treatment: an error when it does not resolve.
+# The first version let `GITHUB_BASE_REF=develop` with `origin/develop`
+# unfetched slide to a stale `origin/main`, and reported other people's
+# commits as this pull request's violations with full confidence. The
+# provider named the base; ignoring it is fail-wrong, not fail-closed.
+_base_from_environment() {
+    local candidate
     for candidate in \
         "${CRAFTSMAN_BASE_REF:-}" \
         "${GITHUB_BASE_REF:+origin/${GITHUB_BASE_REF}}" \
@@ -888,7 +897,7 @@ _changed_base_ref() {
         "${CHANGE_TARGET:+origin/${CHANGE_TARGET}}"
     do
         [[ -z "$candidate" ]] && continue
-        if git rev-parse --verify --quiet "${candidate}^{commit}" >/dev/null 2>&1; then
+        if _ref_resolves "$candidate"; then
             if [[ "$candidate" == "${CRAFTSMAN_BASE_REF:-}" ]]; then
                 printf 'env %s' "$candidate"
             else
@@ -899,17 +908,32 @@ _changed_base_ref() {
         echo "craftsman-ci: the base ref named by the environment, ${candidate}, is not a ref this repository knows (fetch it, or pass --base)." >&2
         return 1
     done
-    # No ref was named anywhere. The default branches are a GUESS, said so on
-    # stderr and in the report, because a repository integrated on `develop`
-    # has an `origin/main` that exists and is months behind.
+    return 2
+}
+
+# No ref was named anywhere. The default branches are a GUESS, said so on
+# stderr and in the report, because a repository integrated on `develop`
+# has an `origin/main` that exists and is months behind.
+_base_guessed() {
+    local candidate
     for candidate in origin/main origin/master main master; do
-        if git rev-parse --verify --quiet "${candidate}^{commit}" >/dev/null 2>&1; then
+        if _ref_resolves "$candidate"; then
             echo "craftsman-ci: base guessed as ${candidate}; pass --base or set CRAFTSMAN_BASE_REF if your integration branch differs." >&2
             printf 'guess %s' "$candidate"
             return 0
         fi
     done
     return 1
+}
+
+_changed_base_ref() {
+    local status=0
+    _base_from_flag || status=$?
+    [[ $status -ne 2 ]] && return "$status"
+    status=0
+    _base_from_environment || status=$?
+    [[ $status -ne 2 ]] && return "$status"
+    _base_guessed
 }
 
 # Every file that differs from the base: committed on this branch since the
