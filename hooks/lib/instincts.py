@@ -146,6 +146,16 @@ def _confidence(occurrences: int, ignored: int) -> float:
     return round((centre - spread) / (1 + z * z / total), 2)
 
 
+_INSERT_INSTINCT = (
+    "INSERT INTO instincts (project_hash, rule, pattern_summary, occurrences,"
+    " distinct_files, ignored, confidence) VALUES (?, ?, ?, ?, ?, ?, ?)"
+)
+_REFRESH_INSTINCT = (
+    "UPDATE instincts SET status = 'candidate', occurrences = ?, distinct_files = ?,"
+    " ignored = ?, confidence = ?, pattern_summary = ?, reviewed_at = NULL WHERE id = ?"
+)
+
+
 def _upsert_candidate(conn: sqlite3.Connection, project_hash: str, row: tuple) -> None:
     rule, occurrences, distinct_files, ignored, sample_context = row
     confidence = _confidence(occurrences, ignored)
@@ -156,21 +166,13 @@ def _upsert_candidate(conn: sqlite3.Connection, project_hash: str, row: tuple) -
     ).fetchone()
 
     if existing is None:
-        conn.execute(
-            "INSERT INTO instincts (project_hash, rule, pattern_summary, occurrences,"
-            " distinct_files, ignored, confidence) VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (project_hash, rule, summary, occurrences, distinct_files, ignored, confidence),
-        )
+        conn.execute(_INSERT_INSTINCT, (project_hash, rule, summary, occurrences, distinct_files, ignored, confidence))
         return
 
     instinct_id, status, known_occurrences = existing
     revive = status == "rejected" and occurrences >= known_occurrences + REPROPOSE_EVIDENCE_STEP
     if status == "candidate" or revive:
-        conn.execute(
-            "UPDATE instincts SET status = 'candidate', occurrences = ?, distinct_files = ?,"
-            " ignored = ?, confidence = ?, pattern_summary = ?, reviewed_at = NULL WHERE id = ?",
-            (occurrences, distinct_files, ignored, confidence, summary, instinct_id),
-        )
+        conn.execute(_REFRESH_INSTINCT, (occurrences, distinct_files, ignored, confidence, summary, instinct_id))
 
 
 def _withdraw_lapsed(conn: sqlite3.Connection, project_hash: str, live: list) -> None:

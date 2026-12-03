@@ -200,6 +200,24 @@ class _Registry:
         )
         return "block"
 
+    @staticmethod
+    def _flags_of(entry: dict) -> list:
+        """The three yes/no columns a manifest can set on a rule."""
+        def flag(key: str) -> str:
+            return "yes" if _is_true(entry.get(key)) else "no"
+        # never_ignorable: a rule a marker may never silence. Declared by the
+        # manifest that owns the rule, read by every marker reader through one
+        # predicate: an ignore marker naming SEC001 used to pass a hardcoded
+        # secret on the hook, the pipeline and the Hermes write gate alike.
+        # relaxed_in_tests: a rule a test path demotes to warn, read by
+        # rules_severity_for_file through one predicate: the engine kept this
+        # as a list of seven ids, the one list of rules CLAUDE.md says it must
+        # not hold.
+        # no_outcome: a rule whose finding can vanish without a fix, a
+        # once-per-session throttle (TEST001) or an analyser that did not run
+        # (ANALYSER001, a Level 2 lint). Its disappearance records no outcome (#151).
+        return [flag("never_ignorable"), flag("relaxed_in_tests"), flag("no_outcome")]
+
     def _add_rule(self, entry: dict, owner: str) -> None:
         rule_id = str(entry.get("id") or "").strip()
         if not rule_id or not self._claim(rule_id, owner):
@@ -207,20 +225,7 @@ class _Registry:
         group = str(entry.get("group") or "Other").strip()
         if group not in self._groups:
             self._groups.append(group)
-        # A rule a marker may never silence. Declared by the manifest that
-        # owns the rule, read by every marker reader through one predicate:
-        # an ignore marker naming SEC001 used to pass a hardcoded secret on the
-        # hook, the pipeline and the Hermes write gate alike.
-        never_ignorable = "yes" if _is_true(entry.get("never_ignorable")) else "no"
-        # A rule a test path demotes to warn. Declared by the manifest that
-        # owns the rule, read by rules_severity_for_file through one predicate:
-        # the engine kept this as a list of seven ids, the one list of rules
-        # CLAUDE.md says it must not hold.
-        relaxed_in_tests = "yes" if _is_true(entry.get("relaxed_in_tests")) else "no"
-        # A rule whose finding can vanish without a fix: a once-per-session
-        # throttle (TEST001), an analyser that did not run (ANALYSER001, a
-        # Level 2 lint). Its disappearance records no outcome (#151).
-        no_outcome = "yes" if _is_true(entry.get("no_outcome")) else "no"
+        never_ignorable, relaxed_in_tests, no_outcome = self._flags_of(entry)
         self._rows[rule_id] = [
             rule_id, group, self._severity_of(entry, rule_id), owner,
             str(entry.get("text") or rule_id), never_ignorable,

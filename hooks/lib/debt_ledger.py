@@ -79,30 +79,39 @@ def _is_past(trigger: str, today: datetime.date) -> bool:
         return False
 
 
+def _readable_lines(path: str) -> list:
+    """The file's lines, none when it is too large or cannot be read."""
+    try:
+        if os.path.getsize(path) > MAX_FILE_BYTES:
+            return []
+        with open(path, encoding="utf-8", errors="ignore") as handle:
+            return handle.readlines()
+    except OSError:
+        return []
+
+
+def _marker_row(file: str, number: int, match: re.Match, today: datetime.date) -> dict:
+    reason, trigger = _split_trigger(match.group(2))
+    return {
+        "file": file,
+        "line": number,
+        "rules": [rule for rule in re.split(r"[ ,]+", match.group(1)) if rule],
+        "reason": reason,
+        "until": trigger,
+        "overdue": _is_past(trigger, today),
+    }
+
+
 def _markers_in(path: str, root: str, today: datetime.date) -> list:
     # A tracked symlink names the link, but open/getsize follow its target.
     # Ignore links consistently at collection and at the final read boundary.
     if os.path.islink(path):
         return []
-    try:
-        if os.path.getsize(path) > MAX_FILE_BYTES:
-            return []
-        with open(path, encoding="utf-8", errors="ignore") as handle:
-            lines = handle.readlines()
-    except OSError:
-        return []
+    lines = _readable_lines(path)
     found = []
     for number, line in enumerate(lines, start=1):
         for match in MARKER.finditer(line):
-            reason, trigger = _split_trigger(match.group(2))
-            found.append({
-                "file": os.path.relpath(path, root),
-                "line": number,
-                "rules": [rule for rule in re.split(r"[ ,]+", match.group(1)) if rule],
-                "reason": reason,
-                "until": trigger,
-                "overdue": _is_past(trigger, today),
-            })
+            found.append(_marker_row(os.path.relpath(path, root), number, match, today))
     return found
 
 
