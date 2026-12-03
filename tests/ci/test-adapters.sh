@@ -351,7 +351,7 @@ cat > "$TEMP_DIR/warnings-report.json" <<'JSON'
     "warnings": 1
   },
   "violations": [
-    {"rule": "WARN-PHP001", "file": "src/Service/Foo.php", "line": 10, "message": "Method with 4+ parameters", "severity": "warning"}
+    {"rule": "PARAM001", "file": "src/Service/Foo.php", "line": 10, "message": "Method with 4+ parameters", "severity": "warning"}
   ]
 }
 JSON

@@ -3,7 +3,7 @@
 # TypeScript Regex Validator - React Pack
 # Provides pack_validate_typescript() for the pack-loader pipeline.
 #
-# Rules: TS001-003, WARN-TS001 (regex) + NEST001/LOC001/GOD001/PARAM001
+# Rules: TS001-003 (regex) + NEST001/LOC001/GOD001/PARAM001
 #   (brace-aware, via structural_check_file).
 # Requires: add_violation(), add_warning(), line_has_ignore(), metrics_record_violation()
 # craftsman-ignore: SH001
@@ -93,13 +93,6 @@ _check_ts003() {
     return 0
 }
 
-_check_warn_ts001() {
-    local file="$1"
-    if grep -qE "(function\s+\w+|=>)\s*\(([^,]+,){3,}" "$file" 2>/dev/null; then
-        add_warning "WARN-TS001" "Function with 4+ parameters - consider refactoring to object"
-    fi
-}
-
 _check_ts_structure() {
     local file="$1"
     if declare -F structural_check_file >/dev/null 2>&1; then
@@ -112,6 +105,5 @@ pack_validate_typescript() {
     _check_ts001 "$file"
     _check_ts002 "$file"
     _check_ts003 "$file"
-    _check_warn_ts001 "$file"
     _check_ts_structure "$file"
 }

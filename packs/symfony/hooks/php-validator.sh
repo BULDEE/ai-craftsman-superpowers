@@ -3,7 +3,7 @@
 # PHP Regex Validator - Symfony Pack
 # Provides pack_validate_php() for the pack-loader pipeline.
 #
-# Rules: PHP001-005, WARN-PHP001 (regex) + NEST001/LOC001/GOD001/PARAM001
+# Rules: PHP001-005 (regex) + NEST001/LOC001/GOD001/PARAM001
 #   (brace-aware, via structural_check_file) + CTRL001 (controller logic leak).
 # Requires: add_violation(), add_warning(), line_has_ignore(), metrics_record_violation()
 #   These are provided by the orchestrator (post-write-check.sh) before sourcing.
@@ -71,13 +71,6 @@ _check_php005() {
     done < <(printf '%s\n' "$_PHP_LEXICAL_OUT" | sed -n 's/^PHP005|//p')
 }
 
-_check_warn_php001() {
-    local file="$1"
-    if grep -qE "function\s+\w+\(([^,]+,){3,}" "$file" 2>/dev/null; then
-        add_warning "WARN-PHP001" "Method with 4+ parameters - consider refactoring to object"
-    fi
-}
-
 # NEST001/LOC001/GOD001/PARAM001 (brace-aware) + CTRL001 (controller logic leak)
 _check_php_structure() {
     local file="$1"
@@ -104,6 +97,5 @@ pack_validate_php() {
     _check_php003 "$file"
     _check_php004 "$file"
     _check_php005 "$file"
-    _check_warn_php001 "$file"
     _check_php_structure "$file"
 }

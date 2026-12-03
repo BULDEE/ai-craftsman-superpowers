@@ -64,6 +64,19 @@ PHP
         && log_pass "PARAM001: four parameters and a trailing comma still fire" \
         || log_fail "PARAM001: four parameters still fire" "not flagged"
 
+    # #154: PARAM001 is the one parameter-count rule. The two advisory regexes
+    # (WARN-PHP001, WARN-TS001) counted the same thing a second time, and the
+    # TypeScript one read the text after `=>`: it fired on a call and never on
+    # an arrow function.
+    VIOLATIONS=""; pack_validate_php "$f_param"
+    echo -e "$VIOLATIONS" | grep -q "WARN-PHP001" \
+        && log_fail "no second parameter-count rule (PHP)" "WARN-PHP001 still fires" \
+        || log_pass "PARAM001 is the only parameter-count rule for PHP"
+    printf 'export const run = (a: string, b: string, c: string, d: string): void => {\n    a;\n};\nconst x = call(() => (a, b, c, d));\n' > "$TMPD/arrow.ts"
+    python3 "$ROOT_DIR/hooks/lib/structural_metrics.py" "$TMPD/arrow.ts" c-like 2>/dev/null | grep -q "PARAM001.*closure\|PARAM001.*run" \
+        && log_pass "PARAM001 sees a 4-parameter arrow function with a body" \
+        || log_fail "PARAM001 arrow function" "not flagged"
+
     # NEST001: 3 nested control blocks
     f_nest="$TMPD/Nest.php"
     cat > "$f_nest" << 'PHP'

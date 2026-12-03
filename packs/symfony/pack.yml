@@ -90,11 +90,7 @@ rules:
       text: "a Controller performs no persistence - move it into an Application UseCase"
       default_severity: warn
       relaxed_in_tests: true
-    - id: WARN-PHP001
-      group: Advisory
-      text: "four or more parameters - consider an object"
-      default_severity: warn
-  builtin: ["PHP001", "PHP002", "PHP003", "PHP004", "PHP005", "WARN-PHP001", "LAYER001", "LAYER002", "LAYER003", "LAYER005", "NEST001", "LOC001", "GOD001", "PARAM001", "CTRL001"]
+  builtin: ["PHP001", "PHP002", "PHP003", "PHP004", "PHP005", "LAYER001", "LAYER002", "LAYER003", "LAYER005", "NEST001", "LOC001", "GOD001", "PARAM001", "CTRL001"]
   static_analysis: ["PHPSTAN001", "PHPSTAN002", "PHPSTAN003", "PHPSTAN004", "PHPSTAN005", "DEPTRAC001"]
 
 hooks:
