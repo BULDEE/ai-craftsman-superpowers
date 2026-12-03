@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- A warning that goes quiet without a fix records no outcome (#151). The first
+  live run of 4.25.0 recorded TEST001 `fixed` on a file nobody had touched:
+  TEST001 warns once per file per session, so it is absent from the next write
+  whatever the code did. A rule can now declare `no_outcome: true` in its
+  manifest, like `never_ignorable`, and TEST001, ANALYSER001 (an analyser that
+  did not run) and CLIPPY001 do. An id the registry does not know, such as a
+  Level 2 analyser's, gets no outcome either.
+
 ## [4.25.0] - 2026-12-03
 
 ### Changed

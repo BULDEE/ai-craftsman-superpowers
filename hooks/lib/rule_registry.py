@@ -9,7 +9,7 @@ advisory defaults, so a pack shipping DART001 had nowhere to declare any of it.
 
 Output, one row per rule:
 
-    <id>\t<group>\t<default_severity>\t<owner>\t<text>\t<never_ignorable: yes|no>\t<relaxed_in_tests: yes|no>
+    <id>\t<group>\t<default_severity>\t<owner>\t<text>\t<never_ignorable: yes|no>\t<relaxed_in_tests: yes|no>\t<no_outcome: yes|no>
 
 Text comes last: it is the only field that may contain spaces, so a consumer can
 cut the first four columns without quoting rules.
@@ -217,10 +217,14 @@ class _Registry:
         # the engine kept this as a list of seven ids, the one list of rules
         # CLAUDE.md says it must not hold.
         relaxed_in_tests = "yes" if _is_true(entry.get("relaxed_in_tests")) else "no"
+        # A rule whose finding can vanish without a fix: a once-per-session
+        # throttle (TEST001), an analyser that did not run (ANALYSER001, a
+        # Level 2 lint). Its disappearance records no outcome (#151).
+        no_outcome = "yes" if _is_true(entry.get("no_outcome")) else "no"
         self._rows[rule_id] = [
             rule_id, group, self._severity_of(entry, rule_id), owner,
             str(entry.get("text") or rule_id), never_ignorable,
-            relaxed_in_tests,
+            relaxed_in_tests, no_outcome,
         ]
 
     def flush(self) -> None:

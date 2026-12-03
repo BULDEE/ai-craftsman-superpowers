@@ -117,6 +117,7 @@ rules:
     group: Advisory
     text: "new logic and no test touched this session - write the test that fails when it breaks"
     default_severity: warn
+    no_outcome: true
 
   # Emitted by hooks/lib/static-analysis.sh for every language: a Level 2/3
   # analyser that crashed or ran out of its budget gave no verdict, and saying
@@ -127,3 +128,4 @@ rules:
     group: Advisory
     text: "a Level 2/3 analyser that crashed or ran out of its budget gave no verdict - the file was not fully analysed"
     default_severity: warn
+    no_outcome: true
