@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.25.0] - 2026-12-03
+
 ### Changed
 - `adapter_comment` of the Bitbucket adapter is three functions (#159): the
   comments URL, the lookup of the gate's own earlier comment, and the POST or
