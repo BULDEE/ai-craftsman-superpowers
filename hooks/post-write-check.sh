@@ -64,7 +64,14 @@ SESSION_STATE=""
 # once per offending line, and keeping every occurrence put ['TS001','TS001']
 # in the pending set, so one fix wrote two verdicts and every count built on
 # corrections was inflated by the line count.
-_blocked_rules_json() {
+_blocked_rules_json() { _rules_json_of "$CRITICAL_VIOLATIONS"; }
+
+# The advisory ids of this write, the same way: a warning that is gone on the
+# next write of the file was acted on, and is the only outcome an advisory rule
+# can have (#151). Without it 97.7 percent of the findings had none.
+_advisory_rules_json() { _rules_json_of "$WARNING_VIOLATIONS"; }
+
+_rules_json_of() { # <"rule: message" lines>
     local rules_json="[" first=true line rule_id seen=""
     while IFS= read -r line; do
         [[ -z "$line" ]] && continue
@@ -77,7 +84,7 @@ _blocked_rules_json() {
         else
             rules_json="${rules_json},\"${rule_id}\""
         fi
-    done <<< "$(echo -e "$CRITICAL_VIOLATIONS")"
+    done <<< "$(echo -e "$1")"
     printf '%s]' "$rules_json"
 }
 
@@ -109,6 +116,8 @@ _settle_session_state() {
     local dir_bucket rules_json
     dir_bucket=$(dirname "$file" | sed -E "s|${PWD}/||")
     rules_json=$(_blocked_rules_json)
+    local advisory_json
+    advisory_json=$(_advisory_rules_json)
 
     # The subagent this write came from, when there is one: the end-of-turn
     # gate does not hold the dispatching session for what an agent left in
@@ -118,6 +127,7 @@ _settle_session_state() {
 
     RECORDED_PATTERNS=$(python3 "$SCRIPT_DIR/lib/session_state.py" record-violation \
         "$SESSION_STATE" "$(_pending_key "$file")" "$dir_bucket" "$rules_json" --detect --landed \
+        "--advisory=${advisory_json}" \
         ${agent:+"--agent=${agent}"} 2>&1) \
         && RECORDED_PATTERNS_FRESH=true \
         || { echo "WARNING: session state write failed" >&2; RECORDED_PATTERNS=""; }
@@ -154,6 +164,26 @@ _detect_cross_file_patterns() {
     done <<< "$raw"
 }
 
+# A warning the previous write left and this one no longer shows was acted on:
+# `fixed`, or `ignored` when the developer silenced it, or `scoped` when the
+# rule stopped applying to the file. A warning still there has no verdict yet.
+_check_advisory_outcomes() { # <file> <pattern> <rules>
+    local file="$1" file_pattern="$2" rule outcome
+    for rule in $3; do
+        if printf '%s\n%s' "$(echo -e "$CRITICAL_VIOLATIONS")" "$(echo -e "$WARNING_VIOLATIONS")" | grep -q "^${rule}:"; then
+            continue
+        fi
+        if file_has_ignore "$rule" 2>/dev/null; then
+            outcome=$(_correction_outcome "$file" "$rule")
+        elif [[ "$(rules_severity_for_file "$file" "$rule" 2>/dev/null)" == "ignore" ]]; then
+            outcome="scoped|severity resolved to ignore for this file"
+        else
+            outcome="fixed|advisory finding resolved"
+        fi
+        metrics_record_correction "$rule" "$file_pattern" "${outcome%%|*}" "${outcome#*|}" "$file" 2>/dev/null || true
+    done
+}
+
 _check_corrections() {
     $HAS_PYTHON3 || return 0
     local file="$1"
@@ -162,9 +192,13 @@ _check_corrections() {
 
     [[ ! -f "$SESSION_STATE" ]] && return
 
-    local prev_rules
-    prev_rules=$(python3 "$SCRIPT_DIR/lib/session_state.py" get-previous-violations \
-        "$SESSION_STATE" "$(_pending_key "$file")" 2>/dev/null) || return
+    local previous prev_rules prev_advisory
+    previous=$(python3 "$SCRIPT_DIR/lib/session_state.py" get-previous-violations \
+        "$SESSION_STATE" "$(_pending_key "$file")" --with-advisory 2>/dev/null) || return
+    prev_rules=$(printf '%s\n' "$previous" | sed -n 1p)
+    prev_advisory=$(printf '%s\n' "$previous" | sed -n 2p)
+    ADVISORY_BEFORE="$prev_advisory"
+    _check_advisory_outcomes "$file" "$file_pattern" "$prev_advisory"
 
     [[ -z "$prev_rules" ]] && return
     PENDING_BEFORE="$prev_rules"
@@ -692,11 +726,12 @@ precedence_flush
 # and recorded it as fixed - teaching the correction learning the opposite of
 # what happened.
 PENDING_BEFORE=""
+ADVISORY_BEFORE=""
 _check_corrections "$FILE_PATH"
 # Then the pending set is what this write still violates, empty included: a
 # verdict recorded above is not recorded again on the next write. A clean
 # write with nothing pending has nothing to settle, and pays no start for it.
-if [[ -n "$PENDING_BEFORE" || $CRITICAL_COUNT -gt 0 ]]; then
+if [[ -n "$PENDING_BEFORE" || -n "$ADVISORY_BEFORE" || $CRITICAL_COUNT -gt 0 || $WARNING_COUNT -gt 0 ]]; then
     _settle_session_state "$FILE_PATH"
 fi
 

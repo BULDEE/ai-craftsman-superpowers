@@ -21,10 +21,12 @@ Commands:
                                                                      empty list clears them) and track patterns;
                                                                      --detect also prints the cross-file patterns,
                                                                      --keep adds a refusal to what the file owes,
-                                                                     --landed also replaces what is on disk
+                                                                     --landed also replaces what is on disk,
+                                                                     --advisory=<json> replaces the advisory findings
     detect-patterns <state_path>                                   - Detect cross-file patterns
     pre-compact <state_path>                                       - Print the compaction summary instructions for open items
-    get-previous-violations <state_path> <file>                    - Get previously blocked rules for a file
+    get-previous-violations <state_path> <file> [--with-advisory]  - Get previously blocked rules for a file,
+                                                                     and on a second line its advisory ones
     read-session-metrics <state_path>                              - Read the subagent count and the agent types
     set-verified                                                   - Set verified=true (auto-resolves path via bridge file)
 """
@@ -252,6 +254,9 @@ def _record_verdicts(state: dict, arguments: list[str], violated_rules: list) ->
     file_path, flags = arguments[1], arguments[4:]
     pending = state.setdefault('blocked_violations', {})
     _set_pending(pending, file_path, _owed_rules(pending.get(file_path, []), violated_rules, '--keep' in flags))
+    advisory = next((json.loads(flag[len('--advisory='):]) for flag in flags if flag.startswith('--advisory=')), None)
+    if advisory is not None:
+        _set_pending(state.setdefault('advisory_violations', {}), file_path, advisory)
     if '--landed' in flags:
         _set_pending(state.setdefault('landed_violations', {}), file_path, violated_rules)
         _set_landing_agent(state, file_path, _landing_agent(flags) if violated_rules else '')
@@ -329,6 +334,8 @@ def handle_get_previous_violations(arguments: list[str]) -> None:
     state = read_state(state_path)
     previous_rules = state.get('blocked_violations', {}).get(file_path, [])
     print(' '.join(previous_rules))
+    if '--with-advisory' in arguments[2:]:
+        print(' '.join(state.get('advisory_violations', {}).get(file_path, [])))
 
 
 def handle_read_session_metrics(arguments: list[str]) -> None:
