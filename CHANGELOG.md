@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.24.0] - 2026-12-03
+
 ### Changed
 - A Python write starts the interpreter once for the whole pack (#155),
   where it started it six times: PY008, PY001, PY002, GOD001 and
