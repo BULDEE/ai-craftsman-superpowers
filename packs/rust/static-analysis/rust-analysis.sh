@@ -22,7 +22,7 @@
 # prose is written for a human watching a terminal: it is reworded between
 # releases and it announces success in the same stream as the failures.
 #
-# craftsman-ignore: SH001
+# craftsman-ignore: SH001 (wrong: a sourced library runs under its caller's set -u)
 # =============================================================================
 
 _pack_sa_rust_available() {

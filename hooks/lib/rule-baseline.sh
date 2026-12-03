@@ -15,7 +15,7 @@
 #
 # Requires: python3. Without it every finding blocks as before, which is the
 # safe direction: a missing interpreter must not open a gate.
-# craftsman-ignore: SH001
+# craftsman-ignore: SH001 (wrong: a sourced library runs under its caller's set -u)
 # =============================================================================
 
 _RULE_BASELINE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

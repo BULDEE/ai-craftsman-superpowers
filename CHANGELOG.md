@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Every `craftsman-ignore` marker in production code now carries a verdict
+  (#159): 21 had none. The ten sourced libraries that read `SH001` got the
+  verdict the repository already used for them ("a sourced library runs under
+  its caller's set -u"), the four `WARN-SH001` once-per-process flags and the
+  two Python markers say why the rule is wrong there, and the four `SH002`
+  markers in `ci/craftsman-ci.sh` now say they are debt and what retires it,
+  since the functions they cover are over their limit. One marker was stale:
+  `hooks/post-write-check.sh` already declares `set -u`, so its `SH001`
+  marker was removed rather than given a verdict.
+
 ### Added
 - A technical-debt evaluation stack, per language (`scripts/debt_gate.py`).
   A pack declares `debt_function_lines` under a language, the longest function

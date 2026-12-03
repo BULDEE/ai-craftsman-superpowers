@@ -32,7 +32,7 @@
 #
 # The scanner functions stay single, sequential state machines on purpose:
 # splitting them would scatter the brace/string state and hurt readability.
-# craftsman-ignore: PY002
+# craftsman-ignore: PY002 (debt: the scanner is one long state machine, until: it is split per state)
 # =============================================================================
 import os
 import re

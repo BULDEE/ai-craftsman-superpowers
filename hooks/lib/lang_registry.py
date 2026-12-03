@@ -208,8 +208,7 @@ def _languages_of(path: str) -> list[dict]:
     return [entry for entry in languages if isinstance(entry, dict)]
 
 
-# craftsman-ignore: WARN-PY001 - the four parameters are the four TSV columns;
-# wrapping one output row in an object is ceremony, not a boundary.
+# craftsman-ignore: WARN-PY001 (wrong: the four parameters are the four TSV columns, wrapping one output row in an object is ceremony)
 def _emit(lang_id: str, capability: str, value: str, pack_dir: str) -> None:
     if not value:
         return

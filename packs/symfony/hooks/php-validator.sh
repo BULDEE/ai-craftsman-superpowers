@@ -7,7 +7,7 @@
 #   (brace-aware, via structural_check_file) + CTRL001 (controller logic leak).
 # Requires: add_violation(), add_warning(), line_has_ignore(), metrics_record_violation()
 #   These are provided by the orchestrator (post-write-check.sh) before sourcing.
-# craftsman-ignore: SH001
+# craftsman-ignore: SH001 (wrong: a sourced library runs under its caller's set -u)
 # =============================================================================
 
 _check_php001() {

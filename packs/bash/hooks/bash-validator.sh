@@ -9,7 +9,7 @@
 #
 # NOTE: This file is source'd by pack-loader, NOT executed directly.
 #   Do NOT add set -euo pipefail - it would affect the sourcing script.
-# craftsman-ignore: SH001
+# craftsman-ignore: SH001 (wrong: a sourced library runs under its caller's set -u)
 # =============================================================================
 
 # A rule that cannot run is not a rule that passed. Every check below that

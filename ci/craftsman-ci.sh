@@ -442,7 +442,7 @@ _parse_yml_value() {
     grep -E "^${key}:" "$file" 2>/dev/null | head -1 | awk '{print $2}' | tr -d '"' | tr -d "'"
 }
 
-# craftsman-ignore: SH002 - config resolution is inherently sequential, splitting would reduce readability
+# craftsman-ignore: SH002 (debt: config resolution is one long sequence, until: it is split into steps)
 _resolve_config() {
     # The rules engine is the only authority here. A self-contained parser used
     # to stand in when it could not be sourced; that state now exits 2
@@ -732,7 +732,7 @@ _run_static_analysis() {
 # =============================================================================
 # File scanner - delegates to pack validators (single source of truth)
 # =============================================================================
-# craftsman-ignore: SH002 - scanner delegates to pack validators, splitting the dispatcher adds indirection
+# craftsman-ignore: SH002 (debt: the scanner dispatcher is long, until: it is split by stage)
 scan_file() {
     local file="$1"
     local ext="${file##*.}"
@@ -1096,7 +1096,7 @@ scan_paths() {
 # =============================================================================
 # Output: text format
 # =============================================================================
-# craftsman-ignore: SH002 - text formatter is a single cohesive output block
+# craftsman-ignore: SH002 (debt: the text formatter is one block, until: it is split by section)
 # The debt the scanned tree carries (CR-352): `(debt: why, until: trigger)`
 # markers, the ones with no trigger and the ones whose date passed. Reported,
 # never gating: the rule already ruled when the marker went in.
@@ -1190,7 +1190,7 @@ _json_escape() {
     printf '%s\n' "$s"
 }
 
-# craftsman-ignore: SH002 - JSON formatter is a single cohesive output block
+# craftsman-ignore: SH002 (debt: the JSON formatter is one block, until: it is split by section)
 output_json() {
     local timestamp
     timestamp=$(date -u +"%Y-%m-%dT%H:%M:%SZ" 2>/dev/null || date +"%Y-%m-%dT%H:%M:%SZ")
