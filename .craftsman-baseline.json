@@ -243,7 +243,7 @@
 {"complexity":5,"ignores":0,"instrument":3,"max_fn_lines":17,"path":"scripts/ci-gates.sh","reason":"new in CR-363/CR-364"},
 {"complexity":5,"ignores":0,"instrument":3,"max_fn_lines":22,"path":"scripts/codex-trust-drift.py","reason":"new file (CR-320): refuses a hooks.json position Codex trusted at the last tag whose definition changed unannounced"},
 {"complexity":5,"ignores":0,"instrument":3,"max_fn_lines":22,"path":"scripts/consolidate-metrics.sh"},
-{"complexity":9,"ignores":0,"instrument":3,"max_fn_lines":96,"path":"scripts/export-hermes-skills.sh","reason":"Preserve the Hermes skill export when native helpers introduce a quoted plugin path"},
+{"complexity":1,"ignores":0,"instrument":3,"max_fn_lines":8,"path":"scripts/export-hermes-skills.sh","reason":"Preserve the Hermes skill export when native helpers introduce a quoted plugin path"},
 {"complexity":7,"ignores":0,"instrument":3,"max_fn_lines":25,"path":"scripts/native-manifests.py","reason":"Use the measured Codex native hook format and reject portable shadowing with RED/GREEN controls"},
 {"complexity":1,"ignores":0,"instrument":3,"max_fn_lines":7,"path":"scripts/release-build.sh"},
 {"complexity":0,"ignores":0,"instrument":3,"max_fn_lines":3,"path":"scripts/release-guard.sh"},
