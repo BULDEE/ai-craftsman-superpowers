@@ -22,7 +22,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from instinct_skills import (_evidence_contexts, _resolve_skills_dir, _rule_info,  # noqa: E402
-                             _skill_for, _slugify, _untrusted)
+                             _skill_for, _slugify, _untrusted, informative_context)
 from instincts import _connect, refresh_candidates  # noqa: E402
 
 
@@ -39,7 +39,7 @@ def _refusals(conn: sqlite3.Connection, project_hash: str, rule: str) -> dict:
 def _candidate_entry(conn: sqlite3.Connection, project_hash: str, row: tuple, skills_dir) -> dict:
     iid, rule, confidence, fixed, rejected, files, summary, _status = row
     entry = {"id": iid, "rule": _untrusted(rule, 40), "confidence": confidence, "fixed": fixed,
-             "files": files, "rejected": rejected, "summary": _untrusted(summary)}
+             "files": files, "rejected": rejected, "summary": _untrusted(informative_context(summary))}
     entry.update(_rule_info(rule))
     entry.update(_refusals(conn, project_hash, rule))
     entry["evidence"] = [
