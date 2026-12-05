@@ -58,6 +58,9 @@ languages:                             # REQUIRED for a language pack
     debt_function_lines: 30            # OPTIONAL: the longest function your own rule tolerates
     symbol_patterns:                   # OPTIONAL: a free function declaration, its name
       - '^fn[ \t]+([a-z_]+)'           # in the highest group (see On symbol_patterns)
+    conventional_names:                # OPTIONAL: names every file may declare, never
+      - 'main'                         # reported (see On conventional_names)
+      - 'test_.*'
 
 rules:
   owned:                               # id, wording and default severity
@@ -287,6 +290,25 @@ write `[ \t]` and `[A-Za-z0-9_]` instead. The compiler refuses, by name, a
 pattern that uses one of these, that Python does not compile, or that has no
 group, and compiles no row for it. Match declarations only, never methods: an
 interface and its implementations share method names by design.
+
+### On `conventional_names`
+
+The names your language or its test runner makes every file declare: a Go or
+Rust `fn main`, Go's `init`, pytest's `test_` functions. Nobody duplicated
+them, so REUSE001 never reports them. `hooks/lib/reuse_map.py` leaves a
+conventional name out on both sides: a write that newly declares one is not
+compared, and a file that already declares one is not in the map, so it never
+stands as the existing copy for another language either.
+
+Each entry is a Python regular expression matched whole (`re.fullmatch`)
+against the raw declared name, case-sensitive, before case and `_` are
+ignored. Write an exact name as itself (`main`) and a family as a pattern
+(`test_.*`, `Test([^a-z].*)?`). Only Python reads these entries, so any
+Python syntax is accepted, and the compiler refuses, by name, an entry Python
+does not compile. Write each entry on its own line of a block sequence, in
+single quotes: the reader used without PyYAML splits an inline list on commas.
+Declare a name only with the convention that requires it, and say which in a
+comment: the packs that have none (TypeScript, PHP) say why instead.
 
 ### On `metrics_dialect`
 

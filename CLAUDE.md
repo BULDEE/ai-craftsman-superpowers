@@ -28,7 +28,7 @@ Claude Code plugin that transforms Claude into a disciplined Senior Software Cra
   under `languages:` (`extensions`, `validators`, `static_analysis`,
   `test_commands`, `empty_run_markers`, `entry_markers`, `protected_configs`,
   `lsp`, `metrics_dialect`, `supersedes`, `test_skip_markers`,
-  `debt_function_lines`, `symbol_patterns`), and `hooks/lib/lang-registry.sh` compiles those manifests
+  `debt_function_lines`, `symbol_patterns`, `conventional_names`), and `hooks/lib/lang-registry.sh` compiles those manifests
   into the registry every hook and `ci/craftsman-ci.sh` reads. Never add a
   `case "$EXT"` or an extension literal to a hook, to the pipeline or to a
   Python helper: use `lang_for_file`, `lang_capability` or `pack_dispatch_file`.

@@ -29,6 +29,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   inside an indented `mod` block. A fixture per language under
   `tests/fixtures/reuse-map/` proves both sides, and `grep -E` matches the
   same lines as Python on each.
+- REUSE001 stays silent on the names a language makes every file declare
+  (CR-401). A pack declares `conventional_names` under a language, next to
+  `symbol_patterns`: Python regular expressions matched whole against the
+  declared name, case-sensitive. The go pack declares `main`, `init` and the
+  `go test` families (`Test`, `Benchmark`, `Example`, `Fuzz`, never followed
+  by a lowercase letter), rust and bash `main`, python `main` and `test_.*`.
+  The react and symfony packs declare none and say why. The reuse map leaves a
+  conventional name out on both sides, so a TypeScript `main` is not reported
+  against a Go `main` either. The compiler refuses, by name, an entry Python
+  does not compile. On this repository, the declarations a new write would
+  report fall from 535 to 476, the `main` ones from 59 to 0.
 
 ### Changed
 - `/craftsman:challenge` is read whole in under 10 KB (12,786 bytes before,
