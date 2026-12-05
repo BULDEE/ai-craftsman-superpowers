@@ -98,6 +98,9 @@ class GithubQueue:
     def closing_line(self, ref: str) -> str:
         return f'Closes #{ref}'
 
+    def reference_line(self, ref: str) -> str:
+        return f'Part of #{ref}'
+
 
 class LinearQueue:
     """Linear through its GraphQL API, with LINEAR_API_KEY in the environment."""
@@ -187,6 +190,9 @@ class LinearQueue:
     def closing_line(self, ref: str) -> str:
         return f'Fixes {ref}'
 
+    def reference_line(self, ref: str) -> str:
+        return f'Part of {ref}'
+
 
 class LinearInboxQueue:
     """Linear through a connected MCP server.
@@ -239,6 +245,9 @@ class LinearInboxQueue:
 
     def closing_line(self, ref: str) -> str:
         return f'Fixes {ref}'
+
+    def reference_line(self, ref: str) -> str:
+        return f'Part of {ref}'
 
 
 def queue_for(repo: Path, config: dict) -> GithubQueue | LinearQueue | LinearInboxQueue:

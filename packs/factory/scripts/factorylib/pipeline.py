@@ -29,6 +29,8 @@ AGENT_PREFIX = 'craftsman:factory-'
 BUILD_REFUSALS_ALLOWED = 1
 SPAWN_ATTEMPTS = 2
 DECISIONS = {'ACCEPT', 'NEEDS-INFO', 'REJECT', 'ESCALATE'}
+RESCOPED_NOTE = ('The issue stays open: the intake narrowed its scope, and the intake comment on the issue '
+                 'lists what was left out.')
 
 
 class Delivery:
@@ -54,7 +56,7 @@ class Delivery:
         existing = self.jobs.forge.pull_request(job['branch'])
         if existing is None:
             title = self._spec_title(job)
-            body = f'{self.jobs.queue.closing_line(job["issue_ref"])}\n\n{MARKER}\nBuilt by the craftsman factory, job `{job["id"]}`.\n'
+            body = f'{self._issue_reference(job)}\n\n{MARKER}\nBuilt by the craftsman factory, job `{job["id"]}`.\n'
             created = run_with_input(['gh', 'pr', 'create', '--draft', '--base', job['base'], '--head', job['branch'],
                                       '--title', title, '--body-file', '-'], self.jobs.repo, body)
             existing = self.jobs.forge.pull_request(job['branch'])
@@ -62,6 +64,12 @@ class Delivery:
                 return f'the pull request could not be opened: {created.stdout.strip()[:200]}'
         job['pr'] = {'number': existing['number'], 'url': existing.get('url', '')}
         return ''
+
+    def _issue_reference(self, job: dict) -> str:
+        queue = self.jobs.queue
+        if not (job.get('intake') or {}).get('rescoped'):
+            return queue.closing_line(job['issue_ref'])
+        return f'{queue.reference_line(job["issue_ref"])}\n\n{RESCOPED_NOTE}'
 
     def _spec_title(self, job: dict) -> str:
         for line in (self.jobs.folder(job) / 'spec.md').read_text().splitlines():
