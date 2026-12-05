@@ -695,6 +695,7 @@ test_session_metrics() {
     run_subtest "Brace scanner message templates pass" "$SCRIPT_DIR/core/test-brace-scanner-messages.sh" || true
     run_subtest "One source reader and one size cap" "$SCRIPT_DIR/core/test-source-reader.sh" || true
     run_subtest "PHP and TypeScript metrics keep their output on the shared walk" "$SCRIPT_DIR/packs/test-structural-parity.sh" || true
+    run_subtest "One literal blanker for every scanner" "$SCRIPT_DIR/core/test-literal-blanker.sh" || true
     run_subtest "Gate independence tests pass" "$SCRIPT_DIR/core/test-gate-independence.sh" || true
     run_subtest "Healthcheck tests pass" "$SCRIPT_DIR/core/test-healthcheck.sh" || true
     run_subtest "Which plugin hooks Codex runs" "$SCRIPT_DIR/core/test-codex-hook-trust.sh" || true

@@ -24,17 +24,14 @@
 # The brace walk and the source reader are hooks/lib/brace_scanner.py's, shared
 # with Go and Rust: this module supplies the php-like and c-like profiles.
 # Brace/paren counting is done on a cleaned copy where string literals and
-# comments are blanked (newlines preserved) so they never skew the depth.
+# comments are blanked (newlines preserved) so they never skew the depth. The
+# blanking is hooks/lib/literal_blanker.py's, the one every scanner reads with.
 # Object/array literals are NOT counted as control nesting: only braces whose
 # header carries a control keyword count toward NEST001, which keeps the signal
 # focused on real if/for/while pyramids rather than data structures.
 #
 # Conservative thresholds on purpose: this ships as advisory (warn) first to
 # measure real noise before any escalation to block. Tune the constants below.
-#
-# The scanner functions stay single, sequential state machines on purpose:
-# splitting them would scatter the brace/string state and hurt readability.
-# craftsman-ignore: PY002 (debt: the scanner is one long state machine, until: it is split per state)
 # =============================================================================
 import functools
 import os
@@ -43,6 +40,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from brace_scanner import MAX_SOURCE_BYTES, Profile, read_source, split_params, walk_braces  # noqa: E402,F401
+from literal_blanker import Grammar, blank  # noqa: E402
 
 NEST_MAX = 3          # 3 nested control blocks = the "if if if" smell
 LOC_MAX = 50          # method body lines (blank/comment lines already blanked)
@@ -63,130 +61,20 @@ C_FUNCTION_RE = re.compile(NOT_A_CLASS + '(?:' + FUNC_TS_NAMED_RE.pattern + '|' 
 CONSTRUCTORS = frozenset(('__construct', 'constructor'))
 
 
-def _regex_can_start(out):
-    """Distinguish the common expression-prefix regex from division."""
-    for previous in reversed(out):
-        if previous.isspace():
-            continue
-        if previous in '=([{,:;!?|&+-*%^~<>':
-            return True
-        tail = ''.join(out[-12:])
-        return bool(re.search(r'\b(return|case|throw|delete|typeof|void)\s*$', tail))
-    return True
+# What a file's literals look like, per dialect. php-like adds `#` comments
+# (never `#[`, an attribute) and heredocs: the cleaner this replaced left both
+# in place, so a brace or a `function(` inside them was read as code.
+GRAMMARS = {
+    'c-like': Grammar(slash_comments=True, quotes=("'", '"'), multiline=("'", '"'),
+                      template_expressions=True, regex='emitted'),
+    'php-like': Grammar(slash_comments=True, quotes=("'", '"'), multiline=("'", '"'),
+                        template_expressions=True, regex='emitted', hash_comments='code', heredoc='tag'),
+}
 
 
-class _Cleaner:
-    """Blanks literals and comments, one state per method.
-
-    The states are None (code), 'line', 'block', 'regex', a quote character, and
-    '`' (the raw part of a template literal). Each backtick frame keeps its
-    ${...} brace depth, so a nested template inside an expression is read as code
-    and its braces are counted.
-    """
-
-    def __init__(self, source):
-        self.source = source
-        self.length = len(source)
-        self.out = []
-        self.cursor = 0
-        self.state = None
-        self.templates = []
-        self.regex_class = False
-
-    def run(self):
-        steps = {None: self._code, 'line': self._line, 'block': self._block, 'regex': self._regex}
-        while self.cursor < self.length:
-            char = self.source[self.cursor]
-            peek = self.source[self.cursor + 1] if self.cursor + 1 < self.length else ''
-            steps.get(self.state, self._quoted)(char, peek)
-        return ''.join(self.out)
-
-    def _move(self, text, width, state):
-        self.out.append(text)
-        self.cursor += width
-        self.state = state
-
-    def _blank(self, char):
-        self.out.append('\n' if char == '\n' else ' ')
-        self.cursor += 1
-
-    def _code(self, char, peek):
-        if char == '/' and peek == '/':
-            return self._move('  ', 2, 'line')
-        if char == '/' and peek == '*':
-            return self._move('  ', 2, 'block')
-        if char == '/' and _regex_can_start(self.out):
-            self.regex_class = False
-            return self._move(' ', 1, 'regex')
-        if char == '`':
-            self.templates.append({'expression': False, 'depth': 0})
-            return self._move(' ', 1, '`')
-        if char in ("'", '"'):
-            return self._move(' ', 1, char)
-        if self.templates and self.templates[-1]['expression'] and self._template_brace(char):
-            return None
-        self.out.append(char)
-        self.cursor += 1
-        return None
-
-    def _template_brace(self, char):
-        """Count a brace inside ${...}; True when it closes the expression."""
-        frame = self.templates[-1]
-        if char == '{':
-            frame['depth'] += 1
-        elif char == '}':
-            if frame['depth'] == 0:
-                frame['expression'] = False
-                self._move(' ', 1, '`')
-                return True
-            frame['depth'] -= 1
-        return False
-
-    def _line(self, char, peek):
-        self._blank(char)
-        if char == '\n':
-            self.state = None
-
-    def _block(self, char, peek):
-        if char == '*' and peek == '/':
-            return self._move('  ', 2, None)
-        return self._blank(char)
-
-    def _regex(self, char, peek):
-        if char == '\\':
-            return self._move('  ', 2, 'regex')
-        if char == '[':
-            self.regex_class = True
-        elif char == ']':
-            self.regex_class = False
-        elif char == '/' and not self.regex_class:
-            return self._move(' ', 1, None)
-        elif char == '\n':
-            self.state = None
-        return self._blank(char)
-
-    def _quoted(self, char, peek):
-        """Inside a quoted string or the raw portion of a template literal."""
-        if self.state == '`' and char == '$' and peek == '{':
-            self.out.append('  ')
-            self.cursor += 2
-            self.templates[-1]['expression'] = True
-            self.templates[-1]['depth'] = 0
-            self.state = None
-            return None
-        if char == '\\':
-            return self._move('  ', 2, self.state)
-        if char == self.state:
-            self._move(' ', 1, None)
-            if char == '`':
-                self.templates.pop()
-            return None
-        return self._blank(char)
-
-
-def clean(source):
+def clean(source, dialect):
     """Blank literals/comments, preserving newlines, length and ${expressions}."""
-    return _Cleaner(source).run()
+    return blank(source, GRAMMARS[dialect])
 
 
 def _group_start(header, end):
@@ -259,7 +147,7 @@ def analyze(path, lang):
     raw = read_source(path)
     if raw is None:
         return []
-    return walk_braces(clean(raw), PROFILES[lang]).findings
+    return walk_braces(clean(raw, lang), PROFILES[lang]).findings
 
 
 DIALECTS = frozenset(('php-like', 'c-like'))
