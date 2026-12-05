@@ -9,7 +9,6 @@
 # tests/perf/test-hook-latency.sh measures. The severity is the rules
 # engine's: core.yml declares it warn.
 # =============================================================================
-# craftsman-ignore: SH001 (wrong: a sourced library runs under its caller's set -u)
 
 _REUSE_MAP_PY="$(dirname "${BASH_SOURCE[0]}")/reuse_map.py"
 
