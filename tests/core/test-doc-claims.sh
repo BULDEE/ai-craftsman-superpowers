@@ -471,6 +471,7 @@ PAGE_DIR=$(mktemp -d "${TMPDIR:-/tmp}/doc-claims-page.XXXXXX")
 printf '# Title\n\n## Install\n\n[go](#install)\n' > "$PAGE_DIR/README.md"
 awk 'BEGIN { for (line = 0; line < 300; line++) print "text" }' > "$PAGE_DIR/long.md"
 printf '# Title\n\n[x](#nowhere)\n' > "$PAGE_DIR/anchor.md"
+printf '# Title\n\n[x](missing/file.md)\n' > "$PAGE_DIR/path.md"
 page_case() {
     printf '{"description": "%s"}\n' "$2" > "$PAGE_DIR/plugin.json"
     repo_page_violations --readmes "$PAGE_DIR/$1" --manifest "$PAGE_DIR/plugin.json" 2>&1
@@ -493,6 +494,7 @@ page_expect_one "a README of 300 lines" "$(page_case long.md "$SHORT_DESC")" "30
 page_expect_one "a description of 20 words" "$(page_case README.md "$(printf 'word %.0s' $(seq 1 20))")" "20 words"
 page_expect_one "a description carrying an acronym" "$(page_case README.md "Holds your CI to the same rules.")" "acronym CI"
 page_expect_one "an anchor with no heading" "$(page_case anchor.md "$SHORT_DESC")" "#nowhere"
+page_expect_one "a link to a missing path" "$(page_case path.md "$SHORT_DESC")" "missing/file.md"
 rm -rf "$PAGE_DIR"
 
 test_summary
