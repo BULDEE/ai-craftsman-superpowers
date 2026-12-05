@@ -51,6 +51,7 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from literal_blanker import SYNTAXES, blank  # noqa: E402
 try:
     import lang_registry_read
 except ImportError:
@@ -123,214 +124,10 @@ FN_RE = re.compile(
 )
 IGNORE_RE = re.compile(r"craftsman-ignore:")
 
-# The grammars the blanker knows, keyed by the name a pack declares under
-# `literal_syntax`. The engine holds a table of GRAMMARS, never of languages or
-# extensions: which grammar a file uses is the pack's answer, read through the
-# registry, and a file whose pack declares none is measured raw, exactly the
-# convention `metrics_dialect` already follows. The compiler refuses a name
-# outside this set, so an unknown value is never silently "raw".
-#
-#   (hash comments, slash comments, quotes, triple quotes, multi-line quotes,
-#    raw quotes with no escapes, heredoc, regex literals, jsx text)
-_GRAMMARS = {
-    "hash":           (True,  False, ("'", '"'),      (),                  (),     (),    False, False, False),
-    "hash-triple":    (True,  False, ("'", '"'),      ('"' * 3, "'" * 3),   (),     (),    False, False, False),
-    "slash":          (False, True,  ("'", '"'),      (),                  (),     (),    False, False, False),
-    "slash-template": (False, True,  ("'", '"', "`"), (),                  ("`",), (),    False, True,  True),
-    "slash-raw":      (False, True,  ('"', "'"),      (),                  ("`",), ("`",), False, False, False),
-    "slash-double":   (False, True,  ('"',),          (),                  (),     (),    False, False, False),
-    "both":           (True,  True,  ("'", '"'),      (),                  (),     (),    True,  False, False),
-}
-
-# Characters after which a `/` in a slash grammar opens a regex literal rather
-# than dividing. `x = a / b` divides; `if (/if|for/.test(u))` and
-# `const re = /[/*]/g` do not, and the second used to open a block comment to
-# end of file, making every function below it invisible.
-_REGEX_PRECEDERS = set("(=,:[!&|?{};\n")
-_REGEX_PRECEDING_WORDS = ("return", "typeof", "case", "in", "of", "do", "else")
-
-
-def _blank_span(text):
-    """Same length, same line breaks, no content: offsets and counts survive."""
-    return "".join("\n" if char == "\n" else " " for char in text)
-
-
-def _blank_keep_delimiters(text, opener_length, closer_length):
-    """The content blanked, the delimiters KEPT.
-
-    The first version blanked the quotes with the string, and `IMPORT_RE`
-    needs them: `from\\s+['"]...`, `require\\s+['"]`, `source\\s+\\S+`. Every
-    quoted import on TypeScript, JavaScript and Bash stopped counting, fan_out
-    went to zero on 98 of this repository's 222 marked files, and `update` had
-    already written one of those zeros as a new mark before anyone noticed.
-    """
-    if len(text) <= opener_length + closer_length:
-        return text
-    return (
-        text[:opener_length]
-        + _blank_span(text[opener_length:len(text) - closer_length])
-        + text[len(text) - closer_length:]
-    )
-
-
-def _run_to(source, cursor, closer):
-    """Index just past `closer` from `cursor`, or the end of the source."""
-    end = source.find(closer, cursor)
-    return len(source) if end == -1 else end + len(closer)
-
-
-def _run_to_line_end(source, cursor):
-    end = source.find("\n", cursor)
-    return len(source) if end == -1 else end
-
-
-def _hash_opens_comment(source, cursor):
-    """In a shell, `#` opens a comment only at the start of a word.
-
-    `$#`, `${#arr[@]}` and `${x#prefix}` are not comments, and treating them as
-    one ate the closing brace: the function span then swallowed the rest of
-    the file, and six untouched files in this repository went red against the
-    ratchet's own mark.
-    """
-    if cursor == 0:
-        return True
-    return source[cursor - 1] in " \t\n;(|&"
-
-
-def _slash_opens_regex(source, cursor):
-    """A `/` that starts a regex literal, decided by what comes before it."""
-    index = cursor - 1
-    while index >= 0 and source[index] in " \t":
-        index -= 1
-    if index < 0:
-        return True
-    if source[index] in _REGEX_PRECEDERS:
-        return True
-    word_end = index + 1
-    while index >= 0 and (source[index].isalnum() or source[index] == "_"):
-        index -= 1
-    return source[index + 1:word_end] in _REGEX_PRECEDING_WORDS
-
-
-def _regex_end(source, cursor):
-    """Just past the closing `/` of a regex literal, honouring escapes and
-    character classes, or the end of the line when it never closes."""
-    end = cursor + 1
-    in_class = False
-    while end < len(source):
-        char = source[end]
-        if char == "\\":
-            end += 2
-            continue
-        if char == "\n":
-            return end
-        if in_class:
-            if char == "]":
-                in_class = False
-        elif char == "[":
-            in_class = True
-        elif char == "/":
-            return end + 1
-        end += 1
-    return len(source)
-
-
-def _string_end(source, cursor, quote, multiline, raw):
-    """Just past the closing quote. A raw string has no escapes (Go's
-    backtick: `C:\\` is a complete string). A single-line string that hits
-    end of line unterminated stops there, so one stray quote cannot take a
-    file's every metric to zero."""
-    end = cursor + 1
-    while end < len(source):
-        char = source[end]
-        if char == "\\" and not raw:
-            end += 2
-            continue
-        if char == quote:
-            return end + 1
-        if char == "\n" and not multiline:
-            return end
-        end += 1
-    return len(source)
-
-
-def _heredoc_end(source, cursor):
-    """PHP `<<<TAG` or `<<<'TAG'` through the line holding the closing tag."""
-    line_end = _run_to_line_end(source, cursor)
-    tag = source[cursor + 3:line_end].strip().strip("'\"")
-    if not tag or not tag.replace("_", "").isalnum():
-        return None
-    position = line_end
-    while position < len(source):
-        next_end = _run_to_line_end(source, position + 1)
-        line = source[position + 1:next_end].strip()
-        if line.rstrip(";") == tag:
-            return next_end
-        position = next_end
-    return len(source)
-
-# Where the literal or comment starting at `cursor` ends, and how many
-# characters at each end are delimiters to keep. None when `cursor` is code.
-def _comment_run(source, cursor, hash_c, slash_c, heredoc):
-    """The end of a comment or heredoc that opens at `cursor`, None when none does."""
-    char = source[cursor]
-    peek = source[cursor + 1] if cursor + 1 < len(source) else ""
-    if slash_c and char == "/" and peek == "/":
-        return _run_to_line_end(source, cursor)
-    if slash_c and char == "/" and peek == "*":
-        return _run_to(source, cursor + 2, "*/")
-    if hash_c and char == "#" and _hash_opens_comment(source, cursor):
-        return _run_to_line_end(source, cursor)
-    if heredoc and source.startswith("<<<", cursor):
-        return _heredoc_end(source, cursor)
-    return None
-
-
-def _quoted_run(source, cursor, quotes, triples, multiline, raw, regex):
-    """(end, opening width, closing width) of a string or regex at `cursor`, None when none opens."""
-    char = source[cursor]
-    for triple in triples:
-        if source.startswith(triple, cursor):
-            return _run_to(source, cursor + len(triple), triple), len(triple), len(triple)
-    if regex and char == "/" and _slash_opens_regex(source, cursor):
-        return _regex_end(source, cursor), 1, 1
-    if char in quotes:
-        end = _string_end(source, cursor, char, char in multiline, char in raw)
-        closer = 1 if end <= len(source) and source[end - 1] == char and end > cursor + 1 else 0
-        return end, 1, closer
-    return None
-
-
-def _literal_run(source, cursor, grammar):
-    hash_c, slash_c, quotes, triples, multiline, raw, heredoc, regex, jsx = grammar
-    end = _comment_run(source, cursor, hash_c, slash_c, heredoc)
-    if end is not None:
-        return end, 0, 0
-    return _quoted_run(source, cursor, quotes, triples, multiline, raw, regex)
-
-
-# JSX text between `>` and `<` is prose, and an apostrophe in it opened a
-# string that ate the `&&` and the ternary on the same line: a very common
-# React shape measured as having no decisions at all.
-def _jsx_text_end(source, cursor):
-    end = source.find("<", cursor)
-    brace = source.find("{", cursor)
-    if brace != -1 and (end == -1 or brace < end):
-        end = brace
-    return len(source) if end == -1 else end
-
-
-def _jsx_text_starts(source, cursor, grammar):
-    if not grammar[8] or source[cursor] != ">":
-        return False
-    # A `>` closing a tag: preceded by a tag-like run, not by a comparison.
-    index = cursor - 1
-    while index >= 0 and source[index] in " \t\"'/":
-        index -= 1
-    return index >= 0 and (source[index].isalnum() or source[index] in "}_")
-
-
-# Comments and string literals blanked, delimiters and everything else kept.
+# Comments and string literals are blanked, delimiters and everything else
+# kept, by the engine's one blanker (literal_blanker.py) under the grammar the
+# file's pack names in `literal_syntax`. A file whose pack declares none is
+# measured raw, the convention `metrics_dialect` already follows.
 #
 # The point is not tidiness. `BRANCH_RE` matched `for` anywhere on a line, so
 # `logger.info("retrying if the lock is free")` carried two decision points and
@@ -338,29 +135,8 @@ def _jsx_text_starts(source, cursor, grammar):
 # whose complexity rose above its mark, so prose could fail a build. The other
 # direction is worse: a reworded message could LOWER the number, `update` would
 # write that as the new mark, and a real branch added later would fit under a
-# budget nobody earned.
-def _blank_step(source, cursor, grammar):
-    """(what replaces the source here, where the walk resumes)."""
-    if _jsx_text_starts(source, cursor, grammar):
-        end = _jsx_text_end(source, cursor + 1)
-        return ">" + _blank_span(source[cursor + 1:end]), end
-    run = _literal_run(source, cursor, grammar)
-    if run is None:
-        return source[cursor], cursor + 1
-    end, keep_open, keep_close = run
-    return _blank_keep_delimiters(source[cursor:end], keep_open, keep_close), end
-
-
-def _blank_literals(source, grammar_name):
-    grammar = _GRAMMARS.get(grammar_name)
-    if grammar is None:
-        return source
-    out = []
-    cursor, length = 0, len(source)
-    while cursor < length:
-        text, cursor = _blank_step(source, cursor, grammar)
-        out.append(text)
-    return "".join(out)
+# budget nobody earned. What the named grammars blank is part of the
+# instrument: changing it means a new RATCHET_INSTRUMENT.
 
 # Which grammar a file uses is the pack's answer too, through the registry. An
 # extension table lived here for one commit and was refused on review: it is
@@ -475,7 +251,7 @@ def measure(path: Path) -> dict:
     piling up.
     """
     raw = path.read_text(errors="ignore")
-    code = _blank_literals(raw, _literal_syntax_of(path))
+    code = blank(raw, SYNTAXES.get(_literal_syntax_of(path)))
     lines = code.split("\n")
     spans = _function_spans(lines)
     return {

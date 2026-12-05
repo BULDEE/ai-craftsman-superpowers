@@ -58,7 +58,7 @@ LIST_CAPABILITIES = (
 SCALAR_CAPABILITIES = (
     "lsp",
     "metrics_dialect",
-    "literal_syntax",  # which comment and string syntax a file uses, see ratchet.py
+    "literal_syntax",  # which comment and string syntax a file uses, see literal_blanker.py
     # The longest function this language tolerates in production code, the number
     # its own rule states (SH002 30, PY002 25). Absent means the pack states no
     # limit and the debt gate says so instead of judging with a borrowed one.
