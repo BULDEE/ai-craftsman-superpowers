@@ -306,25 +306,23 @@ class _Indexer:
         if not lang_id or self._refuse_unknown_keys(lang_id, entry):
             return
         for capability in KNOWN_CAPABILITIES:
-            if capability not in entry:
-                continue
-            if capability == "supersedes":
-                self._index_supersedes(lang_id, entry)
-            elif capability == "symbol_patterns":
-                self._index_symbol_patterns(lang_id, entry[capability])
-            elif capability in LIST_CAPABILITIES:
-                self._index_list(lang_id, capability, entry[capability])
-            elif capability == "literal_syntax":
-                self._index_literal_syntax(lang_id, str(entry[capability]).strip())
-            elif capability == "debt_function_lines":
-                self._index_debt_limit(lang_id, entry[capability])
-            else:
-                _emit(
-                    lang_id,
-                    capability,
-                    str(entry[capability]).strip(),
-                    self._pack_dir,
-                )
+            if capability in entry:
+                self._index_capability(lang_id, capability, entry)
+
+    def _index_capability(self, lang_id: str, capability: str, entry: dict) -> None:
+        value = entry[capability]
+        if capability == "supersedes":
+            self._index_supersedes(lang_id, entry)
+        elif capability == "symbol_patterns":
+            self._index_symbol_patterns(lang_id, value)
+        elif capability in LIST_CAPABILITIES:
+            self._index_list(lang_id, capability, value)
+        elif capability == "literal_syntax":
+            self._index_literal_syntax(lang_id, str(value).strip())
+        elif capability == "debt_function_lines":
+            self._index_debt_limit(lang_id, value)
+        else:
+            _emit(lang_id, capability, str(value).strip(), self._pack_dir)
 
     def _index_symbol_patterns(self, lang_id: str, value: object) -> None:
         """A pattern the two consumers would read differently, or one with no
