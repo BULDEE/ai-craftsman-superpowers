@@ -754,8 +754,7 @@ echo "--- conventional_names is read by the reuse map ---"
 # The witness: a scratch language declares `main` conventional, and the map
 # built from that registry keeps both helpers and drops both mains. A test on
 # the compiled rows alone would pass with nothing reading them.
-conventional_names_reach_the_map() { # <scratch directory>
-    local map helpers mains
+conventional_fixture() { # <scratch directory>: a registry and a repository
     mkdir -p "$1/pack" "$1/repo"
     cat > "$1/pack/pack.yml" <<'YAML'
 name: conv
@@ -774,6 +773,11 @@ YAML
     git -C "$1/repo" init -q
     git -C "$1/repo" add one.cv1 two.cv1
     git -C "$1/repo" -c user.email=t@example.com -c user.name=t commit -qm init
+}
+
+conventional_names_reach_the_map() { # <scratch directory>
+    local map helpers mains
+    conventional_fixture "$1"
     map=$(CRAFTSMAN_LANG_REGISTRY="$1/registry.tsv" python3 "$ROOT_DIR/hooks/lib/reuse_map.py" map "$1/repo")
     helpers=$(printf '%s\n' "$map" | awk -F'\t' 'NF == 4 && $2 == "helper"' | wc -l | tr -d ' ')
     mains=$(printf '%s\n' "$map" | awk -F'\t' 'NF == 4 && $2 == "main"' | wc -l | tr -d ' ')
@@ -796,10 +800,13 @@ conventional_names_declared() {
     fi
 }
 
-# An entry Python does not compile is refused by name, the others still compile,
-# and the fallback reader compiles the manifest to the same rows.
+conventional_rows() { # <manifest> <value>
+    registry_of "$1" | awk -F'\t' -v value="$2" '$2 == "conventional_names" && $3 == value' | wc -l | tr -d ' '
+}
+
+# An entry Python does not compile is refused by name, and the others still compile.
 conventional_names_refused() { # <scratch directory>
-    local refused bad_rows good_rows
+    local refused
     cat > "$1/refused.yml" <<'YAML'
 name: fake
 version: "1"
@@ -811,13 +818,17 @@ languages:
       - 'main'
 YAML
     refused=$(python3 "$ROOT_DIR/hooks/lib/lang_registry.py" "$1/refused.yml" 2>&1 >/dev/null)
-    bad_rows=$(registry_of "$1/refused.yml" | awk -F'\t' '$2 == "conventional_names" && $3 == "(unclosed"' | wc -l | tr -d ' ')
-    good_rows=$(registry_of "$1/refused.yml" | awk -F'\t' '$2 == "conventional_names" && $3 == "main"' | wc -l | tr -d ' ')
-    if [[ "$refused" == *"conventional_names '(unclosed'"* && "$bad_rows" == "0" && "$good_rows" == "1" ]]; then
+    if [[ "$refused" == *"conventional_names '(unclosed'"* \
+        && "$(conventional_rows "$1/refused.yml" '(unclosed')" == "0" \
+        && "$(conventional_rows "$1/refused.yml" main)" == "1" ]]; then
         log_pass "a conventional name that does not compile is refused, by name, and the others compile"
     else
-        log_fail "bad conventional names" "stderr='$refused' bad rows=$bad_rows good rows=$good_rows"
+        log_fail "bad conventional names" "stderr='$refused' rows: $(registry_of "$1/refused.yml")"
     fi
+}
+
+# The fallback reader compiles the refusal manifest as PyYAML does, where both run.
+conventional_names_parity() { # <scratch directory holding refused.yml>
     python3 -c "import yaml" 2>/dev/null || return 0
     PYTHONPATH="$NOYAML_DIR" python3 -c "import yaml" 2>/dev/null && return 0
     if [[ "$(registry_of "$1/refused.yml")" == "$(registry_without_pyyaml "$1/refused.yml")" ]]; then
@@ -831,6 +842,7 @@ CONV_DIR=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-conv-cap.XXXXXX")
 conventional_names_reach_the_map "$CONV_DIR"
 conventional_names_declared
 conventional_names_refused "$CONV_DIR"
+conventional_names_parity "$CONV_DIR"
 rm -rf "$CONV_DIR"
 
 test_summary
