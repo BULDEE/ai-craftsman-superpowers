@@ -680,4 +680,72 @@ else
 fi
 rm -rf "$DEBT_DIR"
 
+# --- symbol_patterns has a consumer, and a pattern outside the dialect is refused ---
+echo ""
+echo "--- symbol_patterns is read by the reuse map ---"
+# The languages the map reports as mapped are the ones the packs declare for.
+symbol_patterns_reach_the_map() { # <empty git repository>
+    local declared_symbols all_languages not_mapped mapped_symbols
+    declared_symbols=$(python3 "$ROOT_DIR/hooks/lib/lang_registry.py" "$ROOT_DIR"/packs/*/pack.yml 2>/dev/null \
+        | awk -F'\t' '$2 == "symbol_patterns" {print $1}' | sort -u | tr '\n' ' ')
+    all_languages=$(python3 "$ROOT_DIR/hooks/lib/lang_registry.py" "$ROOT_DIR"/packs/*/pack.yml 2>/dev/null \
+        | awk -F'\t' '{print $1}' | sort -u)
+    not_mapped=$(env -u CRAFTSMAN_LANG_REGISTRY python3 "$ROOT_DIR/hooks/lib/reuse_map.py" map "$1" \
+        | sed -n 's/^not mapped: \([^ ]*\) (declares no symbol_patterns)$/\1/p' | sort -u)
+    mapped_symbols=$(comm -23 <(printf '%s\n' "$all_languages") <(printf '%s\n' "$not_mapped") | tr '\n' ' ')
+    if [[ "$declared_symbols" == "bash php typescript " && "$mapped_symbols" == "$declared_symbols" ]]; then
+        log_pass "symbol_patterns declared by the packs reach the reuse map (${mapped_symbols})"
+    else
+        log_fail "symbol_patterns is consumed" "declared for '${declared_symbols}', mapped '${mapped_symbols}'"
+    fi
+}
+
+# A pattern outside the shared dialect is refused by name and never compiled.
+symbol_patterns_refused() { # <scratch directory>
+    local refused bad_rows
+    cat > "$1/pack.yml" <<'YAML'
+name: fake
+version: "1"
+languages:
+  - id: perlish
+    extensions: [pl1]
+    symbol_patterns:
+      - '^function\s+(x)'
+  - id: nogroup
+    extensions: [pl2]
+    symbol_patterns:
+      - '^function [a-z]+'
+  - id: unclosed
+    extensions: [pl3]
+    symbol_patterns:
+      - '(unclosed'
+YAML
+    refused=$(python3 "$ROOT_DIR/hooks/lib/lang_registry.py" "$1/pack.yml" 2>&1 >/dev/null)
+    bad_rows=$(python3 "$ROOT_DIR/hooks/lib/lang_registry.py" "$1/pack.yml" 2>/dev/null | grep -c symbol_patterns)
+    if [[ "$refused" == *"'^function\s+(x)'"* && "$refused" == *"'^function [a-z]+'"* \
+        && "$refused" == *"'(unclosed'"* && "$bad_rows" == "0" ]]; then
+        log_pass "a pattern grep -E reads differently, with no group or that does not compile is refused, by name"
+    else
+        log_fail "bad symbol patterns" "stderr='$refused' rows=$bad_rows"
+    fi
+}
+
+# The fallback reader compiles the refusal manifest as PyYAML does, where both run.
+symbol_patterns_parity() { # <scratch directory holding pack.yml>
+    python3 -c "import yaml" 2>/dev/null || return 0
+    PYTHONPATH="$NOYAML_DIR" python3 -c "import yaml" 2>/dev/null && return 0
+    if [[ "$(registry_of "$1/pack.yml")" == "$(registry_without_pyyaml "$1/pack.yml")" ]]; then
+        log_pass "the refused patterns compile identically without PyYAML"
+    else
+        log_fail "symbol_patterns parity" "the fallback reader compiles the refusal manifest differently"
+    fi
+}
+
+SYMBOL_DIR=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-symbol-cap.XXXXXX")
+git -C "$SYMBOL_DIR" init -q
+symbol_patterns_reach_the_map "$SYMBOL_DIR"
+symbol_patterns_refused "$SYMBOL_DIR"
+symbol_patterns_parity "$SYMBOL_DIR"
+rm -rf "$SYMBOL_DIR"
+
 test_summary

@@ -47,6 +47,11 @@ LIST_CAPABILITIES = (
     # (packs/factory/scripts/factorylib/gate.py), which records the skip for
     # the reviewer and lowers the review confidence.
     "test_skip_markers",
+    # POSIX ERE that finds a free-standing function declaration on one line,
+    # its name in the highest-numbered group, `\t` standing for a tab. Read by
+    # hooks/lib/reuse_map.py, which warns (REUSE001) when a write declares a
+    # name the project already holds. Dialect checked in _index_symbol_patterns.
+    "symbol_patterns",
     "supersedes",  # <tool>=<RULE>,... see precedence_defers in precedence.sh
 )
 
@@ -77,6 +82,11 @@ KNOWN_LITERAL_SYNTAXES = (
 KNOWN_CAPABILITIES = LIST_CAPABILITIES + SCALAR_CAPABILITIES
 
 _KEY_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*):\s*(.*)$")
+
+# Tokens one of the two consumers of a symbol pattern reads differently or not
+# at all: grep -E has no Perl classes and no group extensions, so a pattern
+# using one would match in Python and silently never in the hook's pre-check.
+_SYMBOL_PATTERN_FORBIDDEN = ("\\s", "\\S", "\\b", "\\B", "\\w", "\\W", "\\d", "\\D", "(?")
 
 
 def _unquote(value: str) -> str:
@@ -249,6 +259,18 @@ def _self_superseding(tool: str, rule: str, analysers: list) -> bool:
     return rule.rstrip("0123456789").lower() == name.lower()
 
 
+def _symbol_pattern_problem(pattern: str) -> str:
+    """Why a symbol pattern is refused, empty when it is accepted."""
+    used = [token for token in _SYMBOL_PATTERN_FORBIDDEN if token in pattern]
+    if used:
+        return f"which uses {', '.join(used)} that grep -E does not read"
+    try:
+        groups = re.compile(pattern).groups
+    except re.error as error:
+        return f"which does not compile ({error})"
+    return "" if groups else "which has no group to capture the name"
+
+
 class _Indexer:
     """Carries the cross-manifest state (which language owns which extension)
     so the per-capability helpers stay within the three-parameter budget."""
@@ -284,23 +306,37 @@ class _Indexer:
         if not lang_id or self._refuse_unknown_keys(lang_id, entry):
             return
         for capability in KNOWN_CAPABILITIES:
-            if capability not in entry:
-                continue
-            if capability == "supersedes":
-                self._index_supersedes(lang_id, entry)
-            elif capability in LIST_CAPABILITIES:
-                self._index_list(lang_id, capability, entry[capability])
-            elif capability == "literal_syntax":
-                self._index_literal_syntax(lang_id, str(entry[capability]).strip())
-            elif capability == "debt_function_lines":
-                self._index_debt_limit(lang_id, entry[capability])
-            else:
-                _emit(
-                    lang_id,
-                    capability,
-                    str(entry[capability]).strip(),
-                    self._pack_dir,
+            if capability in entry:
+                self._index_capability(lang_id, capability, entry)
+
+    def _index_capability(self, lang_id: str, capability: str, entry: dict) -> None:
+        value = entry[capability]
+        if capability == "supersedes":
+            self._index_supersedes(lang_id, entry)
+        elif capability == "symbol_patterns":
+            self._index_symbol_patterns(lang_id, value)
+        elif capability in LIST_CAPABILITIES:
+            self._index_list(lang_id, capability, value)
+        elif capability == "literal_syntax":
+            self._index_literal_syntax(lang_id, str(value).strip())
+        elif capability == "debt_function_lines":
+            self._index_debt_limit(lang_id, value)
+        else:
+            _emit(lang_id, capability, str(value).strip(), self._pack_dir)
+
+    def _index_symbol_patterns(self, lang_id: str, value: object) -> None:
+        """A pattern the two consumers would read differently, or one with no
+        group to capture the name, is refused by name: the hook's grep and the
+        helper's Python would disagree on which lines declare a function."""
+        for pattern in (str(item).strip() for item in _as_list(value)):
+            problem = _symbol_pattern_problem(pattern)
+            if problem:
+                sys.stderr.write(
+                    f"craftsman: '{lang_id}' declares symbol_patterns '{pattern}', "
+                    f"{problem}; entry ignored\n"
                 )
+                continue
+            _emit(lang_id, "symbol_patterns", pattern, self._pack_dir)
 
     def _index_debt_limit(self, lang_id: str, value: object) -> None:
         """A limit that is not a whole number above zero is refused: the gate

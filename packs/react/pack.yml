@@ -49,6 +49,15 @@ languages:
       - '^[[:space:]]*Tests[[:space:]]+[0-9]+ (skipped|todo)( [|] [0-9]+ (skipped|todo))* [(][0-9]+[)]'
       - '^[[:space:]]*0 passing [(]'
     lsp: "typescript-language-server"
+    # What a free-standing function declaration looks like on one line, its
+    # name in the highest-numbered group (docs/creating-packs.md, On
+    # symbol_patterns). Read by hooks/lib/reuse_map.py: a write that declares
+    # a name the project already holds is told so (REUSE001).
+    # At column 0 only: an indented function is local to another, a method
+    # belongs to its class.
+    symbol_patterns:
+      - '^(export[ \t]+(default[ \t]+)?)?(async[ \t]+)?function([ \t]*\*[ \t]*|[ \t]+)([A-Za-z_$][A-Za-z0-9_$]*)'
+      - '^(export[ \t]+)?const[ \t]+([A-Za-z_$][A-Za-z0-9_$]*)[^=]*=[^=].*=>'
     metrics_dialect: c-like
   # JavaScript is claimed so custom rules scoped to it still resolve, but it
   # declares no validator and no static analysis: the pack's doctrine is

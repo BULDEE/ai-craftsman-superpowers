@@ -119,6 +119,16 @@ rules:
     default_severity: warn
     no_outcome: true
 
+  # Emitted by hooks/lib/reuse-map.sh when a write newly declares a free
+  # function whose normalized name another tracked file already declares
+  # (CR-358). Advisory: a same name may do something else, and the finding
+  # goes once the declaration is committed, fixed or not, hence no outcome.
+  - id: REUSE001
+    group: Advisory
+    text: "a new function repeats a name the project already declares - reuse it, or rename it if it does something else"
+    default_severity: warn
+    no_outcome: true
+
   # Emitted by hooks/lib/static-analysis.sh for every language: a Level 2/3
   # analyser that crashed or ran out of its budget gave no verdict, and saying
   # nothing let the gate read exactly like a clean pass (CR-174). Advisory
