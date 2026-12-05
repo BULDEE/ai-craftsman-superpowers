@@ -61,6 +61,7 @@ sys.path.insert(0, _engine_lib())
 from brace_scanner import (  # noqa: E402
     Profile, balanced_group, drop_ignored, line_of, read_source, split_params, walk_braces,
 )
+from literal_blanker import Grammar, blank  # noqa: E402
 
 # `(?:\[[^\]]*\]\s*)?` is the type parameter list: without it a generic
 # function is invisible, which cost PARAM001 and GO002 their findings and, on
@@ -98,64 +99,11 @@ IGNORED_ERROR_CALL_RE = re.compile(
 
 # --- Blanking out strings and comments ---------------------------------------
 #
+# The engine's one blanker (hooks/lib/literal_blanker.py) under Go's grammar:
+# runes and interpreted strings with escapes, raw backtick strings without.
 # Offsets and line breaks are preserved so every position computed on the
 # blanked text still points at the right line of the original file.
-
-def _blank_outside(source, cursor, out):
-    """Consume one character of code. Returns (next cursor, new state)."""
-    char = source[cursor]
-    peek = source[cursor + 1] if cursor + 1 < len(source) else ""
-    if char == "/" and peek == "/":
-        out.append("  ")
-        return cursor + 2, "line"
-    if char == "/" and peek == "*":
-        out.append("  ")
-        return cursor + 2, "block"
-    if char in ("'", '"', "`"):
-        out.append(" ")
-        return cursor + 1, char
-    out.append(char)
-    return cursor + 1, None
-
-
-def _blank_comment(source, cursor, out, state):
-    char = source[cursor]
-    peek = source[cursor + 1] if cursor + 1 < len(source) else ""
-    if state == "line":
-        out.append("\n" if char == "\n" else " ")
-        return cursor + 1, None if char == "\n" else "line"
-    if char == "*" and peek == "/":
-        out.append("  ")
-        return cursor + 2, None
-    out.append("\n" if char == "\n" else " ")
-    return cursor + 1, "block"
-
-
-def _blank_literal(source, cursor, out, state):
-    char = source[cursor]
-    peek = source[cursor + 1] if cursor + 1 < len(source) else ""
-    if state != "`" and char == "\\" and peek:
-        out.append("  ")
-        return cursor + 2, state
-    if char == state:
-        out.append(" ")
-        return cursor + 1, None
-    out.append("\n" if char == "\n" else " ")
-    return cursor + 1, state
-
-
-def blank_literals(source: str) -> str:
-    """Blank strings, runes and comments, keeping offsets and line breaks."""
-    out: list[str] = []
-    cursor, state = 0, None
-    while cursor < len(source):
-        if state is None:
-            cursor, state = _blank_outside(source, cursor, out)
-        elif state in ("line", "block"):
-            cursor, state = _blank_comment(source, cursor, out, state)
-        else:
-            cursor, state = _blank_literal(source, cursor, out, state)
-    return "".join(out)
+GRAMMAR = Grammar(slash_comments=True, quotes=("'", '"', "`"), multiline=("'", '"', "`"), raw=("`",))
 
 
 # --- Header parsing -----------------------------------------------------------
@@ -291,7 +239,7 @@ def scan_lines(source: str, raw: str, package_main: bool,
                is_test: bool) -> list[tuple[str, str]]:
     """Code is read from the blanked text, comments from the raw text.
 
-    GO003 asks what the line above said, and `blank_literals` has replaced every
+    GO003 asks what the line above said, and `blank` has replaced every
     comment with spaces by then: reading the blanked text made every documented
     symbol look undocumented, including the pack's own canonical example.
     """
@@ -314,7 +262,7 @@ def analyze(path: str) -> list[tuple[str, str]]:
     raw = read_source(path)
     if raw is None:
         return []
-    source = blank_literals(raw)
+    source = blank(raw, GRAMMAR)
     package_main = bool(re.search(r"^\s*package\s+main\b", source, re.M))
     findings = scan_braces(source) + scan_lines(
         source, raw, package_main, path.endswith("_test.go"))

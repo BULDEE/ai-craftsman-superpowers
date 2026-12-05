@@ -71,7 +71,7 @@ def main() -> int:
     except OSError as error:
         print(str(error), file=sys.stderr)
         return 2
-    masked = clean(raw)
+    masked = clean(raw, "php-like")
     for name in names:
         for message in CHECKS[name](raw, masked):
             print(f"{name.upper()}|{message}")

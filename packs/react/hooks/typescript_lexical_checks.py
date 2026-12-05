@@ -52,7 +52,7 @@ def main() -> int:
         print(str(error), file=sys.stderr)
         return 2
     checks = CHECKS if prefixed else CHECKS[:1]
-    masked_lines = clean(raw).splitlines()
+    masked_lines = clean(raw, "c-like").splitlines()
     raw_lines = raw.splitlines()
     for masked, original in zip(masked_lines, raw_lines):
         for rule, pattern in checks:

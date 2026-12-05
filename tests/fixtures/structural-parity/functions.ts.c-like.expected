@@ -1,0 +1,4 @@
+PARAM001|line 1: closure() has 4 parameters (max 3): pass an object/DTO
+PARAM001|line 15: walk() has 4 parameters (max 3): pass an object/DTO
+NEST001|line 31: control-flow nested 3 levels deep: extract a method or use guard clauses
+NEST001|line 33: control-flow nested 3 levels deep: extract a method or use guard clauses

@@ -60,6 +60,7 @@ sys.path.insert(0, _engine_lib())
 from brace_scanner import (  # noqa: E402
     Profile, balanced_group, drop_ignored, line_of, read_source, split_params, walk_braces,
 )
+from literal_blanker import Grammar, blank  # noqa: E402
 
 IMPL_LOC_MAX = 300
 
@@ -86,156 +87,13 @@ TEST_ATTR_RE = re.compile(r"^\s*#\s*\[\s*(cfg\s*\(\s*test\s*\)|test|tokio::test)
 
 # --- Blanking out strings and comments ---------------------------------------
 #
-# Offsets and line breaks are preserved so every position computed on the
-# blanked text still points at the right line of the original file.
-
-def _char_literal_length(source: str, cursor: int) -> int:
-    """Length of the char literal starting at `cursor`, or 0 for a lifetime.
-
-    `'a` in `&'a str` is a lifetime, not an unterminated character literal.
-    Treating it as one swallows the rest of the file, and with it every brace
-    the scanner was counting. A char literal is `'x'`, `'\\n'`, `'\\u{1F600}'`:
-    it always closes, and it closes within a bounded distance.
-    """
-    if cursor + 1 >= len(source):
-        return 0
-    if source[cursor + 1] == "\\":
-        return _escaped_char_length(source, cursor)
-    if source[cursor + 2:cursor + 3] == "'":
-        return 3
-    return 0
-
-
-def _escaped_char_length(source: str, cursor: int) -> int:
-    """`'\\n'` or `'\\u{1F600}'`: the escape decides where the closing quote is.
-
-    `find` on the closing quote is wrong for `'\\''`: it stops on the escaped
-    quote, leaves the real one behind, and that residue pairs with the next
-    quote in the file. One stray `'\\''` in a const then blanked everything
-    after it and the file came back clean.
-    """
-    index = cursor + 2
-    if index < len(source) and source[index] == "u" and source[index + 1:index + 2] == "{":
-        index = source.find("}", index)
-        if index == -1:
-            return 0
-        index += 1
-    else:
-        index += 1
-    return index - cursor + 1 if source[index:index + 1] == "'" else 0
-
-
-def _raw_string_length(source: str, cursor: int) -> int:
-    """Length of a raw string `r"..."` or `r#"..."#` starting at `cursor`."""
-    match = re.match(r'r(#*)"', source[cursor:])
-    if not match:
-        return 0
-    hashes = match.group(1)
-    terminator = '"' + hashes
-    end = source.find(terminator, cursor + len(match.group(0)))
-    if end == -1:
-        return len(source) - cursor
-    return end + len(terminator) - cursor
-
-
-def _blanked(text: str) -> str:
-    """Same length, same line breaks, no content."""
-    return "".join("\n" if char == "\n" else " " for char in text)
-
-
-def _blank_comment(source: str, cursor: int, out: list) -> int:
-    """Blank a `//` or `/* */` comment. Returns the cursor, or -1 if neither."""
-    length = len(source)
-    peek = source[cursor + 1] if cursor + 1 < length else ""
-    if source[cursor] != "/" or peek not in ("/", "*"):
-        return -1
-    if peek == "/":
-        end = source.find("\n", cursor)
-        end = length if end == -1 else end
-    else:
-        end = _block_comment_end(source, cursor)
-    out.append(_blanked(source[cursor:end]))
-    return end
-
-
-def _block_comment_end(source: str, cursor: int) -> int:
-    """Where the block comment opened at `cursor` closes, nesting counted.
-
-    Rust nests block comments, unlike C. Stopping on the first `*/` handed
-    the rest of a commented-out block back as live code, and rules fired on
-    lines rustc never compiles. An unclosed comment runs to the end.
-    """
-    length = len(source)
-    depth, index = 0, cursor
-    while index < length - 1:
-        if source[index:index + 2] == "/*":
-            depth += 1
-            index += 2
-            continue
-        if source[index:index + 2] == "*/":
-            depth -= 1
-            index += 2
-            if depth == 0:
-                break
-            continue
-        index += 1
-    return index if depth == 0 else length
-
-
-def blank_literals(source: str) -> str:
-    """Blank strings, chars and comments, keeping offsets and line breaks."""
-    out: list[str] = []
-    cursor, length = 0, len(source)
-    while cursor < length:
-        char = source[cursor]
-        peek = source[cursor + 1] if cursor + 1 < length else ""
-        moved = _blank_comment(source, cursor, out)
-        if moved != -1:
-            cursor = moved
-            continue
-        span = _literal_span(source, cursor, char, peek)
-        if span:
-            out.append(_blanked(source[cursor:cursor + span]))
-            cursor += span
-            continue
-        if char == '"':
-            cursor = _blank_plain_string(source, cursor, out)
-            continue
-        out.append(char)
-        cursor += 1
-    return "".join(out)
-
-
-def _literal_span(source: str, cursor: int, char: str, peek: str) -> int:
-    """The length of a raw string or a char literal at `cursor`, else 0."""
-    if char == "r" and peek in ('"', "#"):
-        return _raw_string_length(source, cursor)
-    if char == "'":
-        return _char_literal_length(source, cursor)
-    return 0
-
-
-def _blank_plain_string(source: str, cursor: int, out: list) -> int:
-    """Blank a `"..."` literal, honouring backslash escapes. Returns the cursor."""
-    length = len(source)
-    out.append(" ")
-    cursor += 1
-    while cursor < length:
-        char = source[cursor]
-        if char == "\\" and cursor + 1 < length:
-            # A backslash before a newline is a line continuation. Replacing
-            # both with spaces removes the newline, and every line number after
-            # it is then one too low: findings point at the wrong line, and
-            # drop_ignored reads the wrong line for its marker.
-            out.append(" \n" if source[cursor + 1] == "\n" else "  ")
-            cursor += 2
-            continue
-        if char == '"':
-            out.append(" ")
-            return cursor + 1
-        out.append("\n" if char == "\n" else " ")
-        cursor += 1
-    return cursor
+# The engine's one blanker (hooks/lib/literal_blanker.py) under Rust's
+# grammar: block comments nest, a raw string `r#"..."#` has no escapes, and
+# `'a` is a lifetime unless it closes as a char literal. Offsets and line
+# breaks are preserved so every position computed on the blanked text still
+# points at the right line of the original file.
+GRAMMAR = Grammar(slash_comments=True, nested_comments=True, quotes=('"',), multiline=('"',),
+                  raw_hash_strings=True, char_literals=True)
 
 
 # --- Header parsing -----------------------------------------------------------
@@ -504,7 +362,7 @@ def test_line_range(source: str, raw: str) -> set:
 def scan_lines(source: str, raw: str, is_test_file: bool) -> list[tuple[str, str]]:
     """Code is read from the blanked text, comments from the raw text.
 
-    A doc comment is a comment, and `blank_literals` has replaced every comment
+    A doc comment is a comment, and `blank` has replaced every comment
     with spaces by the time this runs.
     """
     findings: list[tuple[str, str]] = []
@@ -545,7 +403,7 @@ def analyze(path: str) -> list[tuple[str, str]]:
     raw = read_source(path)
     if raw is None:
         return []
-    source = blank_literals(raw)
+    source = blank(raw, GRAMMAR)
     # The pipeline scans relative paths, so `/tests/` alone missed
     # `tests/integration.rs` and every one of its unwraps was refused. The
     # fixture that was supposed to cover this wrote an absolute path, which is

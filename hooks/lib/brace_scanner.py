@@ -22,14 +22,17 @@ writing a profile, not a scanner.
     scan = walk_braces(source, profile)
     findings = drop_ignored(scan.findings, raw)
 
-structural_metrics.py is deliberately not migrated here: its two dialects sit
-under the regression tests PHP and TypeScript depend on, and it moves once
-this module has proved itself on the two packs that had no such net.
+structural_metrics.py runs its two dialects, php-like and c-like, as two
+profiles over this walk too (#156). Their wording predates the shared one, so
+NEST001 and LOC001 take a message template per profile, and a golden master
+(tests/packs/test-structural-parity.sh) pins every finding they emit.
 """
 
 from __future__ import annotations
 
+import os
 import re
+import stat
 from typing import Callable, Optional
 
 NEST_MAX = 3
@@ -38,8 +41,15 @@ PARAM_MAX = 3
 
 # A source past this size is a generated file or a vendored one, and a scan
 # that reads it in full costs a hook its latency budget for no finding anyone
-# will act on.
-MAX_SOURCE_BYTES = 512 * 1024
+# will act on. A hostile repository can ship an enormous file, and reading it
+# costs several times its size once split into lines. One cap for every
+# structural scanner: structural_metrics and hotspot_analysis read this one.
+MAX_SOURCE_BYTES = 2 * 1024 * 1024
+
+# The text after `line N: `. The prefix stays outside, because drop_ignored
+# reads it to find the line a finding belongs to.
+NEST_MESSAGE = "control flow nested {depth} levels deep: extract a {word} or return early"
+LOC_MESSAGE = "{name}() body is {span} lines (max {limit}): extract a {word}"
 
 
 def line_of(source: str, position: int) -> int:
@@ -47,15 +57,25 @@ def line_of(source: str, position: int) -> int:
 
 
 def read_source(path: str) -> Optional[str]:
-    """The file's text, or None when it cannot be read or is too large."""
+    """The file's text, or None when it is a link, not a regular file, too large or unreadable.
+
+    One lstat refuses a symlink and a device in one check: a link to /dev/zero
+    reports a size of 0, and a read through it never ends. The read is bounded
+    in bytes, not characters, and newlines are translated as text mode does,
+    so line numbers do not move.
+    """
     try:
-        with open(path, "r", encoding="utf-8", errors="replace") as handle:
-            raw = handle.read(MAX_SOURCE_BYTES + 1)
+        status = os.lstat(path)
+        if not stat.S_ISREG(status.st_mode) or status.st_size > MAX_SOURCE_BYTES:
+            return None
+        with open(path, "rb") as handle:
+            data = handle.read(MAX_SOURCE_BYTES + 1)
     except OSError:
         return None
-    if len(raw) > MAX_SOURCE_BYTES:
+    if len(data) > MAX_SOURCE_BYTES:
         return None
-    return raw
+    text = data.decode("utf-8", errors="replace")
+    return text.replace("\r\n", "\n").replace("\r", "\n")
 
 
 def balanced_group(header: str, start: int) -> str:
@@ -143,6 +163,10 @@ class Profile:
     function_word  the noun the messages use: "function"
     param_remedy   what PARAM001 tells the reader to do: "pass an object";
                    a language with a word for it says so ("pass a struct")
+    nest_message   str.format template for NEST001 after `line N: `, with
+                   {depth} and {word}; NEST_MESSAGE by default
+    loc_message    str.format template for LOC001 after `line N: `, with
+                   {name}, {span}, {limit} and {word}; LOC_MESSAGE by default
 
     Every option is keyword-only, so a misspelled one is a TypeError at
     construction rather than a rule that never fires, in a module the next
@@ -155,11 +179,9 @@ class Profile:
                  head_of: Optional[Callable[[str], str]] = None,
                  on_function: Optional[Callable] = None,
                  on_close: Optional[Callable] = None,
-                 function_word: str = "function",
-                 param_remedy: str = "pass an object",
-                 nest_max: int = NEST_MAX,
-                 loc_max: int = LOC_MAX,
-                 param_max: int = PARAM_MAX) -> None:
+                 function_word: str = "function", param_remedy: str = "pass an object",
+                 nest_message: str = NEST_MESSAGE, loc_message: str = LOC_MESSAGE,
+                 nest_max: int = NEST_MAX, loc_max: int = LOC_MAX, param_max: int = PARAM_MAX) -> None:
         self.function_re = function_re
         self.control_re = control_re
         self.parameter_list = parameter_list
@@ -169,6 +191,8 @@ class Profile:
         self.on_close = on_close
         self.function_word = function_word
         self.param_remedy = param_remedy
+        self.nest_message = nest_message
+        self.loc_message = loc_message
         self.nest_max = nest_max
         self.loc_max = loc_max
         self.param_max = param_max
@@ -217,9 +241,9 @@ def _open_control(scan: Scan, cursor: int) -> None:
     if line_number in scan.seen_nest:
         return
     scan.seen_nest.add(line_number)
-    scan.report("NEST001",
-                "line %d: control flow nested %d levels deep: extract a %s "
-                "or return early" % (line_number, scan.control_depth, scan.profile.function_word))
+    profile = scan.profile
+    scan.report("NEST001", "line %d: " % line_number + profile.nest_message.format(
+        depth=scan.control_depth, word=profile.function_word))
 
 
 def _classify(profile: Profile, header: str) -> tuple:
@@ -254,10 +278,9 @@ def _close_brace(scan: Scan, cursor: int) -> None:
     if frame["kind"] == "control":
         scan.control_depth = max(0, scan.control_depth - 1)
     elif frame["kind"] == "function" and span > profile.loc_max:
-        scan.report("LOC001",
-                    "line %d: %s() body is %d lines (max %d): extract a %s"
-                    % (scan.line(frame["open"]), frame["name"] or "closure",
-                       span, profile.loc_max, profile.function_word))
+        scan.report("LOC001", "line %d: " % scan.line(frame["open"]) + profile.loc_message.format(
+            name=frame["name"] or "closure", span=span, limit=profile.loc_max,
+            word=profile.function_word))
     if profile.on_close:
         profile.on_close(scan, frame, span)
 
@@ -265,10 +288,11 @@ def _close_brace(scan: Scan, cursor: int) -> None:
 def walk_braces(source: str, profile: Profile) -> Scan:
     """Walk the braces. Only `{` and `}` bound a header.
 
-    `;` bounds one in the shared PHP and TypeScript extractor. In Go that hides
+    The PHP and TypeScript profiles narrow their header at its last `;`
+    through head_of, as their own walk did before #156. In Go that would hide
     the language's most common control statement: in `if err := check(); err
-    != nil {` the keyword sits before the semicolon, so the header seen was
-    ` err != nil ` and NEST001 never fired on idiomatic error handling. Rust's
+    != nil {` the keyword sits before the semicolon, so the header seen would be
+    ` err != nil ` and NEST001 would never fire on idiomatic error handling. Rust's
     `if let Some(x) = f() {` and `while let` hide the same way.
     """
     scan = Scan(source, profile)
