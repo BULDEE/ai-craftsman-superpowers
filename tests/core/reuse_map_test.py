@@ -21,7 +21,9 @@ def grep_lines(language: str, fixture: str) -> list:
     arguments = ['grep', '-nE']
     for pattern in lang_registry_read.symbol_patterns(language):
         arguments += ['-e', pattern.replace('\\t', '\t')]
-    found = subprocess.run(arguments + ['--', str(FIXTURES / fixture)], capture_output=True, text=True)
+    found = subprocess.run(
+        arguments + ['--', str(FIXTURES / fixture)], capture_output=True, text=True, stdin=subprocess.DEVNULL,
+    )
     return [int(line.split(':', 1)[0]) for line in found.stdout.splitlines()]
 
 
@@ -47,12 +49,36 @@ class SymbolPatternsTest(unittest.TestCase):
             ['plain', 'spaced', 'keyword', 'keyword_parens', 'keyword_spaced', 'nested', 'my-helper', 'lib::func'],
         )
 
+    def test_python_module_level_functions_are_extracted_and_methods_are_not(self) -> None:
+        self.assertEqual(
+            extracted_names('python', 'python/functions.py'),
+            ['format_money', 'fetch_all', 'spaced_async', 'tabbed'],
+        )
+
+    def test_go_functions_are_extracted_and_methods_with_a_receiver_are_not(self) -> None:
+        self.assertEqual(
+            extracted_names('go', 'go/functions.go'),
+            ['FormatMoney', 'toCents', 'Map', 'tabbed'],
+        )
+
+    def test_rust_free_functions_are_extracted_and_impl_or_trait_fns_are_not(self) -> None:
+        self.assertEqual(
+            extracted_names('rust', 'rust/functions.rs'),
+            [
+                'format_money', 'to_cents', 'crate_only', 'scoped', 'constant',
+                'fetch_all', 'raw', 'exported', 'default_abi', 'both', 'generic',
+            ],
+        )
+
     def test_grep_matches_the_lines_python_extracts(self) -> None:
         cases = [
             ('php', 'php/free-functions.php'),
             ('php', 'php/not-free-functions.php'),
             ('typescript', 'typescript/functions.ts'),
             ('bash', 'bash/functions.sh'),
+            ('python', 'python/functions.py'),
+            ('go', 'go/functions.go'),
+            ('rust', 'rust/functions.rs'),
         ]
         for language, fixture in cases:
             with self.subTest(fixture=fixture):
@@ -62,7 +88,7 @@ class SymbolPatternsTest(unittest.TestCase):
                 self.assertEqual(grep_lines(language, fixture), python_lines)
 
     def test_a_language_without_patterns_declares_none(self) -> None:
-        self.assertEqual(lang_registry_read.symbol_patterns('python'), [])
+        self.assertEqual(lang_registry_read.symbol_patterns('javascript'), [])
 
 
 class NormalizationTest(unittest.TestCase):

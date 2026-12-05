@@ -49,6 +49,14 @@ languages:
     empty_run_markers:
       - '^(=+ )?[0-9]+ (skipped|deselected|xfailed)(, [0-9]+ (skipped|deselected|xfailed|warnings?))* in [0-9.]+s'
     lsp: "pyright-langserver"
+    # What a free-standing function declaration looks like on one line, its
+    # name in the highest-numbered group (docs/creating-packs.md, On
+    # symbol_patterns). Read by hooks/lib/reuse_map.py: a write that declares
+    # a name the project already holds is told so (REUSE001).
+    # At column 0 only: an indented def is a method of its class or local to
+    # another function.
+    symbol_patterns:
+      - '^(async[ \t]+)?def[ \t]+([A-Za-z_][A-Za-z0-9_]*)'
     # No metrics_dialect: the engine extracts structural metrics from
     # brace-delimited sources only (c-like, php-like). Measuring an
     # indentation-based language with a brace scanner reports zero nesting

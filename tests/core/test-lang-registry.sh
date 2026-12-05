@@ -693,7 +693,7 @@ symbol_patterns_reach_the_map() { # <empty git repository>
     not_mapped=$(env -u CRAFTSMAN_LANG_REGISTRY python3 "$ROOT_DIR/hooks/lib/reuse_map.py" map "$1" \
         | sed -n 's/^not mapped: \([^ ]*\) (declares no symbol_patterns)$/\1/p' | sort -u)
     mapped_symbols=$(comm -23 <(printf '%s\n' "$all_languages") <(printf '%s\n' "$not_mapped") | tr '\n' ' ')
-    if [[ "$declared_symbols" == "bash php typescript " && "$mapped_symbols" == "$declared_symbols" ]]; then
+    if [[ "$declared_symbols" == "bash go php python rust typescript " && "$mapped_symbols" == "$declared_symbols" ]]; then
         log_pass "symbol_patterns declared by the packs reach the reuse map (${mapped_symbols})"
     else
         log_fail "symbol_patterns is consumed" "declared for '${declared_symbols}', mapped '${mapped_symbols}'"

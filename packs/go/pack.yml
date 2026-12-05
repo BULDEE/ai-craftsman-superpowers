@@ -46,6 +46,14 @@ languages:
     test_skip_markers:
       - '\bt\.Skip(f|Now)?\s*\('
     lsp: "gopls"
+    # What a free-standing function declaration looks like on one line, its
+    # name in the highest-numbered group (docs/creating-packs.md, On
+    # symbol_patterns). Read by hooks/lib/reuse_map.py: a write that declares
+    # a name the project already holds is told so (REUSE001).
+    # A name right after `func`: a method opens its receiver with a
+    # parenthesis there, `func (c *Cart) Save(`.
+    symbol_patterns:
+      - '^func[ \t]+([A-Za-z_][A-Za-z0-9_]*)'
     # No metrics_dialect. Measured, not assumed: the shared extractor keys on
     # `function` and on control heads that open with a parenthesis, and Go has
     # neither, so `c-like` on a Go file with four nested blocks and a
