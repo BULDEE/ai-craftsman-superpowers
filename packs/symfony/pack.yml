@@ -49,6 +49,14 @@ languages:
       - '^No tests executed!'
       - '^Tests: [0-9]+, Assertions: 0[,.]'
     lsp: "intelephense"
+    # What a free-standing function declaration looks like on one line, its
+    # name in the highest-numbered group (docs/creating-packs.md, On
+    # symbol_patterns). Read by hooks/lib/reuse_map.py: a write that declares
+    # a name the project already holds is told so (REUSE001).
+    # Without a modifier only: a method carries one, and methods share names
+    # across an interface and its implementations by design.
+    symbol_patterns:
+      - '^[ \t]*[Ff][Uu][Nn][Cc][Tt][Ii][Oo][Nn][ \t]+&?[ \t]*([A-Za-z_][A-Za-z0-9_]*)[ \t]*\('
     metrics_dialect: php-like
 
 rules:

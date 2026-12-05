@@ -140,6 +140,20 @@ def debt_function_lines(language: str) -> int:
     return int(values[0]) if values and values[0].isdigit() else 0
 
 
+def symbol_patterns(language: str) -> list:
+    """The patterns that find a free function declaration, empty when none.
+    The compiler already refused a pattern outside the shared dialect."""
+    return list(_load().get(language, {}).get("symbol_patterns", []))
+
+
+def extensions(language: str) -> list:
+    return list(_load().get(language, {}).get("extensions", []))
+
+
+def languages() -> list:
+    return sorted(_load())
+
+
 def literal_syntax(language: str) -> str:
     """Declared literal grammar, empty when the pack declares none. The
     compiler already refused an unknown name, so what is stored is known."""

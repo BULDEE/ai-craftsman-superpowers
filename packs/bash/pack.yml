@@ -29,6 +29,13 @@ languages:
     # retiring a test is sometimes right and only a reader can tell.
     test_skip_markers:
       - '^\s*skip(\s|$)'
+    # What a free-standing function declaration looks like on one line, its
+    # name in the highest-numbered group (docs/creating-packs.md, On
+    # symbol_patterns). Read by hooks/lib/reuse_map.py: a write that declares
+    # a name the project already holds is told so (REUSE001).
+    symbol_patterns:
+      - '^[ \t]*([A-Za-z_][A-Za-z0-9_:.-]*)[ \t]*\(\)'
+      - '^[ \t]*function[ \t]+([A-Za-z_][A-Za-z0-9_:.-]*)'
     # No metrics_dialect: see packs/python/pack.yml. Shell functions are
     # brace-delimited but its control flow is not (if/fi, do/done), so the
     # c-like extractor would under-report nesting rather than fail visibly.

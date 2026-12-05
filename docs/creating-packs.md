@@ -56,6 +56,8 @@ languages:                             # REQUIRED for a language pack
     lsp: "my-lang-langserver"
     metrics_dialect: c-like            # OPTIONAL, and only c-like or php-like
     debt_function_lines: 30            # OPTIONAL: the longest function your own rule tolerates
+    symbol_patterns:                   # OPTIONAL: a free function declaration, its name
+      - '^fn[ \t]+([a-z_]+)'           # in the highest group (see On symbol_patterns)
 
 rules:
   owned:                               # id, wording and default severity
@@ -267,6 +269,24 @@ longer function is debt, and so is a `craftsman-ignore` marker with no
 `(wrong: ...)`, `(right: ...)` or `(debt: ...)` verdict. Declare nothing when
 no rule states a limit: the gate reports your language as NOT JUDGED and
 counts it out of its coverage, which is more honest than a borrowed number.
+
+### On `symbol_patterns`
+
+`hooks/lib/reuse_map.py` builds the project's map of free-standing function
+names from these patterns, and the write gate warns (REUSE001) when a write
+declares a function whose name another tracked file already declares, case and
+`_` or `-` ignored. A language that declares none is reported as not mapped.
+
+Each pattern finds a declaration on one line. Two consumers read it, so it is
+written in the dialect both read the same way: POSIX ERE as `grep -E` and
+`git grep -E` read it, where the two characters `\t` stand for a tab (every
+grep consumer substitutes a tab before matching, Python reads `\t` as is). It
+MUST hold at least one capture group, and the name is the highest-numbered
+group. It MUST NOT use `\s`, `\S`, `\b`, `\B`, `\w`, `\W`, `\d`, `\D` or `(?`:
+write `[ \t]` and `[A-Za-z0-9_]` instead. The compiler refuses, by name, a
+pattern that uses one of these, that Python does not compile, or that has no
+group, and compiles no row for it. Match declarations only, never methods: an
+interface and its implementations share method names by design.
 
 ### On `metrics_dialect`
 
