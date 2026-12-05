@@ -2,7 +2,7 @@
   "$schema": "https://catalog.msh.team/misc/kimi.plugin.schema.json",
   "name": "craftsman",
   "version": "4.26.0",
-  "description": "Refuses any edit that breaks your architecture rules, before it reaches disk. A prompt asks; this enforces. SOLID, Clean Architecture, hexagonal, DDD and legacy rescue, with the same rules in your editor and your CI.",
+  "description": "Refuses edits that break your architecture rules before they reach disk, and holds your pipeline to the same rules.",
   "keywords": [
     "ddd",
     "domain-driven-design",
@@ -28,7 +28,7 @@
   "interface": {
     "displayName": "AI Craftsman Superpowers",
     "shortDescription": "Refuses any edit that breaks your architecture rules, before it reaches disk.",
-    "longDescription": "Refuses any edit that breaks your architecture rules, before it reaches disk. A prompt asks; this enforces. SOLID, Clean Architecture, hexagonal, DDD and legacy rescue, with the same rules in your editor and your CI.",
+    "longDescription": "Refuses edits that break your architecture rules before they reach disk, and holds your pipeline to the same rules.",
     "developerName": "Alexandre Mallet",
     "category": "DEVELOPER",
     "websiteURL": "https://github.com/BULDEE/ai-craftsman-superpowers",

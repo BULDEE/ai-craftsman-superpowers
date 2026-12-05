@@ -293,6 +293,19 @@ Claude Code only. See [the factory guide](../guides/factory.md).
 
 ---
 
+## By category
+
+| Category | Commands |
+|----------|----------|
+| Core methodology | `design`, `debug`, `plan`, `challenge`, `verify`, `workflow`, `spec`, `refactor`, `legacy`, `test`, `git`, `parallel`, `loop` |
+| Scaffolding | `scaffold entity/usecase/component/hook/api-resource/pack` |
+| AI/ML engineering | `rag`, `mlops`, `agent-design` |
+| Utilities | `setup`, `healthcheck`, `metrics`, `team` |
+| CI/CD | `ci` |
+| Factory | `factory`: a queue of labelled issues turned into reviewed pull requests, never merged ([guide](../guides/factory.md)) |
+
+---
+
 ## Quick Reference Table
 
 Every skill declares the cheapest model tier that can do its job, and how hard
