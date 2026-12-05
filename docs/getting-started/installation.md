@@ -9,6 +9,17 @@
 - `python3` 3.9 or later. That is the floor because it is what `/usr/bin/python3` is on a Mac without homebrew; CI imports every hook library under 3.9 so the floor cannot silently rise.
 - `bash`, `grep`, `jq`, `sqlite3`. GNU coreutils is not required: the plugin runs on a stock macOS.
 
+### Install from a local clone (Claude Code)
+
+```bash
+git clone https://github.com/BULDEE/ai-craftsman-superpowers.git /path/to/ai-craftsman-superpowers
+/plugin marketplace add /path/to/ai-craftsman-superpowers
+/plugin install craftsman@ai-craftsman-superpowers
+```
+
+`/plugin` then shows craftsman in the "Installed" tab; the "Errors" tab says
+why a skill does not appear.
+
 ## Quick Install (Recommended)
 
 ```bash
@@ -22,17 +33,6 @@
 exit
 claude
 ```
-
-## Install from a local clone (Claude Code)
-
-```bash
-git clone https://github.com/BULDEE/ai-craftsman-superpowers.git /path/to/ai-craftsman-superpowers
-/plugin marketplace add /path/to/ai-craftsman-superpowers
-/plugin install craftsman@ai-craftsman-superpowers
-```
-
-`/plugin` then shows craftsman in the "Installed" tab; the "Errors" tab says
-why a skill does not appear.
 
 ## Verify Installation
 
