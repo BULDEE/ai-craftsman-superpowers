@@ -32,6 +32,9 @@ git -C "$WORK/p" config user.name test
 printf '<?php\n\ndeclare(strict_types=1);\n\nfunction format_money(int $cents): string\n{\n    return (string) $cents;\n}\n' > "$WORK/p/src/money.php"
 printf '#!/usr/bin/env bash\nset -u\n\nhelper() {\n    :\n}\n' > "$WORK/p/src/util.sh"
 printf '#!/usr/bin/env bash\nset -u\n\nhelper() {\n    :\n}\n' > "$WORK/p/src/other.sh"
+printf 'def slugify_title(title: str) -> str:\n    return title.lower()\n' > "$WORK/p/src/text.py"
+printf 'package money\n\nfunc ParseAmount(text string) int {\n\treturn len(text)\n}\n' > "$WORK/p/src/amount.go"
+printf 'pub fn round_cents(cents: i64) -> i64 {\n    cents\n}\n' > "$WORK/p/src/cents.rs"
 git -C "$WORK/p" add src
 git -C "$WORK/p" commit -qm init
 
@@ -90,6 +93,75 @@ else
 fi
 
 echo ""
+echo "=== Python, Go and Rust are mapped (CR-396) ==="
+
+reuse_fires() { # <relative path> <content> <expected location> <label>
+    local out
+    out=$(write_file "$WORK/p" "$1" "$2")
+    if [[ "$out" == *"REUSE001"* && "$out" == *"$3"* ]]; then
+        log_pass "$4"
+    else
+        log_fail "$4" "no REUSE001 naming $3: $(printf '%s' "$out" | head -3)"
+    fi
+}
+
+reuse_fires src/slug.py 'async def slugify_title(title: str) -> str:
+    return title.lower()
+' src/text.py:1 "a Python def named like an existing one names src/text.py:1"
+reuse_fires src/parse.go 'package money
+
+func ParseAmount(text string) int {
+	return 0
+}
+' src/amount.go:3 "a Go func named like an existing one names src/amount.go:3"
+reuse_fires src/round.rs 'pub(crate) fn round_cents(cents: i64) -> i64 {
+    cents
+}
+' src/cents.rs:1 "a Rust fn named like an existing one names src/cents.rs:1"
+reuse_fires src/Round.ts 'export function roundCents(cents: number): number {
+  return cents;
+}
+' src/cents.rs:1 "a TypeScript function named like a Rust one names src/cents.rs:1"
+
+OUT=$(write_file "$WORK/p" src/methods.py 'class Slug:
+    def slugify_title(self, title: str) -> str:
+        return title
+')
+if [[ "$OUT" != *"REUSE001"* ]]; then
+    log_pass "a Python method named like an existing function is not flagged"
+else
+    log_fail "python method" "REUSE001 on a method: $(printf '%s' "$OUT" | head -3)"
+fi
+
+OUT=$(write_file "$WORK/p" src/receiver.go 'package money
+
+type Ledger struct{}
+
+func (l Ledger) ParseAmount(text string) int {
+	return 0
+}
+')
+if [[ "$OUT" != *"REUSE001"* ]]; then
+    log_pass "a Go method with a receiver is not flagged"
+else
+    log_fail "go method" "REUSE001 on a method: $(printf '%s' "$OUT" | head -3)"
+fi
+
+OUT=$(write_file "$WORK/p" src/ledger.rs 'pub struct Ledger;
+
+impl Ledger {
+    pub fn round_cents(&self, cents: i64) -> i64 {
+        cents
+    }
+}
+')
+if [[ "$OUT" != *"REUSE001"* ]]; then
+    log_pass "a Rust fn inside an impl is not flagged"
+else
+    log_fail "rust method" "REUSE001 on a method: $(printf '%s' "$OUT" | head -3)"
+fi
+
+echo ""
 echo "=== A declaration present at HEAD is not new ==="
 
 UTIL_NEW='#!/usr/bin/env bash
@@ -116,16 +188,17 @@ fi
 echo ""
 echo "=== A language without symbol_patterns is not mapped, and says so ==="
 
-OUT=$(write_file "$WORK/p" src/money_copy.py 'def format_money(cents: int) -> str:
-    return str(cents)
+OUT=$(write_file "$WORK/p" src/money_copy.js 'export function format_money(cents) {
+  return String(cents);
+}
 ')
 if [[ "$OUT" != *"REUSE001"* ]]; then
-    log_pass "a Python write is not judged"
+    log_pass "a JavaScript write is not judged"
 else
-    log_fail "unmapped language" "REUSE001 on a .py file"
+    log_fail "unmapped language" "REUSE001 on a .js file"
 fi
-if python3 "$ROOT_DIR/hooks/lib/reuse_map.py" map "$WORK/p" | grep -qxF 'not mapped: python (declares no symbol_patterns)'; then
-    log_pass "the map reports python as not mapped"
+if python3 "$ROOT_DIR/hooks/lib/reuse_map.py" map "$WORK/p" | grep -qxF 'not mapped: javascript (declares no symbol_patterns)'; then
+    log_pass "the map reports javascript as not mapped"
 else
     log_fail "not mapped line" "$(python3 "$ROOT_DIR/hooks/lib/reuse_map.py" map "$WORK/p" | tail -3)"
 fi

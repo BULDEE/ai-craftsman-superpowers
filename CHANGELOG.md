@@ -19,8 +19,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ignored, across languages. The warning names the existing declaration and
   its file and line. It is advisory and the rules engine owns it: a directory
   may raise it to block or ignore it. A write that declares no function pays
-  one `grep`, no Python start. Class methods, type names and the Python, Go
-  and Rust packs are not mapped yet, and the map says so.
+  one `grep`, no Python start. Class methods and type names are not mapped.
+- The reuse map covers Python, Go and Rust (CR-396): 6 languages mapped
+  instead of 3. Each pack declares one pattern for a free-standing function
+  declaration. Python: a `def` or `async def` at column 0. Go: `func Name`,
+  never a method with a receiver. Rust: a `fn` at column 0 with its optional
+  `pub`, `pub(crate)`, `const`, `async`, `unsafe` and `extern "C"`. A method
+  inside a class, an `impl` or a `trait` is not matched, nor is a Rust `fn`
+  inside an indented `mod` block. A fixture per language under
+  `tests/fixtures/reuse-map/` proves both sides, and `grep -E` matches the
+  same lines as Python on each.
 
 ### Changed
 - `/craftsman:challenge` is read whole in under 10 KB (12,786 bytes before,
