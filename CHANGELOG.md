@@ -37,6 +37,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `bash scripts/run-evals.sh --case challenge-respond`,
   `--case challenge-deep-review` and `--case routing-challenge`, before and
   after the cut, are owed by the author before merge.
+- `/craftsman:workflow` holds two gates, and only the two it can hold itself
+  (ADR-0033, CR-394). You approve the plan before any file is written, and you
+  accept the evidence before anything is called done. The seven-step pipeline
+  handed five of its steps back to you to type, because the step skills are
+  user-invoked only: what remained was a printed checklist. `design`, `spec`
+  and `legacy` are named once before the plan when the situation calls for
+  one, and the commit is named after the second gate. `--from implement` and
+  `--from verify` remain. `--skip` is gone: the verify gate is never skipped.
+  The skill went from 10,078 bytes to under 5 KB, and
+  `tests/core/test-workflow-command.sh` holds it there.
+
+### Removed
+- `/craftsman:loop` (ADR-0033, CR-394). Iterating until a check passes is the
+  host's job: on Claude Code, `/goal <condition>` keeps the session working
+  until the condition holds, and a Stop hook is the deterministic form. The
+  plugin's end-of-turn gate already holds a turn that leaves a finding open.
+  The name also collided with the `/loop` Claude Code and Grok ship, which is
+  why Grok needed it qualified. No alias is left behind: on Grok, only `/plan`
+  and `/workflow` stay `/craftsman:name` now.
 
 ## [4.26.0] - 2026-12-04
 

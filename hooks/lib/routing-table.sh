@@ -26,8 +26,7 @@ _register_core_routes() {
 - Git commit, branch, merge, workflow → /craftsman:git
 - Check plugin health, diagnose issues → /craftsman:healthcheck
 - Before claiming work is done → /craftsman:verify
-- Full development cycle, new feature, guided methodology → /craftsman:workflow
-- Iterate until green: ratchet campaign, red-test burn-down, bounded fix loop → /craftsman:loop
+- Drive one feature yourself, plan approved first, evidence accepted last → /craftsman:workflow
 - First time setup, quick onboarding → /craftsman:setup --quick"
 }
 
@@ -143,8 +142,8 @@ _route_command_name() {
     printf '%s' "${line%%(*}"
 }
 
-# Grok keeps its own slash commands. The user guide (1.0.40) documents /plan,
-# /loop and /workflow, so those three skills stay qualified. Every other
+# Grok keeps its own slash commands. The user guide (1.0.40) documents /plan
+# and /workflow, so those two skills stay qualified. Every other
 # skill is /name. A bare name another plugin already owns is shown by Grok
 # as /craftsman:name as well; the table cannot see that other plugin.
 _route_display_line() {
@@ -152,7 +151,7 @@ _route_display_line() {
     [[ "${CRAFTSMAN_SESSION_HOST:-}" == "grok" ]] || { printf '%s' "$line"; return 0; }
     name=$(_route_command_name "$line")
     case " ${name} " in
-        *" plan "*|*" loop "*|*" workflow "*) printf '%s' "$line" ;;
+        *" plan "*|*" workflow "*) printf '%s' "$line" ;;
         *) printf '%s' "${line//craftsman:/}" ;;
     esac
 }
@@ -182,7 +181,7 @@ ${line}"
     done <<< "$routes"
     local grok_note=""
     if [[ "${CRAFTSMAN_SESSION_HOST:-}" == "grok" ]]; then
-        grok_note="On Grok, type /name. /plan, /loop and /workflow belong to Grok, so those three stay /craftsman:name. If another plugin already owns a bare name, the menu shows /craftsman:name for that skill too.
+        grok_note="On Grok, type /name. /plan and /workflow belong to Grok, so those two stay /craftsman:name. If another plugin already owns a bare name, the menu shows /craftsman:name for that skill too.
 "
     fi
     echo "${grok_note}CRAFTSMAN COMMANDS

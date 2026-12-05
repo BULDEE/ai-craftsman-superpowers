@@ -2,7 +2,7 @@
 # =============================================================================
 # Export the curated coding skills to the Hermes (agentskills.io) shape.
 #
-# Six skills, not twenty-two (issue #19): team/parallel/loop/metrics/workflow
+# Six skills, not twenty-two (issue #19): team/parallel/metrics/workflow
 # are Claude Code orchestration and would be noise for a Hermes agent. Each
 # export strips the Claude-only frontmatter, bundles every referenced
 # knowledge/ file under references/ and rewrites the links, so nothing in the

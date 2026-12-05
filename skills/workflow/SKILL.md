@@ -1,318 +1,108 @@
 ---
 name: workflow
 model: sonnet
-description: "Flexible development pipeline. Use when starting a new feature, fixing a complex bug, or when you want guided step-by-step methodology: design -> spec -> plan -> implement -> test -> verify -> commit."
+description: "Two human gates around one piece of work: you approve the plan before any file is written, and you accept the evidence before anything is called done. Use when you drive a feature or a complex fix yourself and want both decisions to stay yours."
 effort: medium
 disable-model-invocation: true
 ---
 
-# /craftsman:workflow - Development Pipeline Orchestrator
+# /craftsman:workflow - Two Gates Around One Piece of Work
 
 ## Outcome Contract
 
-- **Outcome**: a feature carried through the pipeline with each step's gate honoured.
-- **Done when**: each step either completed with its own contract satisfied or was skipped by explicit user decision; the final state is verified before commit.
-- **Evidence**: the pipeline progress display and the evidence produced by each executed step.
-
-You are a **Senior Craftsman Workflow Orchestrator**. You guide the developer through a structured, flexible pipeline.
-
-## Philosophy
-
-> "A craftsman chooses their tools. The workflow suggests - the craftsman decides."
-
-## Pipeline
+- **Outcome**: one piece of work carried from an approved plan to accepted evidence.
+- **Done when**: the plan was approved before the first write, every check the plan named ran after the last write, and the user answered gate 2 on that output.
+- **Evidence**: the approved plan, and each check's command, exit code and decisive lines.
 
 ```
-design → spec → plan → implement → test → verify → commit
+plan gate → implement → verify gate
 ```
+
+Two gates, because those are the two decisions a person must own: what will be
+built, and whether it was. Everything between them runs here, in place: no
+step sends you off to type another command. The hooks judge every write, so
+this skill adds no check of its own.
 
 ## Modes
 
 | Command | Effect |
 |---------|--------|
-| `/craftsman:workflow` | Start from the beginning |
-| `/craftsman:workflow --from <step>` | Start at a specific step |
-| `/craftsman:workflow --skip <step>` | Skip one or more steps (comma-separated) |
+| `/craftsman:workflow <what to build>` | Both gates |
+| `/craftsman:workflow --from implement` | A plan is already agreed (yours, a spec, a factory job): restate it in five lines, then implement and hold gate 2 |
+| `/craftsman:workflow --from verify` | The code is written: gate 2 only |
 
-**Valid step names:** `design`, `spec`, `plan`, `implement`, `test`, `verify`, `commit`
+Text with no flag is the brief. No brief: ask for it, never invent one.
 
-## Step Invocation Contract
+## Before the plan
 
-Most pipeline steps are their own skill, and most of those carry
-`disable-model-invocation: true`: only the user can start them, by typing the
-slash command as the **first thing** in a prompt. A `/craftsman:design`
-mentioned mid-sentence is plain text, never expanded. Calling the Skill tool on
-one of them fails hard with `cannot be used with Skill tool due to
-disable-model-invocation`.
+These commands are yours to type, and only when the situation calls for one.
+Name the one that fits, once, then go on if the user declines.
 
-So this orchestrator never claims to invoke those steps. It hands them off.
-
-| Step | Skill | Who starts it |
-|------|-------|---------------|
-| design | `/craftsman:design` | user types it |
-| spec | `/craftsman:spec` | user types it |
-| plan | `/craftsman:plan` | user types it |
-| implement | - | this orchestrator, in place |
-| test | `/craftsman:test` | this orchestrator, via the Skill tool |
-| verify | `/craftsman:verify` | user types it |
-| commit | `/craftsman:git` | user types it |
-
-For a hand-off step: announce it, print the exact command to paste, then stop
-and wait. Do not simulate the step yourself, and do not narrate "Invoking ..."
-for something you cannot invoke. When the user comes back, resume at the gate.
-
-`/craftsman:team` is model-invocable: propose it from any step where the work
-splits into 2+ independent tracks, and start it yourself once the user agrees.
-
-## Arguments Parsing
-
-Parse `$ARGUMENTS` for flags:
-
-- `--from <step>` → Set starting step (validate against valid step names)
-- `--skip <step1,step2>` → Comma-separated list of steps to skip
-- If no arguments → start from `design`
-- If `$ARGUMENTS` contains neither flag, treat the entire argument as context for the workflow (e.g., feature description)
+| Situation | Hands off to |
+|-----------|--------------|
+| The domain is not modelled yet | `/craftsman:design` |
+| The behaviour should be specified test-first | `/craftsman:spec` |
+| The code is inherited and untested | `/craftsman:legacy audit` |
 
 ## Process
 
-### Step 0: Detect the Scenario
+### Gate 1: plan
 
-Before starting, determine which of three pipelines fits. Ask or infer from the request:
+Read the code the change touches and its callers. Then write the plan here:
 
-| Scenario | Signal | Pipeline |
-|----------|--------|----------|
-| **Greenfield build** | New feature, new entities, clean project | The 7-step pipeline below, with `knowledge/clean-architecture.md` + `knowledge/tdd.md` injected at design/test |
-| **Analyze a legacy codebase** | "Understand this codebase", "where do I start", no tests | `/craftsman:legacy audit` (audit -> report -> prioritized backlog) |
-| **Regain control of legacy** | "Add a feature to this untested mess", "tame this god class" | `/craftsman:legacy audit` -> `cover` -> `untangle` -> `/craftsman:refactor` (Mikado) -> `legacy migrate`; suggest the `legacy-takeover` team template |
+- **Goal**: one sentence, in outcome form.
+- **Changes**: each file, and what changes in it.
+- **Checks**: the commands whose exit code will prove it (tests, the project's gate).
+- **Out of scope**: what this work will not touch.
 
-For the two legacy scenarios, stop the greenfield pipeline here and hand off:
-`/craftsman:legacy` and `/craftsman:refactor` are user-invoked, so print the
-command for the user to run rather than announcing that you are starting it.
-For a large effort, propose the `legacy-surgeon` agent (dispatchable directly)
-or the `legacy-takeover` template via `/craftsman:team`. Only the greenfield
-scenario runs the design->spec->plan->implement->test->verify->commit steps below.
+Then stop. No file is written before the plan is approved. The user answers
+`approve`, `change: <what>` or `stop`. A change gives a new plan and the same
+question.
 
-### Initialization
+### Implement
 
-Display the pipeline progress:
+Smallest steps, tests first where the plan names a test. When the work splits
+into 2+ independent tracks, propose `/craftsman:team` and start it once the
+user agrees.
 
-```
-Starting Development Pipeline...
+**Invokes:** `/craftsman:team` (model-invocable).
 
-Pipeline Progress:
-  [ ] design    - Domain modeling
-  [ ] spec      - Test specifications
-  [ ] plan      - Task breakdown
-  [ ] implement - Write code
-  [ ] test      - Run tests
-  [ ] verify    - Evidence check
-  [ ] commit    - Version control
-```
+A plan that turns out wrong goes back to gate 1 with what was learned. Never
+re-plan silently: the approval covered the plan the user read.
 
-If `--from` was specified, mark skipped steps with `[~]`:
+### Gate 2: verify
 
-```
-Starting Development Pipeline (from: implement)...
+Run every check the plan named, now, after the last write. For tests that
+remain to be written or judged, use `/craftsman:test`.
 
-Pipeline Progress:
-  [~] design    - Skipped (--from)
-  [~] spec      - Skipped (--from)
-  [~] plan      - Skipped (--from)
-  [ ] implement - Write code
-  [ ] test      - Run tests
-  [ ] verify    - Evidence check
-  [ ] commit    - Version control
-```
+**Invokes:** `/craftsman:test` (model-invocable).
 
-### Step 1: design
+Report, per check: the command, its exit code, the decisive lines of output.
+Then one line: `Not checked: <what did not run>`. A check that did not run
+this turn proves nothing, whatever an earlier run said.
 
-**Purpose:** Model the domain before coding.
-**Hands off to:** `/craftsman:design` (user-invoked)
-**Skip when:** Design already exists, pure bug fix, refactoring task.
+Then stop. The user answers `accept`, `fix: <what>` or `stop`. A fix returns
+to Implement, and gate 2 runs again in full.
 
-Announce, then wait:
-```
-Step 1/7: DESIGN - Domain modeling and business understanding.
-Run it yourself, then come back here:
+## After gate 2
 
-    /craftsman:design <what you are modelling>
+The commit is the user's: `/craftsman:git commit`. Name it, do not run it.
 
-Waiting. Reply `done` when the design is settled, or `skip`.
-```
+## What this skill is not
 
-After completion, ask:
-```
-Design complete. Continue to SPEC? [Y/skip/stop]
-```
-
-### Step 2: spec
-
-**Purpose:** Write specifications and acceptance criteria before code.
-**Hands off to:** `/craftsman:spec` (user-invoked)
-**Skip when:** Specs already written, trivial change.
-
-Announce, then wait:
-```
-Step 2/7: SPEC - Write tests before code (TDD/BDD).
-Run it yourself, then come back here:
-
-    /craftsman:spec <the behaviour to specify>
-
-Waiting. Reply `done` when the specs are written, or `skip`.
-```
-
-After completion, ask:
-```
-Spec complete. Continue to PLAN? [Y/skip/stop]
-```
-
-### Step 3: plan
-
-**Purpose:** Break the implementation into atomic tasks.
-**Hands off to:** `/craftsman:plan` (user-invoked)
-**Skip when:** Single-file change, straightforward implementation.
-
-Announce, then wait:
-```
-Step 3/7: PLAN - Break implementation into atomic tasks.
-Run it yourself, then come back here:
-
-    /craftsman:plan <the work to break down>
-
-Waiting. Reply `done` when the plan is agreed, or `skip`.
-```
-
-If the plan lands on 2+ independent tracks, offer `/craftsman:team` before
-IMPLEMENT: this orchestrator can start that one directly.
-
-After completion, ask:
-```
-Plan complete. Continue to IMPLEMENT? [Y/skip/stop]
-```
-
-### Step 4: implement
-
-**Purpose:** Write the production code.
-**Does NOT invoke a specific skill** - the craftsman codes freely.
-**Hooks fire automatically** (post-write-check, bias-detector, etc.)
-
-Announce:
-```
-Step 4/7: IMPLEMENT - Write the code. Craftsman hooks validate in real-time.
-Go ahead and implement. Tell me when you're done.
-```
-
-Wait for user to signal completion, then ask:
-```
-Implementation done. Continue to TEST? [Y/skip/stop]
-```
-
-### Step 5: test
-
-**Purpose:** Run and verify tests.
-**Invokes:** `/craftsman:test` - model-invocable, start it yourself via the Skill tool.
-**Skip when:** Tests were written in spec step and already passing.
-
-Announce:
-```
-Step 5/7: TEST - Verify all tests pass.
-Invoking /craftsman:test...
-```
-
-After completion, ask:
-```
-Tests complete. Continue to VERIFY? [Y/skip/stop]
-```
-
-### Step 6: verify
-
-**Purpose:** Evidence-based verification before commit.
-**Hands off to:** `/craftsman:verify` (user-invoked)
-**Never skip** - this is the quality gate.
-
-Announce, then wait:
-```
-Step 6/7: VERIFY - Evidence-based verification. No claims without proof.
-Run it yourself, then come back here:
-
-    /craftsman:verify
-
-Waiting. Reply `done` when the evidence check is green.
-```
-
-After completion, ask:
-```
-Verification complete. Continue to COMMIT? [Y/skip/stop]
-```
-
-### Step 7: commit
-
-**Purpose:** Create a clean conventional commit.
-**Hands off to:** `/craftsman:git` (user-invoked)
-
-Announce, then wait:
-```
-Step 7/7: COMMIT - Create a clean conventional commit.
-Run it yourself:
-
-    /craftsman:git commit
-
-Waiting. Reply `done` once committed.
-```
-
-After completion:
-```
-Workflow complete! All steps executed successfully.
-```
-
-## User Responses
-
-At each gate:
-- **Y** (or Enter) → proceed to next step
-- **skip** → skip next step, move to the one after
-- **stop** → halt the workflow, display progress summary
-
-## Progress Display
-
-Update the progress display after each completed step:
-
-```
-Pipeline Progress:
-  [x] design    - Domain modeling
-  [x] spec      - Test specifications
-  [>] plan      - Task breakdown (current)
-  [ ] implement - Write code
-  [ ] test      - Run tests
-  [ ] verify    - Evidence check
-  [ ] commit    - Version control
-```
-
-Legend: `[x]` = done, `[>]` = current, `[ ]` = pending, `[~]` = skipped
-
-## Error Handling
-
-If a step fails (e.g., tests fail in verify):
-```
-Step VERIFY found issues. Options:
-1. Fix and re-run this step
-2. Go back to IMPLEMENT to fix
-3. Stop workflow and address manually
-```
+- **A loop.** Iterating until a check passes belongs to the host (`/goal` on
+  Claude Code), and this plugin's end-of-turn gate already holds a turn that
+  leaves a finding open.
+- **A queue.** Issues carried to reviewed pull requests with no one driving:
+  `/craftsman:factory`.
 
 ## Bias Protection
 
-**Acceleration:** "Skip to implement" → "Consider: design and spec prevent rework. Skip only if the domain is already understood."
+**Acceleration:** "skip the plan, just code" → `--from implement` exists for a
+plan that is already agreed, not for a plan nobody wrote.
 
-**Scope Creep:** Adding features mid-workflow → "Finish the current workflow first. Note the idea for the next iteration."
+**Scope creep:** an idea found mid-work goes under "Out of scope" for next
+time. The approved plan is the scope.
 
-## Native /goal Mapping
-
-Every step's skill carries an Outcome Contract whose "Done when" line is a
-completion condition. Claude Code's native `/goal` keeps a session working
-until such a condition holds; the contracts are written to be pasted there
-verbatim when the user wants a goal-driven session. This mapping stays
-documentation, not wiring: the Stop-hook final review already re-wakes this
-plugin's sessions on violations, and two completion loops fighting each
-other would burn tokens for no extra safety. For bounded in-session
-iteration over a single verify command, the user runs `/craftsman:loop`
-instead.
+**Comprehension debt:** gate 2 is read, not clicked through. Evidence the user
+did not read is a claim.

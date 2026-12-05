@@ -1,6 +1,6 @@
 # The Factory: From an Issue Queue to Reviewed Pull Requests
 
-`/craftsman:workflow` is the workshop: you drive one feature through each step.
+`/craftsman:workflow` is the workshop: you drive one feature and hold its two gates.
 `/craftsman:factory` is the factory: you label issues, it builds them, and your
 time goes to reading pull requests. It never merges.
 

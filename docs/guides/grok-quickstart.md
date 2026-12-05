@@ -62,9 +62,9 @@ hook.
 
 ## Slash names
 
-Skills are `/name` (`/design`, `/challenge`, `/verify`, ...), except `/plan`,
-`/loop` and `/workflow`, which Grok already owns: those three stay
-`/craftsman:plan`, `/craftsman:loop` and `/craftsman:workflow`. A name another
+Skills are `/name` (`/design`, `/challenge`, `/verify`, ...), except `/plan`
+and `/workflow`, which Grok already owns: those two stay
+`/craftsman:plan` and `/craftsman:workflow`. A name another
 plugin already owns is also shown as `/craftsman:name`.
 
 ## Limits
