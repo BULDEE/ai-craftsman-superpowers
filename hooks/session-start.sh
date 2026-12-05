@@ -125,6 +125,8 @@ cat > "${HOME}/.claude/craftsman-instincts.sh" <<WRAPPER
 set -uo pipefail
 DB="$METRICS_DB"
 source "${SCRIPT_DIR}/lib/metrics-db.sh" 2>/dev/null
+source "${SCRIPT_DIR}/lib/rule-registry.sh" 2>/dev/null
+_rule_registry_autoinit >/dev/null 2>&1 || true
 PROJECT_HASH=\$(metrics_project_hash)
 [[ -n "\${CRAFTSMAN_PRINT_PROJECT_HASH:-}" ]] && { printf '%s' "\$PROJECT_HASH"; exit 0; }
 CMD="\${1:-candidates}"

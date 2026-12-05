@@ -305,6 +305,39 @@ else
 fi
 rm -rf "$WRAP_HOME"
 
+# --- The wrapper builds the rule registry before it approves ------------------
+#
+# /craftsman:metrics approves through ~/.claude/craftsman-instincts.sh, which ran
+# instincts.py with no CRAFTSMAN_RULE_REGISTRY: the skill it wrote said "See the
+# TS001 rule definition" while craftsman-helper wrote the rule's wording (CR-379).
+check_wrapper_approves_with_wording() {
+    local home bridge metrics_db hash instinct_id skill
+    home=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-wrapper-wording.XXXXXX")
+    mkdir -p "$home/.claude" "$home/repo" "$home/data"
+    ( cd "$home/repo" && git init -q ) >/dev/null 2>&1
+    ( cd "$home/repo" && echo '{}' | HOME="$home" CLAUDE_PLUGIN_DATA="$home/data" bash "$ROOT_DIR/hooks/session-start.sh" >/dev/null 2>&1 )
+    bridge="$home/.claude/craftsman-instincts.sh"
+    metrics_db=$(sed -n 's/^DB="\(.*\)"$/\1/p' "$bridge")
+    hash=$( cd "$home/repo" && HOME="$home" CRAFTSMAN_PRINT_PROJECT_HASH=1 bash "$bridge" candidates 2>/dev/null )
+    sqlite3 "$metrics_db" "INSERT INTO corrections (project_hash, rule, file_pattern, file_path, action, context) VALUES
+      ('$hash','TS001','src/a/**','src/a/a.ts','fixed',''),
+      ('$hash','TS001','src/b/**','src/b/b.ts','fixed',''),
+      ('$hash','TS001','src/c/**','src/c/c.ts','fixed','');"
+    ( cd "$home/repo" && HOME="$home" env -u CRAFTSMAN_RULE_REGISTRY bash "$bridge" candidates >/dev/null 2>&1 )
+    instinct_id=$(sqlite3 "$metrics_db" "SELECT id FROM instincts WHERE rule='TS001' AND project_hash='$hash';")
+    ( cd "$home/repo" && HOME="$home" CLAUDE_PLUGIN_DATA="$home/data" env -u CRAFTSMAN_RULE_REGISTRY \
+        bash "$bridge" approve "$instinct_id" "$home/repo/.claude/skills" >/dev/null 2>&1 )
+    skill="$home/repo/.claude/skills/learned-ts001/SKILL.md"
+    if grep -qx "TS001: no any - use a precise type or unknown." "$skill" 2>/dev/null \
+        && ! grep -q "See the TS001 rule definition" "$skill"; then
+        log_pass "a skill approved through the wrapper, with no registry in the environment, carries the rule's wording"
+    else
+        log_fail "the wrapper approves with the rule's wording" "id=$instinct_id $(sed -n '/^## Pattern/,/^## Evidence/p' "$skill" 2>&1 | tr '\n' '|')"
+    fi
+    rm -rf "$home"
+}
+check_wrapper_approves_with_wording
+
 # Test: an event Claude Code does not have, declared in hooks.json, is named in
 # the banner, sorted and comma-joined; the shipped hooks.json names none. The
 # hook reads hooks.json beside itself, so it runs here from a directory of
