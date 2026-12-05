@@ -275,7 +275,7 @@ Prefer the team's existing tool report when one exists (`/craftsman:legacy audit
 
 ### Step 9: Instinct Review (ADR-0020)
 
-The correction learning loop promotes recurring corrections into learned skills, with the user as the gate. Read the review queue:
+The correction learning loop promotes recurring corrections into learned skills, with the user as the gate. A learned skill holds the rule, its wording, and how often and where it was fixed, nothing more. Read the review queue:
 
 ```bash
 bash "$(craftsman-path bin/craftsman-helper)" instincts review
@@ -289,7 +289,7 @@ For each candidate, present to the user, from the JSON fields and nothing else:
 
 - **The rule**: `rule` and its wording `rule_text`, the pack that owns it (`rule_owner`) and its default severity (`default_severity`: `block` stops the write, `warn` only reports).
 - **The acceptance**: fixed `fixed` times out of `fixed + rejected`, the refusals split into `ignored` (craftsman-ignore markers) and `scoped` (relaxed by configuration), and the last fix (`last_fixed`). When refusals are a fifth or more, say so: they were either legitimate exceptions (approve) or the sign that the rule misfits this codebase (reject, then relax it in `.craft-rules.yml`).
-- **The evidence**: where it was fixed (`evidence`) and the recorded fix (`summary`, when not empty).
+- **The evidence**: where it was fixed (`evidence`) and the recorded context (`summary`, when not empty).
 - **What Approve writes**: `skill_path`, loaded from then on as background knowledge; offer to show `skill_preview`, which is that file byte for byte.
 
 A rule is a candidate only when it was fixed MORE often than it was rejected, and a candidate whose rejections catch up is withdrawn on the next refresh (#45). `confidence` is the lower bound of the acceptance rate given the evidence (Wilson, 95%): it orders the list, so the first candidate is the best supported. Read it as an order, never as a bar.

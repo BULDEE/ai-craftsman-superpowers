@@ -125,6 +125,31 @@ else
     log_fail "approve writes the previewed skill" "$(diff "$REVIEW/preview.md" "$REVIEW/.claude/skills/learned-ts003/SKILL.md" 2>&1 | head -10)"
 fi
 
+# post-write-check.sh records `advisory finding resolved` for every resolved
+# advisory finding: it says nothing about the fix, so the reviewer is shown no
+# recorded context and the preview carries the rule's wording alone (CR-379).
+sqlite3 "$REVIEW_DB" "
+INSERT INTO corrections (project_hash, rule, file_pattern, file_path, action, context) VALUES
+  ('p4','TS001','src/a/**/*.ts','src/a/a.ts','fixed','advisory finding resolved'),
+  ('p4','TS001','src/b/**/*.ts','src/b/b.ts','fixed','advisory finding resolved'),
+  ('p4','TS001','src/c/**/*.ts','src/c/c.ts','fixed','advisory finding resolved');"
+printf 'TS001\tTypeScript\terror\treact\tno any - use a precise type or unknown\tno\tno\n' > "$REVIEW/registry-ts001.tsv"
+SENTINEL=$(CRAFTSMAN_RULE_REGISTRY="$REVIEW/registry-ts001.tsv" python3 "$REVIEW_PY" "$REVIEW_DB" p4 2>&1)
+SENTINEL_CHECK=$(printf '%s' "$SENTINEL" | python3 -c '
+import json, re, sys
+c = json.load(sys.stdin)["candidates"][0]
+section = re.search(r"## Pattern\n\n(.*?)\n\n## Evidence", c.get("skill_preview", ""), re.S)
+problems = []
+if c.get("summary") != "": problems.append("summary=%r" % c.get("summary"))
+if not section or section.group(1) != "TS001: no any - use a precise type or unknown.":
+    problems.append("pattern=%r" % (section and section.group(1)))
+print("ok" if not problems else "; ".join(problems))' 2>&1)
+if [[ "$SENTINEL_CHECK" == "ok" ]]; then
+    log_pass "the advisory sentinel is no recorded context: an empty summary, the wording as the previewed pattern"
+else
+    log_fail "the advisory sentinel is no recorded context" "$SENTINEL_CHECK"
+fi
+
 # Without a registry the queue still answers, with the wording left empty.
 BARE=$(python3 "$REVIEW_PY" "$REVIEW_DB" p1 2>&1)
 if printf '%s' "$BARE" | python3 -c 'import json,sys; c=json.load(sys.stdin)["candidates"][0]; sys.exit(0 if c["rule_text"]=="" else 1)' 2>/dev/null; then

@@ -133,13 +133,13 @@ def _own_skill_dir(skills_dir: Path, name: str) -> Path:
 
 SKILL_TEMPLATE = """---
 name: learned-{slug}
-description: Learned instinct for rule {rule}. This project corrected {rule} {occurrences} times across {distinct_files} files; apply the fix pattern proactively when writing matching code.
+description: Learned instinct for rule {rule}. Holds the rule, its wording, and how often and where this project fixed it ({occurrences} times across {distinct_files} files). Follow that rule when writing matching code.
 user-invocable: false
 ---
 
 # Learned Instinct: {rule}
 
-This project repeatedly corrects **{rule}**. Apply the correction proactively instead of waiting for the quality gate to flag it.
+This project repeatedly fixed **{rule}**. This skill holds the rule, its wording, and how often and where it was fixed. Follow that rule when writing matching code.
 
 ## Pattern
 
@@ -157,7 +157,7 @@ This project repeatedly corrects **{rule}**. Apply the correction proactively in
 """
 
 
-def _render_skill(rule: str, summary: str, occurrences: int, distinct_files: int,
+def _render_skill(rule: str, pattern: str, occurrences: int, distinct_files: int,
                   confidence: float, contexts: list[tuple]) -> str:
     rule = _safe_rule(rule)
     evidence = "\n".join(
@@ -171,7 +171,7 @@ def _render_skill(rule: str, summary: str, occurrences: int, distinct_files: int
         occurrences=occurrences,
         distinct_files=distinct_files,
         confidence=confidence,
-        pattern=_untrusted(summary) or f"See the {rule} rule definition in the active pack validators.",
+        pattern=pattern,
         evidence=evidence,
         today=datetime.now(timezone.utc).strftime("%Y-%m-%d"),
     )
@@ -215,13 +215,13 @@ def approve(conn: sqlite3.Connection, instinct_id: int, skills_dir: str | None =
 
 GLOBAL_TEMPLATE = """---
 name: learned-global-{slug}
-description: Cross-project learned instinct for rule {rule}. Confirmed in {project_count} independent projects; apply the fix pattern proactively when writing matching code.
+description: Cross-project learned instinct for rule {rule}. Holds the rule, its wording, and how often it was fixed, confirmed in {project_count} independent projects. Follow that rule when writing matching code.
 user-invocable: false
 ---
 
 # Global Learned Instinct: {rule}
 
-This correction was approved independently in **{project_count} projects**, so it reflects how you work rather than one codebase's quirk. Apply it proactively.
+This rule was approved independently in **{project_count} projects**, so it reflects how you work rather than one codebase's quirk. This skill holds the rule, its wording, and how often and in how many projects it was fixed. Follow that rule when writing matching code.
 
 ## Pattern
 
@@ -259,7 +259,7 @@ def promote(conn: sqlite3.Connection, rule: str, skills_dir: str | None = None) 
         slug=_slugify(rule),
         project_count=projects,
         occurrences=occurrences,
-        pattern=_untrusted(summary) or f"See the {rule} rule definition in the active pack validators.",
+        pattern=_pattern_for(rule, summary),
         today=datetime.now(timezone.utc).strftime("%Y-%m-%d"),
     ))
     print(f"promoted: {skill_dir / 'SKILL.md'}")
@@ -287,13 +287,36 @@ def _rule_info(rule: str) -> dict:
     return dict(_NO_RULE_INFO)
 
 
+# hooks/post-write-check.sh records this context for every resolved advisory
+# finding. It says the fix was advisory, not what the fix was, so it is no
+# recorded context: a rename there is a rename here.
+_UNINFORMATIVE_CONTEXTS = frozenset({"advisory finding resolved"})
+
+
+def informative_context(context: str) -> str:
+    """The recorded context, or "" when it says nothing about the fix."""
+    text = str(context or "")
+    return "" if " ".join(text.split()) in _UNINFORMATIVE_CONTEXTS else text
+
+
+# The `## Pattern` body of every learned skill, project or global: the rule's
+# wording first, then the recorded context when it says something. Each part is
+# filtered once here (the wording by _rule_info), never the composed text, which
+# would collapse the blank line between them. "See the rule definition" is left
+# for a rule the registry does not know and nothing was recorded for.
+def _pattern_for(rule: str, summary: str) -> str:
+    wording = _rule_info(rule)["rule_text"]
+    context = _untrusted(informative_context(summary))
+    parts = [f"{rule}: {wording}."] if wording else []
+    if context:
+        parts.append(f"Recorded context: {context}")
+    return "\n\n".join(parts) or f"See the {rule} rule definition in the active pack validators."
+
+
 # One builder for the skill Approve writes and the preview the review shows,
-# so the pane can promise what lands on disk. With no correction context
-# recorded, the rule's own wording is the pattern: "see the rule definition"
-# taught the model nothing.
+# so the pane can promise what lands on disk.
 def _skill_for(conn: sqlite3.Connection, project_hash: str, candidate: tuple) -> str:
     rule, summary, occurrences, distinct_files, confidence = candidate
-    wording = _rule_info(rule)["rule_text"]
-    pattern = summary or (f"{rule}: {wording}." if wording else "")
+    pattern = _pattern_for(rule, summary)
     contexts = _evidence_contexts(conn, project_hash, rule)
     return _render_skill(rule, pattern, occurrences, distinct_files, confidence, contexts)

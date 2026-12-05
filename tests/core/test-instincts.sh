@@ -354,6 +354,90 @@ else
 fi
 
 echo ""
+echo "=== A learned skill carries its rule's wording (CR-379) ==="
+
+# The wording leads the pattern whichever path wrote the skill, and a recorded
+# context follows it only when it says something about the fix: the sentinel
+# post-write-check.sh records for every resolved advisory finding says nothing.
+TS001_WORDING="no any - use a precise type or unknown"
+PHP001_WORDING="declare(strict_types=1) in every PHP file"
+
+# wording_fixture <rule> <context> [project...]: a directory holding a registry
+# that lists TS001 and PHP001, and three fixed corrections of <rule> in three
+# files for each project, the candidates refreshed.
+wording_fixture() {
+    local rule="$1" context="$2" dir project
+    shift 2
+    dir=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-instinct-wording.XXXXXX")
+    mkdir -p "$dir/.claude/skills"
+    printf 'TS001\tTypeScript\terror\treact\t%s\tno\tno\nPHP001\tPHP\terror\tsymfony\t%s\tno\tno\n' \
+        "$TS001_WORDING" "$PHP001_WORDING" > "$dir/registry.tsv"
+    sqlite3 "$dir/m.db" "CREATE TABLE corrections(id INTEGER PRIMARY KEY, timestamp TEXT DEFAULT (datetime('now')),
+      project_hash TEXT, rule TEXT, file_pattern TEXT, file_path TEXT, action TEXT, context TEXT);"
+    for project in "${@:-p1}"; do
+        sqlite3 "$dir/m.db" "INSERT INTO corrections (project_hash, rule, file_pattern, file_path, action, context) VALUES
+          ('$project','$rule','src/a/**','src/a/One','fixed','$context'),
+          ('$project','$rule','src/b/**','src/b/Two','fixed','$context'),
+          ('$project','$rule','src/c/**','src/c/Three','fixed','$context');"
+        python3 "$INSTINCTS" candidates "$dir/m.db" "$project" >/dev/null 2>&1
+    done
+    printf '%s' "$dir"
+}
+
+# wording_approve <dir> <rule> <project> [registry]: approve the candidate.
+wording_approve() {
+    local dir="$1" instinct_id
+    instinct_id=$(sqlite3 "$dir/m.db" "SELECT id FROM instincts WHERE rule='$2' AND project_hash='$3';")
+    (cd "$dir" && CRAFTSMAN_RULE_REGISTRY="${4:-}" \
+        python3 "$INSTINCTS" approve "$dir/m.db" "$instinct_id" "$dir/.claude/skills") >/dev/null 2>&1
+}
+
+# The body between `## Pattern` and `## Evidence`, its blank edges trimmed.
+pattern_of() {
+    awk '/^## Pattern/{f=1;next} /^## (Evidence|Provenance)/{f=0} f' "$1" | sed '/./,$!d'
+}
+
+# assert_pattern <name> <expected> <skill file>
+assert_pattern() {
+    local actual
+    actual=$(pattern_of "$3" 2>&1)
+    if [[ "$actual" == "$2" ]]; then
+        log_pass "$1"
+    else
+        log_fail "$1" "expected [$2], got [$actual]"
+    fi
+}
+
+WORD_DIR=$(wording_fixture TS001 "advisory finding resolved")
+wording_approve "$WORD_DIR" TS001 p1 "$WORD_DIR/registry.tsv"
+assert_pattern "the advisory sentinel is not the pattern: the rule's wording is" \
+    "TS001: $TS001_WORDING." "$WORD_DIR/.claude/skills/learned-ts001/SKILL.md"
+rm -rf "$WORD_DIR"
+
+WORD_DIR=$(wording_fixture PHP001 "added strict_types")
+wording_approve "$WORD_DIR" PHP001 p1 "$WORD_DIR/registry.tsv"
+assert_pattern "an informative context follows the wording as the recorded context" \
+    "$(printf 'PHP001: %s.\n\nRecorded context: added strict_types' "$PHP001_WORDING")" \
+    "$WORD_DIR/.claude/skills/learned-php001/SKILL.md"
+rm -rf "$WORD_DIR"
+
+WORD_DIR=$(wording_fixture XYZ001 "")
+wording_approve "$WORD_DIR" XYZ001 p1 "$WORD_DIR/registry.tsv"
+assert_pattern "a rule the registry does not list, with no context, keeps the fallback sentence" \
+    "See the XYZ001 rule definition in the active pack validators." \
+    "$WORD_DIR/.claude/skills/learned-xyz001/SKILL.md"
+rm -rf "$WORD_DIR"
+
+WORD_DIR=$(wording_fixture TS001 "" p1 p2)
+wording_approve "$WORD_DIR" TS001 p1
+wording_approve "$WORD_DIR" TS001 p2
+(cd "$WORD_DIR" && CRAFTSMAN_RULE_REGISTRY="$WORD_DIR/registry.tsv" \
+    python3 "$INSTINCTS" promote "$WORD_DIR/m.db" TS001 "$WORD_DIR/.claude/skills") >/dev/null 2>&1
+assert_pattern "promote writes the rule's wording into the global skill" \
+    "TS001: $TS001_WORDING." "$WORD_DIR/.claude/skills/learned-global-ts001/SKILL.md"
+rm -rf "$WORD_DIR"
+
+echo ""
 echo "=== Context Budget Config (ADR-0021) ==="
 
 source "$ROOT_DIR/hooks/lib/config.sh"

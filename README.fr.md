@@ -314,9 +314,12 @@ refuse. GitHub, GitLab, Bitbucket et Jenkins reçoivent tous des annotations
 natives.
 
 **Il apprend.** Chaque violation corrigée est enregistrée localement. Une
-correction qui revient 3 fois sur 3 fichiers devient un instinct candidat que
-vous validez dans `/craftsman:metrics`, puis un skill projet avec provenance.
-La détection est automatique, la codification reste sous contrôle humain.
+règle corrigée 3 fois sur 3 fichiers devient un instinct candidat que vous
+validez dans `/craftsman:metrics`, puis un skill projet avec provenance. Le
+skill porte la règle, son libellé, et combien de fois et où elle a été
+corrigée, comme connaissance de fond que Claude charge en écrivant du code
+concerné. La détection est automatique, la codification reste sous contrôle
+humain.
 Sur Claude Code 2.1.291 ou plus récent, le cockpit du plugin les présente dans
 un panneau : `/instincts` affiche pour chaque candidat la règle, combien de fois
 elle a été acceptée ou refusée, où elle a été corrigée, et le skill exact

@@ -297,10 +297,12 @@ behaviours know Doctrine; the [FAQ](FAQ.md) names them.
 between what your editor allows and what your pipeline rejects. GitHub, GitLab,
 Bitbucket and Jenkins all get native annotations.
 
-**It learns.** Every violation you fix is recorded locally. A fix that recurs
-3+ times across 3+ files is promoted to a candidate instinct you approve in
-`/craftsman:metrics`, and it becomes a project skill with provenance. Detection
-is automatic, codification stays human-gated.
+**It learns.** Every violation you fix is recorded locally. A rule fixed 3+
+times across 3+ files is promoted to a candidate instinct you approve in
+`/craftsman:metrics`, and it becomes a project skill with provenance. The skill
+carries the rule, its wording, and how often and where it was fixed, as
+background knowledge Claude loads when writing matching code. Detection is
+automatic, codification stays human-gated.
 On Claude Code 2.1.291 or later, the plugin's cockpit reviews them in a pane:
 `/instincts` shows each candidate's rule, how often it was accepted or refused,
 where it was fixed, and the exact skill Approve would write. You press Approve
