@@ -36,6 +36,10 @@ languages:
     symbol_patterns:
       - '^[ \t]*([A-Za-z_][A-Za-z0-9_:.-]*)[ \t]*\(\)'
       - '^[ \t]*function[ \t]+([A-Za-z_][A-Za-z0-9_:.-]*)'
+    # A script's `main` is its entry point by convention (`main "$@"`), run
+    # and never reused as a helper: the reuse map leaves it out.
+    conventional_names:
+      - 'main'
     # No metrics_dialect: see packs/python/pack.yml. Shell functions are
     # brace-delimited but its control flow is not (if/fi, do/done), so the
     # c-like extractor would under-report nesting rather than fail visibly.

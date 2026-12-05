@@ -55,6 +55,10 @@ languages:
     # is local to it. A fn inside an indented `mod` block is missed too.
     symbol_patterns:
       - '^(pub([ \t]*\([^)]*\))?[ \t]+)?(const[ \t]+)?(async[ \t]+)?(unsafe[ \t]+)?(extern[ \t]+("[^"]*"[ \t]+)?)?fn[ \t]+([A-Za-z_][A-Za-z0-9_]*)'
+    # Every binary crate declares `fn main`, its entry point: the reuse map
+    # leaves it out. Tests are `#[test]` attributes, not names.
+    conventional_names:
+      - 'main'
     # No metrics_dialect. Measured, not assumed: `c-like` and `php-like` both
     # return nothing at all on a Rust file with four nested blocks and a
     # four-parameter function, because the shared extractor keys on the word

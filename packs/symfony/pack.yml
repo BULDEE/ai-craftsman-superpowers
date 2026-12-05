@@ -57,6 +57,8 @@ languages:
     # across an interface and its implementations by design.
     symbol_patterns:
       - '^[ \t]*[Ff][Uu][Nn][Cc][Tt][Ii][Oo][Nn][ \t]+&?[ \t]*([A-Za-z_][A-Za-z0-9_]*)[ \t]*\('
+    # No conventional_names: PHPUnit's setUp and tearDown are methods with a
+    # modifier, which symbol_patterns already skips.
     metrics_dialect: php-like
 
 rules:

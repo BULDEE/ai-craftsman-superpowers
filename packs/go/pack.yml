@@ -54,6 +54,18 @@ languages:
     # parenthesis there, `func (c *Cart) Save(`.
     symbol_patterns:
       - '^func[ \t]+([A-Za-z_][A-Za-z0-9_]*)'
+    # Names the Go toolchain requires, never a helper someone duplicated, so
+    # the reuse map leaves them out (each matched whole against the name).
+    # `main` and `init` are the program's entry and a package's initializer.
+    # `go test` reads Test, Benchmark, Example and Fuzz functions only when
+    # the next character is not a lowercase letter: `Testdata` is a helper.
+    conventional_names:
+      - 'main'
+      - 'init'
+      - 'Test([^a-z].*)?'
+      - 'Benchmark([^a-z].*)?'
+      - 'Example([^a-z].*)?'
+      - 'Fuzz([^a-z].*)?'
     # No metrics_dialect. Measured, not assumed: the shared extractor keys on
     # `function` and on control heads that open with a parenthesis, and Go has
     # neither, so `c-like` on a Go file with four nested blocks and a

@@ -146,6 +146,12 @@ def symbol_patterns(language: str) -> list:
     return list(_load().get(language, {}).get("symbol_patterns", []))
 
 
+def conventional_names(language: str) -> list:
+    """The names the language makes conventional, as regular expressions
+    matched whole, empty when none. The compiler refused any that does not compile."""
+    return list(_load().get(language, {}).get("conventional_names", []))
+
+
 def extensions(language: str) -> list:
     return list(_load().get(language, {}).get("extensions", []))
 

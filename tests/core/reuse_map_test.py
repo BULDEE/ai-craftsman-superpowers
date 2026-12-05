@@ -91,6 +91,48 @@ class SymbolPatternsTest(unittest.TestCase):
         self.assertEqual(lang_registry_read.symbol_patterns('javascript'), [])
 
 
+def conventional_in(language: str, name: str) -> bool:
+    return reuse_map.is_conventional(name, reuse_map.conventional(language))
+
+
+class ConventionalNamesTest(unittest.TestCase):
+    def test_the_mapped_languages_with_a_runtime_convention_declare_names(self) -> None:
+        for language in ('go', 'rust', 'python', 'bash'):
+            with self.subTest(language=language):
+                self.assertNotEqual(lang_registry_read.conventional_names(language), [])
+
+    def test_the_languages_without_one_declare_none(self) -> None:
+        for language in ('typescript', 'php', 'javascript'):
+            with self.subTest(language=language):
+                self.assertEqual(lang_registry_read.conventional_names(language), [])
+
+    def test_go_entry_points_and_the_go_test_family_are_conventional(self) -> None:
+        for name in ('main', 'init', 'Test', 'TestParse', 'TestMain', 'Benchmark_x', 'ExampleLedger_Save', 'FuzzParse'):
+            with self.subTest(name=name):
+                self.assertTrue(conventional_in('go', name))
+
+    def test_go_names_outside_the_family_are_not(self) -> None:
+        for name in ('Testdata', 'Tests', 'mainly', 'initialize', 'ParseAmount'):
+            with self.subTest(name=name):
+                self.assertFalse(conventional_in('go', name))
+
+    def test_python_main_and_test_functions_are_conventional(self) -> None:
+        self.assertEqual(
+            [conventional_in('python', name) for name in ('main', 'test_slug', 'testing', 'slugify_title')],
+            [True, True, False, False],
+        )
+
+    def test_rust_and_bash_main_is_conventional_and_a_helper_is_not(self) -> None:
+        self.assertEqual(
+            [conventional_in('rust', 'main'), conventional_in('rust', 'main_loop')],
+            [True, False],
+        )
+        self.assertEqual(
+            [conventional_in('bash', 'main'), conventional_in('bash', 'helper')],
+            [True, False],
+        )
+
+
 class NormalizationTest(unittest.TestCase):
     def test_case_and_separators_are_ignored(self) -> None:
         for name in ('format_money', 'formatMoney', 'FormatMoney', 'format-money'):

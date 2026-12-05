@@ -58,6 +58,8 @@ languages:
     symbol_patterns:
       - '^(export[ \t]+(default[ \t]+)?)?(async[ \t]+)?function([ \t]*\*[ \t]*|[ \t]+)([A-Za-z_$][A-Za-z0-9_$]*)'
       - '^(export[ \t]+)?const[ \t]+([A-Za-z_$][A-Za-z0-9_$]*)[^=]*=[^=].*=>'
+    # No conventional_names: no runtime or test runner requires a free
+    # function name (Jest and Vitest tests are it() and test() calls).
     metrics_dialect: c-like
   # JavaScript is claimed so custom rules scoped to it still resolve, but it
   # declares no validator and no static analysis: the pack's doctrine is
