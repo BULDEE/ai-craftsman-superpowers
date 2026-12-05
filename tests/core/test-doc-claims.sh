@@ -335,4 +335,164 @@ unmeasured=$(cd "$ROOT_DIR" && git grep -nE '(<|under )[[:space:]]*[0-9]+[[:spac
     && log_pass "no document or hook header promises a latency no test measures" \
     || log_fail "an unmeasured latency figure" "$(printf '%s' "$unmeasured" | tr '\n' ' ')"
 
+# -----------------------------------------------------------------------------
+# 11. The repository page stays short and its links resolve (CR-359).
+# -----------------------------------------------------------------------------
+# Both READMEs had grown past 500 lines and the plugin description to 35 words
+# with three acronyms, and FAQ.md linked two README anchors that no longer
+# existed. The helper prints one line per violation: a README of 300 lines or
+# more, a description of 20 words or more or carrying an acronym, an anchor
+# with no heading behind it, a relative link to a path that does not exist.
+# Anchors are judged inside the READMEs and the pages, and from the linkers
+# into them. Slugs follow GitHub: lowercase, drop what is not a word
+# character, a space or "-", then spaces become "-".
+IFS= read -r -d '' REPO_PAGE_PY <<'PY' || true
+import json, os, re, sys
+
+FENCE = re.compile(r"^\s*(```|~~~)")
+HEADING = re.compile(r"^#{1,6}\s+(.*?)\s*#*\s*$")
+MD_LINK = re.compile(r"\]\(\s*<?([^)\s>]+)>?(?:\s+\"[^\"]*\")?\s*\)")
+HTML_LINK = re.compile(r"(?:href|src)=\"([^\"]+)\"")
+ACRONYM = re.compile(r"\b[A-Z]{2,}\b")
+MAX_LINES = 300
+MAX_WORDS = 20
+SLUGS = {}
+
+
+def prose_lines(path):
+    inside = False
+    with open(path, encoding="utf-8") as handle:
+        for number, line in enumerate(handle, 1):
+            if FENCE.match(line):
+                inside = not inside
+            elif not inside:
+                yield number, line
+
+
+def slug(text):
+    text = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", text.strip().lower())
+    return re.sub(r"[^\w\- ]", "", text).replace(" ", "-")
+
+
+def slugs(path):
+    if path not in SLUGS:
+        seen, found = {}, set()
+        for _, line in prose_lines(path):
+            match = HEADING.match(line)
+            if match:
+                base = slug(match.group(1))
+                count = seen.get(base, 0)
+                seen[base] = count + 1
+                found.add(base if count == 0 else "%s-%d" % (base, count))
+        SLUGS[path] = found
+    return SLUGS[path]
+
+
+def check_lengths(readmes):
+    for path in readmes:
+        with open(path, encoding="utf-8") as handle:
+            total = handle.read().count("\n")
+        if total >= MAX_LINES:
+            yield "%s: %d lines, the limit is %d" % (path, total, MAX_LINES - 1)
+
+
+def check_description(manifest):
+    with open(manifest, encoding="utf-8") as handle:
+        text = json.load(handle).get("description", "")
+    words = len(text.split())
+    if words >= MAX_WORDS:
+        yield "%s: description has %d words, the limit is %d" % (manifest, words, MAX_WORDS - 1)
+    for acronym in sorted(set(ACRONYM.findall(text))):
+        yield "%s: description carries the acronym %s" % (manifest, acronym)
+
+
+def check_page(path, anchored, judge_files):
+    if not os.path.isfile(path):
+        if judge_files:
+            yield "%s: page missing" % path
+        return
+    for number, line in prose_lines(path):
+        for target in MD_LINK.findall(line) + HTML_LINK.findall(line):
+            if re.match(r"^[a-z][a-z0-9+.-]*:", target):
+                continue
+            file_part, _, anchor = target.partition("#")
+            resolved = os.path.normpath(os.path.join(os.path.dirname(path), file_part)) if file_part else path
+            if file_part and not os.path.exists(resolved):
+                if judge_files:
+                    yield "%s:%d: link to a missing path %s" % (path, number, target)
+            elif anchor and os.path.realpath(resolved) in anchored and anchor not in slugs(resolved):
+                yield "%s:%d: anchor with no heading %s" % (path, number, target)
+
+
+def parse(argv):
+    groups = {"--readmes": [], "--manifest": [], "--pages": [], "--linkers": []}
+    current = None
+    for arg in argv:
+        if arg in groups:
+            current = groups[arg]
+        else:
+            current.append(arg)
+    return groups
+
+
+def main(argv):
+    groups = parse(argv)
+    judged = groups["--readmes"] + groups["--pages"]
+    anchored = {os.path.realpath(path) for path in judged}
+    problems = list(check_lengths(groups["--readmes"]))
+    for manifest in groups["--manifest"]:
+        problems += check_description(manifest)
+    for path in judged:
+        problems += check_page(path, anchored, True)
+    for path in groups["--linkers"]:
+        problems += check_page(path, anchored, False)
+    for problem in problems:
+        print(problem)
+
+
+main(sys.argv[1:])
+PY
+repo_page_violations() {
+    python3 -c "$REPO_PAGE_PY" "$@"
+}
+
+LINKERS=()
+while IFS= read -r linker; do
+    LINKERS+=("$linker")
+done < <(cd "$ROOT_DIR" && { echo FAQ.md; echo COMMANDS-QUICK-REF.md; find docs -name '*.md' | sort; })
+page_problems=$(cd "$ROOT_DIR" && repo_page_violations --readmes README.md README.fr.md \
+    --manifest .claude-plugin/plugin.json --pages docs/guides/how-it-works.md docs/contributors.md \
+    --linkers "${LINKERS[@]}" 2>&1)
+[[ -z "$page_problems" ]] \
+    && log_pass "both READMEs stay under 300 lines, the description under 20 words with no acronym, and every link resolves" \
+    || log_fail "the repository page is too long or one of its links is broken" "$(printf '%s' "$page_problems" | tr '\n' ' ' | cut -c1-900)"
+
+PAGE_DIR=$(mktemp -d "${TMPDIR:-/tmp}/doc-claims-page.XXXXXX")
+printf '# Title\n\n## Install\n\n[go](#install)\n' > "$PAGE_DIR/README.md"
+awk 'BEGIN { for (line = 0; line < 300; line++) print "text" }' > "$PAGE_DIR/long.md"
+printf '# Title\n\n[x](#nowhere)\n' > "$PAGE_DIR/anchor.md"
+page_case() {
+    printf '{"description": "%s"}\n' "$2" > "$PAGE_DIR/plugin.json"
+    repo_page_violations --readmes "$PAGE_DIR/$1" --manifest "$PAGE_DIR/plugin.json" 2>&1
+}
+page_expect_one() {
+    local found
+    found=$(printf '%s' "$2" | grep -c .)
+    if [[ "$found" -eq 1 && "$2" == *"$3"* ]]; then
+        log_pass "section 11 reports $1"
+    else
+        log_fail "section 11 reports $1" "expected one line with '$3', got: $(printf '%s' "$2" | tr '\n' ' ')"
+    fi
+}
+SHORT_DESC="Refuses edits that break your rules."
+baseline=$(page_case README.md "$SHORT_DESC")
+[[ -z "$baseline" ]] \
+    && log_pass "section 11 finds nothing to report on a clean fixture" \
+    || log_fail "section 11 finds nothing to report on a clean fixture" "$baseline"
+page_expect_one "a README of 300 lines" "$(page_case long.md "$SHORT_DESC")" "300 lines"
+page_expect_one "a description of 20 words" "$(page_case README.md "$(printf 'word %.0s' $(seq 1 20))")" "20 words"
+page_expect_one "a description carrying an acronym" "$(page_case README.md "Holds your CI to the same rules.")" "acronym CI"
+page_expect_one "an anchor with no heading" "$(page_case anchor.md "$SHORT_DESC")" "#nowhere"
+rm -rf "$PAGE_DIR"
+
 test_summary
