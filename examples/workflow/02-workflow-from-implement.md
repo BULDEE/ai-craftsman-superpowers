@@ -4,43 +4,48 @@
 
 ```
 /craftsman:workflow --from implement
-I already designed and spec'd the caching layer. Ready to code.
+The caching layer is specified in docs/specs/cache.md. Ready to code.
 ```
 
 ## Context
 
-- Design and spec phases already completed in a previous session
-- User wants to jump straight to implementation
+- A plan is already agreed: the spec was written in a previous session
+- The same path takes over a factory job by hand, from the job's worktree:
+  its spec is already written
 
 ## Expected Behavior
 
-### Pipeline Initialization (Skipped Steps Shown)
+### The plan, restated
+
+Gate 1 is not held again, but the plan the work answers to is stated in five
+lines, so gate 2 has checks to run.
 
 ```
-Starting Development Pipeline (from: implement)...
-
-Pipeline Progress:
-  [~] design    - Skipped (--from)
-  [~] spec      - Skipped (--from)
-  [~] plan      - Skipped (--from)
-  [ ] implement - Write code
-  [ ] test      - Run tests
-  [ ] verify    - Evidence check
-  [ ] commit    - Version control
+Plan (from docs/specs/cache.md):
+  Goal: product lookups are served from the cache for 60 seconds.
+  Changes: src/Infrastructure/Cache/ProductCache.php, its test.
+  Checks: vendor/bin/phpunit tests/Integration/Cache
+  Out of scope: cache invalidation on product update.
+Implementing.
 ```
 
-### Step 4: Implement
+### Implement
+
+Claude writes the test, then the code. The hooks judge every write.
+
+### Gate 2: verify
 
 ```
-Step 4/7: IMPLEMENT - Write the code. Craftsman hooks validate in real-time.
-Go ahead and implement. Tell me when you're done.
+vendor/bin/phpunit tests/Integration/Cache    exit 0    OK (4 tests, 9 assertions)
+
+Not checked: behaviour when the cache server is down.
+
+accept, fix: <what>, or stop?
+> accept
 ```
 
-Proceeds normally from here through test → verify → commit.
+### After gate 2
 
-## When to Use
-
-- Design/spec done in a previous session
-- Resuming after a break
-- Bug fix where you already know the root cause
-- Refactoring with clear scope
+```
+The commit is yours: /craftsman:git commit
+```

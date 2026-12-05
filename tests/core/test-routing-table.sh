@@ -144,11 +144,22 @@ rm -rf "$SP_HOME"
 
 GROK_OUT=$(CRAFTSMAN_SESSION_HOST=grok routing_table)
 if echo "$GROK_OUT" | grep -q "→ /debug" && echo "$GROK_OUT" | grep -q "→ /challenge" \
-    && echo "$GROK_OUT" | grep -q "/craftsman:plan" && echo "$GROK_OUT" | grep -q "/craftsman:loop" \
+    && echo "$GROK_OUT" | grep -q "/craftsman:plan" \
     && echo "$GROK_OUT" | grep -q "/craftsman:workflow" && ! echo "$GROK_OUT" | grep -q "/craftsman:debug"; then
-    log_pass "on Grok, skills are /name except plan, loop and workflow"
+    log_pass "on Grok, skills are /name except plan and workflow"
 else
-    log_fail "on Grok, skills are /name except plan, loop and workflow" "$(printf '%s' "$GROK_OUT" | tr '\n' ' ' | cut -c1-240)"
+    log_fail "on Grok, skills are /name except plan and workflow" "$(printf '%s' "$GROK_OUT" | tr '\n' ' ' | cut -c1-240)"
+fi
+# The table is hand-written, so a removed skill stays in it until a test says no.
+ROUTED_UNKNOWN=""
+while IFS= read -r routed; do
+    [[ "$routed" == "/craftsman:name" ]] && continue # the Grok note's placeholder for "any skill"
+    [[ -f "$ROOT_DIR/skills/${routed#/craftsman:}/SKILL.md" ]] || ROUTED_UNKNOWN+="$routed "
+done < <(printf '%s\n' "$output" "$GROK_OUT" | grep -oE '/craftsman:[a-z][a-z-]*' | sort -u)
+if [[ -z "$ROUTED_UNKNOWN" ]]; then
+    log_pass "every command the table routes to is a shipped skill"
+else
+    log_fail "every command the table routes to is a shipped skill" "unknown: $ROUTED_UNKNOWN"
 fi
 GROK_TYPED="$(printf '%s\n' "$GROK_OUT" | grep '^Suggest to the user, who types it')"
 if [[ "$GROK_TYPED" == *"/refactor"* && "$GROK_TYPED" != *"/craftsman:refactor"* && "$GROK_TYPED" == *"/craftsman:plan"* ]]; then

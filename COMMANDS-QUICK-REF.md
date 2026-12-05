@@ -10,8 +10,8 @@ or the README drift from the skills.
 
 **Names per host.** Claude Code: `/craftsman:<name>`. Codex loads the same 22
 skills natively under the plugin `craftsman`. Grok: `/<name>`,
-except `plan`, `loop` and `workflow`, which Grok already owns, so those stay
-`/craftsman:plan`, `/craftsman:loop`, `/craftsman:workflow`. Hermes: `/craftsman`
+except `plan` and `workflow`, which Grok already owns, so those stay
+`/craftsman:plan` and `/craftsman:workflow`. Hermes: `/craftsman`
 plus seven situation skills, see the
 [Hermes quickstart](docs/guides/hermes-quickstart.md).
 
@@ -24,8 +24,7 @@ plus seven situation skills, see the
 | `/craftsman:plan` | Structured planning and execution with checkpoints | you | [microservice migration](examples/plan/01-migration-microservices.md) |
 | `/craftsman:challenge` | Senior architecture review and code challenge | you or model | [code review](examples/challenge/01-code-review.md) |
 | `/craftsman:verify` | Evidence-based verification before completion claims | you | [pre-commit check](examples/verify/01-pre-commit-verification.md) |
-| `/craftsman:workflow` | Full pipeline: design, spec, plan, implement, test, verify, commit | you | [feature workflow](examples/workflow/01-feature-workflow.md) |
-| `/craftsman:loop` | Bounded verification loop: act, verify, repeat until green, no progress or budget | you | [red-test burn-down](examples/loop/01-red-test-burndown.md) |
+| `/craftsman:workflow` | Two human gates around one piece of work: the plan approved before any write, the evidence accepted before it is called done | you | [feature workflow](examples/workflow/01-feature-workflow.md) |
 | `/craftsman:spec` | Specification-first development (TDD/BDD) | you | [forgot password](examples/spec/01-forgot-password-spec.md) |
 | `/craftsman:refactor` | Systematic refactoring with behavior preservation (safety net first, Mikado mode) | you | [extract a value object](examples/refactor/01-extract-value-object.md) |
 | `/craftsman:legacy` | Legacy rescue: hotspot audit, characterization tests, strangler-fig migration | you | [audit an inherited codebase](examples/legacy/01-audit-inherited-codebase.md) |

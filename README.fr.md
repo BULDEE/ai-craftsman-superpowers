@@ -178,8 +178,8 @@ L'écriture est refusée avant le disque, `LAYER001` parmi les raisons, et le
 modèle réécrit la classe derrière une interface de repository dans le domaine.
 Cet aller-retour, c'est le produit.
 
-**3. Construire une fonctionnalité avec le cycle complet** (design, spec,
-plan, implémentation, tests, vérification, commit) :
+**3. Piloter une fonctionnalité vous-même, avec deux portes** (vous approuvez
+le plan, puis vous acceptez la preuve) :
 
 ```text
 /craftsman:workflow
@@ -218,7 +218,7 @@ n'est encore qualifiée, donc pas de badge.
 
 ## Commandes
 
-Seize commandes ne démarrent que si vous les tapez ; sept (`challenge`,
+Quinze commandes ne démarrent que si vous les tapez. Sept (`challenge`,
 `debug`, `test`, `team`, `rag`, `mlops`, `agent-design`) peuvent être lancées
 par le modèle quand le contexte s'y prête. Chaque commande a un exemple
 commenté avec sa sortie attendue : [COMMANDS-QUICK-REF.md](COMMANDS-QUICK-REF.md).

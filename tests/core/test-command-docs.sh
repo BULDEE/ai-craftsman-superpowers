@@ -97,7 +97,7 @@ words = {w: i for i, w in enumerate(
     "zero one two three four five six seven eight nine ten eleven twelve thirteen "
     "fourteen fifteen sixteen seventeen eighteen nineteen twenty".split())}
 text = " ".join(open(sys.argv[1], encoding="utf-8").read().split())
-m = re.search(r"(\w+) commands start only when you type them; (\w+) \(([^)]*)\) may be started by the model", text)
+m = re.search(r"(\w+) commands start only when you type them\. (\w+) \(([^)]*)\) may be started by the model", text)
 if not m:
     print("unmatched")
     sys.exit(0)

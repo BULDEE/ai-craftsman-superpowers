@@ -297,7 +297,7 @@ Claude Code only. See [the factory guide](../guides/factory.md).
 
 | Category | Commands |
 |----------|----------|
-| Core methodology | `design`, `debug`, `plan`, `challenge`, `verify`, `workflow`, `spec`, `refactor`, `legacy`, `test`, `git`, `parallel`, `loop` |
+| Core methodology | `design`, `debug`, `plan`, `challenge`, `verify`, `workflow`, `spec`, `refactor`, `legacy`, `test`, `git`, `parallel` |
 | Scaffolding | `scaffold entity/usecase/component/hook/api-resource/pack` |
 | AI/ML engineering | `rag`, `mlops`, `agent-design` |
 | Utilities | `setup`, `healthcheck`, `metrics`, `team` |
@@ -326,8 +326,8 @@ piece of work: `challenge`, `test`, `debug`, `team`, `rag`, `mlops`,
 `agent-design`.
 
 Everything else in the table below is yours to launch. `/craftsman:workflow`
-knows the difference: it prints the exact command to paste and waits, rather
-than pretending to start a step it cannot. See
+holds its two gates in place, and names a typed-only command rather than
+pretending to start it ([ADR-0033](../adr/0033-two-gate-workflow.md)). See
 [ADR-0017](../adr/0017-skills-over-commands.md#amendment---2026-07-29).
 
 | Command | Pack | Purpose | Model | Effort |
@@ -343,7 +343,7 @@ than pretending to start a step it cannot. See
 | `/craftsman:spec` | Core | Specification-first development (BDD/TDD) | `sonnet` | `medium` |
 | `/craftsman:test` | Core | Test strategy and authoring | `sonnet` | `medium` |
 | `/craftsman:scaffold` | Core | Unified scaffolder (entity, usecase, component, hook, api-resource, pack) | `sonnet` | `medium` |
-| `/craftsman:workflow` | Core | Guided development pipeline | `sonnet` | `medium` |
+| `/craftsman:workflow` | Core | Two human gates: plan approved, evidence accepted | `sonnet` | `medium` |
 | `/craftsman:ci` | Core | CI/CD quality gate export | `sonnet` | `medium` |
 | `/craftsman:verify` | Core | Evidence-based verification | `haiku` | `low` |
 | `/craftsman:git` | Core | Git operations with destructive-command protection | `haiku` | `low` |

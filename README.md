@@ -169,8 +169,8 @@ The write is refused before disk, `LAYER001` among the reasons, and the model
 rewrites the class behind a repository interface in the domain. That round trip is the
 product.
 
-**3. Build a feature with the full cycle** (design, spec, plan, implement,
-test, verify, commit):
+**3. Drive a feature yourself, with two gates** (you approve the plan, then
+you accept the evidence):
 
 ```text
 /craftsman:workflow
@@ -207,7 +207,7 @@ surface is qualified yet, so it has no badge.
 
 ## Commands
 
-Sixteen commands start only when you type them; seven (`challenge`, `debug`,
+Fifteen commands start only when you type them. Seven (`challenge`, `debug`,
 `test`, `team`, `rag`, `mlops`, `agent-design`) may be started by the model
 when the context matches. Every command has a worked example with its expected
 output: [COMMANDS-QUICK-REF.md](COMMANDS-QUICK-REF.md).
