@@ -1,0 +1,5 @@
+PARAM001|line 12: post() has 4 parameters (max 3): pass an object/DTO
+PARAM001|line 16: ref() has 4 parameters (max 3): pass an object/DTO
+NEST001|line 33: control-flow nested 3 levels deep: extract a method or use guard clauses
+PARAM001|line 46: audit() has 4 parameters (max 3): pass an object/DTO
+NEST001|line 49: control-flow nested 3 levels deep: extract a method or use guard clauses

@@ -1,0 +1,2 @@
+LOC001|line 8: huge() body is 63 lines (max 50): extract methods
+GOD001|line 6: class spans 347 lines (max 300): too many responsibilities, extract value objects/services
