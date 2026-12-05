@@ -54,4 +54,31 @@ assert_contains "a # comment holding function( above a class: the class is measu
 assert_not_contains "a # comment holding function( above a class: no LOC001 for the class" \
     "$HASH_OUT" "LOC001|line 7:"
 
+# --- The guard: one walk ------------------------------------------------------
+#
+# Behavioural, as for Go and Rust in test-brace-scanner.sh: analyze() must reach
+# brace_scanner.walk_braces with the dialect's own profile, and that walk must
+# be the one that finds the 4-parameter function.
+printf '<?php\nfinal class P {\n    public function f(int $a, int $b, int $c, int $d): void {}\n}\n' > "$WORK/four.php"
+printf 'export function f(a: number, b: number, c: number, d: number): number {\n    return a;\n}\n' > "$WORK/four.ts"
+for case in "php-like:four.php" "c-like:four.ts"; do
+    dialect="${case%%:*}"; sample="${case##*:}"
+    SPY="$(python3 - "$ROOT_DIR/hooks/lib" "$WORK/$sample" "$dialect" <<'PY'
+import sys
+sys.path.insert(0, sys.argv[1])
+import structural_metrics
+calls = []
+real = getattr(structural_metrics, "walk_braces", None)
+def spy(source, profile):
+    calls.append(profile is structural_metrics.PROFILES[sys.argv[3]])
+    return real(source, profile)
+structural_metrics.walk_braces = spy
+findings = structural_metrics.analyze(sys.argv[2], sys.argv[3])
+print("walk_called_with_profile=%s findings=%d" % (all(calls) and bool(calls), len(findings)))
+PY
+)"
+    assert_contains "$dialect reaches the shared walk with PROFILES[\"$dialect\"] (spy on walk_braces)" \
+        "$SPY" "walk_called_with_profile=True findings=[1-9]"
+done
+
 test_summary

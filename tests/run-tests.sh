@@ -692,6 +692,9 @@ test_session_metrics() {
     run_subtest "One gate per write on Grok, no model call in line" "$SCRIPT_DIR/core/test-grok-single-path.sh" || true
     run_subtest "Level precedence tests pass" "$SCRIPT_DIR/core/test-precedence.sh" || true
     run_subtest "Brace scanner tests pass" "$SCRIPT_DIR/core/test-brace-scanner.sh" || true
+    run_subtest "Brace scanner message templates pass" "$SCRIPT_DIR/core/test-brace-scanner-messages.sh" || true
+    run_subtest "One source reader and one size cap" "$SCRIPT_DIR/core/test-source-reader.sh" || true
+    run_subtest "PHP and TypeScript metrics keep their output on the shared walk" "$SCRIPT_DIR/packs/test-structural-parity.sh" || true
     run_subtest "Gate independence tests pass" "$SCRIPT_DIR/core/test-gate-independence.sh" || true
     run_subtest "Healthcheck tests pass" "$SCRIPT_DIR/core/test-healthcheck.sh" || true
     run_subtest "Which plugin hooks Codex runs" "$SCRIPT_DIR/core/test-codex-hook-trust.sh" || true
