@@ -179,13 +179,9 @@ class Profile:
                  head_of: Optional[Callable[[str], str]] = None,
                  on_function: Optional[Callable] = None,
                  on_close: Optional[Callable] = None,
-                 function_word: str = "function",
-                 param_remedy: str = "pass an object",
-                 nest_message: str = NEST_MESSAGE,
-                 loc_message: str = LOC_MESSAGE,
-                 nest_max: int = NEST_MAX,
-                 loc_max: int = LOC_MAX,
-                 param_max: int = PARAM_MAX) -> None:
+                 function_word: str = "function", param_remedy: str = "pass an object",
+                 nest_message: str = NEST_MESSAGE, loc_message: str = LOC_MESSAGE,
+                 nest_max: int = NEST_MAX, loc_max: int = LOC_MAX, param_max: int = PARAM_MAX) -> None:
         self.function_re = function_re
         self.control_re = control_re
         self.parameter_list = parameter_list
