@@ -651,6 +651,7 @@ test_craftsman_ci() {
     run_subtest "Debt ledger tests pass" "$SCRIPT_DIR/ci/test-debt-ledger.sh" || true
     run_subtest "Git hook gate tests pass" "$SCRIPT_DIR/ci/test-git-hooks.sh" || true
     run_subtest "Untested-logic advisory tests pass" "$SCRIPT_DIR/core/test-untested-logic.sh" || true
+    run_subtest "Reuse-map advisory tests pass" "$SCRIPT_DIR/core/test-reuse-map.sh" || true
 }
 
 # Test: Bias detector (functional tests)

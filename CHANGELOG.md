@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- A reuse map, and a warning when a write declares a function the project
+  already holds (REUSE001, CR-358). A pack declares `symbol_patterns` under a
+  language: the regular expressions that find a free-standing function
+  declaration, in a dialect `grep -E` and Python read alike, refused at
+  compile time when they are not. The symfony, react and bash packs declare
+  them. `hooks/lib/reuse_map.py` maps the tracked files of every mapped
+  language with `git grep`, and the write gate compares each function a file
+  newly declares (absent from `HEAD`) with the map, case and `_` or `-`
+  ignored, across languages. The warning names the existing declaration and
+  its file and line. It is advisory and the rules engine owns it: a directory
+  may raise it to block or ignore it. A write that declares no function pays
+  one `grep`, no Python start. Class methods, type names and the Python, Go
+  and Rust packs are not mapped yet, and the map says so.
+
 ## [4.26.0] - 2026-12-04
 
 ### Added

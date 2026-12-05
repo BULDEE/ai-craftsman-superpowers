@@ -676,6 +676,10 @@ rules_check_custom "$FILE_PATH" "$_PWC_LANG"
 source "${SCRIPT_DIR}/lib/untested-logic.sh"
 untested_logic_check "$FILE_PATH" "$INPUT" "$_PWC_LANG"
 
+# REUSE001 (CR-358): a new free function whose name the project already holds.
+source "${SCRIPT_DIR}/lib/reuse-map.sh"
+reuse_map_check "$FILE_PATH" "$_PWC_LANG"
+
 # =============================================================================
 # Structural ratchet (ADR-0025): a touched file may improve or stay equal,
 # never regress. Inert until the project opts in via `ratchet.py init`.
