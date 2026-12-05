@@ -22,6 +22,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   one `grep`, no Python start. Class methods, type names and the Python, Go
   and Rust packs are not mapped yet, and the map says so.
 
+### Changed
+- `/craftsman:challenge` is read whole in under 10 KB (12,786 bytes before,
+  9,680 after, CR-357). Its two rare paths moved verbatim to
+  `skills/challenge/references/`, read on demand like setup's walkthrough:
+  `respond-to-review.md` (Mode 2: Respond to Review) and `deep-review.md`
+  (Deep Review Mode). SKILL.md keeps both headings, a pointer to each file,
+  and the rule that a deep review still ends on a single report and a single
+  verdict. Two eval cases pin the moved paths, `evals/challenge-respond` and
+  `evals/challenge-deep-review`, and `tests/core/test-challenge-skill.sh`
+  holds the cut offline: the size, the main review path still inline, each
+  reference named and present, the moved text in one place only, the eval
+  cases well formed. The paid eval run was not part of this change:
+  `bash scripts/run-evals.sh --case challenge-respond`,
+  `--case challenge-deep-review` and `--case routing-challenge`, before and
+  after the cut, are owed by the author before merge.
+
 ## [4.26.0] - 2026-12-04
 
 ### Added

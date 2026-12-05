@@ -801,6 +801,14 @@ test_quick_setup() {
     run_subtest "Quick setup tests pass" "$SCRIPT_DIR/core/test-quick-setup.sh" || true
 }
 
+# Test: Challenge skill (size and the references its rare paths moved to)
+test_challenge_skill() {
+    echo ""
+    log_info "Testing challenge skill (size and references)"
+
+    run_subtest "Challenge skill tests pass" "$SCRIPT_DIR/core/test-challenge-skill.sh" || true
+}
+
 # Test: Dog-fooding (plugin validates its own code)
 test_dogfood() {
     echo ""
@@ -920,6 +928,7 @@ main() {
         test_bias_recall
         test_hook_latency
         test_quick_setup
+        test_challenge_skill
         test_dogfood
     fi
 

@@ -35,8 +35,11 @@ ceiling nothing further starts and the result is marked `partial: true`, which
 is not a verdict: a partial run belongs in no trend and gates nothing.
 
 **The full suite has never been run end to end.** Two cases were verified to
-load and grade; the other six are written against the same documented format
-and have not been executed.
+load and grade. The other eight are written against the same documented format
+and have not been executed, `challenge-respond` and `challenge-deep-review`
+among them: they pin the two paths of `/craftsman:challenge` that moved to
+`skills/challenge/references/`, and both allow `Read` because the model has to
+open the reference file to follow the path.
 
 ## What is measured, and what a score means
 
