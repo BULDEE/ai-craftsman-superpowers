@@ -249,12 +249,12 @@ function drawCandidate($: EngineInterface, { ui: { Box, Text, Button }, candidat
       <Text dimColor>{origin(candidate)}</Text>
       <Text>{acceptance(candidate)}</Text>
       <Text dimColor>{standing(candidate)}</Text>
-      {candidate.summary !== '' && <Text dimColor>Recorded fix: {candidate.summary}</Text>}
+      {candidate.summary !== '' && <Text dimColor>Recorded context: {candidate.summary}</Text>}
       <Text dimColor>Fixed in:</Text>
       {candidate.evidence.map(item => (
         <Text dimColor>  {item.file}{item.context !== '' ? `: ${item.context}` : ''}</Text>
       ))}
-      <Text>Approve: writes {candidate.skill_path}; Claude then loads it as background knowledge and applies the fix before the gate flags it.</Text>
+      <Text>Approve: writes {candidate.skill_path}. Claude then loads the rule's wording and its fix record as background knowledge.</Text>
       <Text>Reject: no skill; the candidate stays hidden until new fixes build up. The rule itself keeps running either way.</Text>
       {isContested(candidate) && <Text color="yellow">About one refusal in {Math.round((candidate.fixed + candidate.rejected) / Math.max(1, candidate.rejected))}: if those were legitimate exceptions, Approve; if the rule misfits this codebase, Reject and relax it in .craft-rules.yml.</Text>}
       <Box flexDirection="row" gap={1}>
