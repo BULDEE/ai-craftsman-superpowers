@@ -58,16 +58,17 @@ _security_php_check_eval() {
         "Data executed as code - never eval or shell out with values you did not author"
 }
 
+_security_php_first_hit() { # <file> <pattern>
+    _security_php_code_lines "$1" | grep -Ei "$2" | head -1
+}
+
 _security_php_check_sql_injection() {
-    local file="$1"
-    local hit
-    hit=$(_security_php_code_lines "$file" | grep -Ei \
-        "${_SECURITY_PHP_SINK}.*${_SECURITY_PHP_SQL}.*[\"'][[:space:]]*\.[[:space:]]*\\\$" | head -1)
-    [[ -z "$hit" ]] && hit=$(_security_php_code_lines "$file" | grep -Ei \
-        "${_SECURITY_PHP_SINK}.*\"[^\"]*${_SECURITY_PHP_SQL}[^\"]*\\\$[A-Za-z_{]" | head -1)
+    local file="$1" hit
+    hit=$(_security_php_first_hit "$file" "${_SECURITY_PHP_SINK}.*${_SECURITY_PHP_SQL}.*[\"'][[:space:]]*\.[[:space:]]*\\\$")
+    [[ -z "$hit" ]] && hit=$(_security_php_first_hit "$file" "${_SECURITY_PHP_SINK}.*\"[^\"]*${_SECURITY_PHP_SQL}[^\"]*\\\$[A-Za-z_{]")
     # sprintf assembles the same string by another spelling (rule audit, 2026-12-02).
-    [[ -z "$hit" ]] && hit=$(_security_php_code_lines "$file" | grep -Ei \
-        "${_SECURITY_PHP_SINK}.*sprintf[[:space:]]*\\([[:space:]]*(\"[^\"]*${_SECURITY_PHP_SQL}[^\"]*%|'[^']*${_SECURITY_PHP_SQL}[^']*%)" | head -1)
+    [[ -z "$hit" ]] && hit=$(_security_php_first_hit "$file" \
+        "${_SECURITY_PHP_SINK}.*sprintf[[:space:]]*\\([[:space:]]*(\"[^\"]*${_SECURITY_PHP_SQL}[^\"]*%|'[^']*${_SECURITY_PHP_SQL}[^']*%)")
     _security_php_report "SEC003" "$hit" \
         "SQL built by concatenation or interpolation - bind the values as parameters"
 }

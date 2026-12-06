@@ -33,12 +33,16 @@ _security_py_check_secrets() {
     add_violation "SEC001" "Hardcoded secret - read it from the environment or a secrets manager, then rotate the leaked value (line ${hit%%:*})"
 }
 
-pack_validate_python_security() {
-    _security_py_check_secrets "$1"
-    # The core declares SEC002 and SEC003 block and never ignorable, and this
-    # pack detected neither: f"SELECT ... {uid}" handed to execute() was
-    # written clean (rule audit, 2026-12-02).
+# The core declares SEC002 and SEC003 block and never ignorable, and this
+# pack detected neither: f"SELECT ... {uid}" handed to execute() was
+# written clean (rule audit, 2026-12-02).
+_security_py_check_code() {
     type _check_py_ast >/dev/null 2>&1 || return 0
     _check_py_ast "SEC002" "$1"
     _check_py_ast "SEC003" "$1"
+}
+
+pack_validate_python_security() {
+    _security_py_check_secrets "$1"
+    _security_py_check_code "$1"
 }
