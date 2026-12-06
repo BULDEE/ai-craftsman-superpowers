@@ -100,7 +100,7 @@ Judged by a human: [N rules, M verdicts, X% judged wrong, or none recorded]
 Recounted by the loop (no proposal): [rule: N outcomes for M blocking findings, or none]
 Proposed relaxations: [rule: warn, with the measured rate and the scope note, or none]
 Blocking findings with no verdict: [N rules, X% of the volume, top rule]
-Advisory findings with no verdict: [N rules, X% of the volume; unobservable by construction]
+Advisory findings with no outcome: [N rules, X% of the volume, from no_outcome or unregistered rules, sessions not ended yet, or older findings]
 
 ### Semantic Layer (Level 2, Haiku)
 | Metric | Value |
