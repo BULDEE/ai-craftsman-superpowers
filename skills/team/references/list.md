@@ -29,7 +29,8 @@ ls ~/.claude/teams/*.json 2>/dev/null | xargs -I{} basename {} .json | grep . ||
 
 For each active team:
 - Read the config to show member count and status
-- Show task completion progress via TaskList
+- Show task completion progress via `TaskList`, or, without the Task tools,
+  from the `DONE: <scope>` messages its members sent
 
 ### Step 4: Display Summary
 

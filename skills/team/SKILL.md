@@ -25,7 +25,8 @@ absence is expected, never a broken environment: the session is its own team
 
 Native teams below need `TaskCreate`, `SendMessage` and named teammates.
 Missing any of them, or with `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS` unset on
-Claude Code, read `references/host-strategy.md` in this skill's directory first.
+Claude Code, read `references/host-strategy.md` in this skill's directory first:
+it says how a team coordinates without the Task tools.
 
 ## Subcommand Dispatch
 
