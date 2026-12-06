@@ -74,10 +74,14 @@ def _gate_failures(gate: dict) -> list[str]:
         causes.append(f'{len(rules["blocking"])} blocking rule finding(s)')
     if gate.get('no_checks'):
         causes.append('no check configured')
-    for check in gate.get('checks', []):
-        if not check.get('passed'):
-            causes.append(f'`{check["command"]}` ' + ('ran no test' if check.get('empty') else 'failed'))
-    return causes
+    if gate.get('markers'):
+        causes.append('a pack marker the gate cannot read')
+    return causes + _check_failures(gate.get('checks', []))
+
+
+def _check_failures(checks: list[dict]) -> list[str]:
+    return [f'`{check["command"]}` ' + ('ran no test' if check.get('empty') else 'failed')
+            for check in checks if not check.get('passed')]
 
 
 def _round(folder: Path) -> dict:
