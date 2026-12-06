@@ -14,7 +14,7 @@ source "$ROOT_DIR/hooks/lib/config.sh"
 source "$ROOT_DIR/hooks/lib/pack-loader.sh"
 
 # Fixture helper - creates a minimal pack in a temp packs dir
-TEST_PACKS_DIR="/tmp/craftsman-pack-loader-tests-$$"
+TEST_PACKS_DIR=$(mktemp -d "/tmp/craftsman-pack-loader-tests.XXXXXX")
 mkdir -p "$TEST_PACKS_DIR"
 
 # craftsman-ignore: SH002 - heredoc-heavy test fixture builder, splitting hurts readability
@@ -135,7 +135,7 @@ echo "=== Symlink Sync ==="
 _pack_reset
 export CLAUDE_PLUGIN_OPTION_stack="symfony"
 
-SYMLINK_ROOT="/tmp/craftsman-symlink-test-$$"
+SYMLINK_ROOT=$(mktemp -d "/tmp/craftsman-symlink-test.XXXXXX")
 mkdir -p "$SYMLINK_ROOT/agents" "$SYMLINK_ROOT/skills"
 
 SYMLINK_PACK_DIR="$TEST_PACKS_DIR/test-symlink"
@@ -276,7 +276,7 @@ echo "=== Integration: Symlink Creation ==="
 _pack_reset
 export CLAUDE_PLUGIN_OPTION_stack="symfony"
 
-INTEG_ROOT="/tmp/craftsman-integ-symlink-$$"
+INTEG_ROOT=$(mktemp -d "/tmp/craftsman-integ-symlink.XXXXXX")
 mkdir -p "$INTEG_ROOT/packs/test-pack/agents" "$INTEG_ROOT/packs/test-pack/commands"
 mkdir -p "$INTEG_ROOT/agents" "$INTEG_ROOT/skills"
 

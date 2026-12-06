@@ -9,7 +9,7 @@ ROOT_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 source "$SCRIPT_DIR/../lib/test-helpers.sh"
 
 INSTINCTS="$ROOT_DIR/hooks/lib/instincts.py"
-TEST_DIR="/tmp/craftsman-instincts-test-$$"
+TEST_DIR=$(mktemp -d "/tmp/craftsman-instincts-test.XXXXXX")
 DB="$TEST_DIR/metrics.db"
 # The one depth Claude Code loads a project skill from (skills reference):
 # .claude/skills/<name>/SKILL.md. The suite used to approve into a directory of
@@ -604,7 +604,7 @@ else
 fi
 # a learned-<rule> directory pre-created as a symlink out of the project is refused
 sqlite3 "$INJ_DB" "INSERT INTO instincts(id,project_hash,rule,pattern_summary,occurrences,distinct_files,confidence,status,created_at,reviewed_at) VALUES(33,'p1','PY005','x',5,3,0.95,'candidate',datetime('now'),NULL);" 2>/dev/null
-OUTSIDE_SKILL="$INJ_DIR/../outside-skill-$$"; mkdir -p "$OUTSIDE_SKILL"
+OUTSIDE_SKILL=$(mktemp -d "$INJ_DIR/../outside-skill.XXXXXX")
 ln -s "$OUTSIDE_SKILL" "$INJ_DIR/.agents/skills/learned-py005"
 LINK_RC=0
 (cd "$INJ_DIR" && python3 "$INSTINCTS" approve "$INJ_DB" 33 "$INJ_DIR/.agents/skills") >/dev/null 2>&1 || LINK_RC=$?
@@ -626,14 +626,15 @@ fi
 # Named columns: the approve above migrated the table, and a positional insert
 # failed in silence, which made the refusal below pass for the wrong reason.
 sqlite3 "$INJ_DB" "INSERT INTO instincts(id,project_hash,rule,pattern_summary,occurrences,distinct_files,confidence,status,created_at,reviewed_at) VALUES(2,'p1','TS002','x',5,3,0.95,'candidate',datetime('now'),NULL);" 2>/dev/null
-OUTSIDE="$INJ_DIR/../outside-$$"
+OUTSIDE_ROOT=$(mktemp -d "$INJ_DIR/../outside.XXXXXX")
+OUTSIDE="$OUTSIDE_ROOT/skills"
 (cd "$INJ_DIR" && python3 "$INSTINCTS" approve "$INJ_DB" 2 "$OUTSIDE") >/dev/null 2>&1
 if [[ ! -d "$OUTSIDE" ]]; then
     log_pass "a skills directory outside the project is refused"
 else
     log_fail "write primitive" "skills were written to $OUTSIDE"
 fi
-rm -rf "$OUTSIDE"
+rm -rf "$OUTSIDE_ROOT"
 
 # metrics-db.sh validates a rule id before writing one, but this module reads
 # rows a previous version wrote, and rows written by anything else pointed at

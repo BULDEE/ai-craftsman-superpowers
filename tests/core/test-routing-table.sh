@@ -7,16 +7,16 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 
+source "$SCRIPT_DIR/../lib/test-helpers.sh"
+
 export CLAUDE_PLUGIN_ROOT="$ROOT_DIR"
-export CLAUDE_PLUGIN_DATA="/tmp/craftsman-test-rt-$$"
-mkdir -p "$CLAUDE_PLUGIN_DATA"
-trap 'rm -rf "$CLAUDE_PLUGIN_DATA"' EXIT
+CLAUDE_PLUGIN_DATA=$(mktemp -d "/tmp/craftsman-test-rt.XXXXXX")
+export CLAUDE_PLUGIN_DATA
+trap 'rm -rf "$CLAUDE_PLUGIN_DATA"; cleanup_test_env' EXIT
 
 source "$ROOT_DIR/hooks/lib/config.sh"
 source "$ROOT_DIR/hooks/lib/pack-loader.sh"
 pack_loader_init 2>/dev/null || true
-
-source "$SCRIPT_DIR/../lib/test-helpers.sh"
 
 echo "=== Routing Table Tests ==="
 

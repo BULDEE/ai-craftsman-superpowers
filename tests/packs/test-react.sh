@@ -127,7 +127,7 @@ else
 fi
 
 # Test: layer violation
-tmpdir="/tmp/test_domain_$$"
+tmpdir=$(mktemp -d "/tmp/test_domain.XXXXXX")
 tmpfile3="$tmpdir/domain/test.ts"
 mkdir -p "$(dirname "$tmpfile3")"
 cat > "$tmpfile3" << 'TS'

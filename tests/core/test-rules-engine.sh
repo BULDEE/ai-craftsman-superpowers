@@ -31,7 +31,7 @@ assert_contains() {
 source "$ROOT_DIR/hooks/lib/rules-engine.sh"
 
 # Temp dirs for test isolation
-TEST_DIR="/tmp/craftsman-rules-tests-$$"
+TEST_DIR=$(mktemp -d "/tmp/craftsman-rules-tests.XXXXXX")
 GLOBAL_DIR="$TEST_DIR/global"
 PROJECT_DIR="$TEST_DIR/project"
 mkdir -p "$GLOBAL_DIR" "$PROJECT_DIR"
@@ -270,7 +270,7 @@ rules:
     languages: [php]
 YAML
 
-_stderr_file="/tmp/craftsman-rules-stderr-$$"
+_stderr_file=$(mktemp "/tmp/craftsman-rules-stderr.XXXXXX")
 rules_init "$PROJECT_DIR" 2>"$_stderr_file"
 stderr_output=$(cat "$_stderr_file")
 rm -f "$_stderr_file"
@@ -604,7 +604,7 @@ rm -rf "$TEST_DIR"
 # setting even claimed the opposite. A gate that stops refusing a live
 # credential because the strictness was dialled down is wrong on its own terms.
 MOD_WORK="$(mktemp -d "${TMPDIR:-/tmp}/craftsman-moderate.XXXXXX")"
-trap 'rm -rf "$MOD_WORK"' EXIT
+trap 'rm -rf "$MOD_WORK"; cleanup_test_env' EXIT
 ( cd "$MOD_WORK" && git init -q ) >/dev/null 2>&1
 
 severity_under() {

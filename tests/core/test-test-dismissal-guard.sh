@@ -16,14 +16,14 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 source "$SCRIPT_DIR/../lib/test-helpers.sh"
 
-WORK="${TMPDIR:-/tmp}/craftsman-dismissal-$$"
+WORK=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-dismissal.XXXXXX")
 export CLAUDE_PLUGIN_ROOT="$ROOT_DIR"
 export CLAUDE_PLUGIN_DATA="$WORK/data"
 export HOME="$WORK/home"
 export CRAFTSMAN_RUNTIME_HOME="$HOME"
 unset CRAFTSMAN_DISABLED_HOOKS CRAFTSMAN_HOOK_PROFILE CLAUDE_CODE_SESSION_ID CRAFTSMAN_SESSION_ID
 mkdir -p "$CLAUDE_PLUGIN_DATA" "$HOME/.claude"
-trap 'rm -rf "$WORK"' EXIT
+trap 'rm -rf "$WORK"; cleanup_test_env' EXIT
 
 GUARD="$ROOT_DIR/hooks/test-dismissal-guard.sh"
 STATE="$CLAUDE_PLUGIN_DATA/session-state-s289.json"

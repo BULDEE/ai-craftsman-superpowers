@@ -8,14 +8,14 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(dirname "$(dirname "$SCRIPT_DIR")")"
 
-export CLAUDE_PLUGIN_DATA="/tmp/craftsman-metrics-tests-$$"
+source "$SCRIPT_DIR/../lib/test-helpers.sh"
+
+CLAUDE_PLUGIN_DATA=$(mktemp -d "/tmp/craftsman-metrics-tests.XXXXXX")
+export CLAUDE_PLUGIN_DATA
 export CLAUDE_PLUGIN_ROOT="$ROOT_DIR"
-mkdir -p "$CLAUDE_PLUGIN_DATA"
 
 # Cleanup
-trap 'rm -rf "$CLAUDE_PLUGIN_DATA"' EXIT
-
-source "$SCRIPT_DIR/../lib/test-helpers.sh"
+trap 'rm -rf "$CLAUDE_PLUGIN_DATA"; cleanup_test_env' EXIT
 
 # Helper to run session-metrics hook
 run_session_metrics() {

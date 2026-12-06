@@ -16,7 +16,8 @@ ROOT_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 source "$SCRIPT_DIR/../lib/test-helpers.sh"
 
 export CLAUDE_PLUGIN_ROOT="$ROOT_DIR"
-export CLAUDE_PLUGIN_DATA="${TMPDIR:-/tmp}/craftsman-parity-$$"
+CLAUDE_PLUGIN_DATA=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-parity.XXXXXX")
+export CLAUDE_PLUGIN_DATA
 export CLAUDE_PLUGIN_OPTION_stack="fullstack"
 export CLAUDE_PLUGIN_OPTION_strictness="strict"
 mkdir -p "$CLAUDE_PLUGIN_DATA"

@@ -9,12 +9,10 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(dirname "$(dirname "$SCRIPT_DIR")")"
 
 LIB="$ROOT_DIR/hooks/lib/session_state.py"
-TEMP_DIR="/tmp/craftsman-session-state-tests-$$"
-mkdir -p "$TEMP_DIR"
-
-trap 'rm -rf "$TEMP_DIR"' EXIT
-
 source "$SCRIPT_DIR/../lib/test-helpers.sh"
+
+TEMP_DIR=$(mktemp -d "/tmp/craftsman-session-state-tests.XXXXXX")
+trap 'rm -rf "$TEMP_DIR"; cleanup_test_env' EXIT
 
 echo ""
 echo "=== Session State Library Tests ==="

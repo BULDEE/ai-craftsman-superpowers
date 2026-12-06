@@ -20,9 +20,9 @@ if [[ ! -f "$ADAPTER_BASE" ]]; then
     exit 1
 fi
 
-TEMP_DIR="/tmp/craftsman-adapter-tests-$$"
+TEMP_DIR=$(mktemp -d "/tmp/craftsman-adapter-tests.XXXXXX")
 mkdir -p "$TEMP_DIR"
-cleanup() { rm -rf "$TEMP_DIR"; }
+cleanup() { rm -rf "$TEMP_DIR"; cleanup_test_env; }
 trap cleanup EXIT
 
 # =============================================================================
@@ -196,7 +196,7 @@ echo "=== Severity parity across the three renderers ==="
 # then produced two verdicts. `craftsman-ci.sh` can emit a third value, so the
 # case is reachable rather than hypothetical.
 SEV_WORK="$(mktemp -d "${TMPDIR:-/tmp}/craftsman-sev.XXXXXX")"
-trap 'rm -rf "$SEV_WORK"' EXIT
+trap 'rm -rf "$SEV_WORK"; cleanup' EXIT
 
 _sev_rank_github() {
     ( cd "$SEV_WORK" && CI_DIR="$ROOT_DIR/ci" bash -c \

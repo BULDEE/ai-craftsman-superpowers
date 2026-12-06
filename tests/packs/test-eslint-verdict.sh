@@ -36,7 +36,7 @@ export CLAUDE_PLUGIN_ROOT="$ROOT_DIR"
 setup_test_env
 backup_home_bridges
 
-TMPDIR_BASE="/tmp/craftsman-eslint-$$"
+TMPDIR_BASE=$(mktemp -d "/tmp/craftsman-eslint.XXXXXX")
 mkdir -p "$TMPDIR_BASE/project"
 # ESLint 9 flat config refuses a file outside the config base path, and says so
 # as a severity 1 warning rather than an error. On macOS /tmp is a symlink to

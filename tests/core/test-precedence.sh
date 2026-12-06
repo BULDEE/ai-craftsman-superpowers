@@ -29,7 +29,7 @@ export CLAUDE_PLUGIN_ROOT="$ROOT_DIR"
 setup_test_env
 backup_home_bridges
 
-TMPDIR_BASE="/tmp/craftsman-precedence-$$"
+TMPDIR_BASE=$(mktemp -d "/tmp/craftsman-precedence.XXXXXX")
 PROJECT_DIR="$TMPDIR_BASE/project"
 SRC_DIR="$PROJECT_DIR/src"
 TOOL_DIR="$PROJECT_DIR/tools"

@@ -22,7 +22,7 @@ ADAPTER_BASE="$ROOT_DIR/ci/adapters/adapter.sh"
 source "$SCRIPT_DIR/../lib/test-helpers.sh"
 
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/craftsman-delivery-XXXXXX")"
-cleanup() { rm -rf "$WORK"; }
+cleanup() { rm -rf "$WORK"; cleanup_test_env; }
 trap cleanup EXIT
 
 # -----------------------------------------------------------------------------
@@ -73,7 +73,7 @@ scan_report() {
 }
 
 scanned_count() {
-    local report="$WORK/count-$$.json"
+    local report="$WORK/count.json"
     scan_report "$1" "$report"
     python3 -c "import json,sys; print(json.load(sys.stdin)['summary']['files_scanned'])" \
         < "$report" 2>/dev/null || echo "parse-error"

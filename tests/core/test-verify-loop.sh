@@ -9,7 +9,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 source "$SCRIPT_DIR/../lib/test-helpers.sh"
 
-FAKE_HOME="/tmp/craftsman-verify-loop-$$"
+FAKE_HOME=$(mktemp -d "/tmp/craftsman-verify-loop.XXXXXX")
 mkdir -p "$FAKE_HOME/.claude"
 
 # The write count is the session-writes file post-write-check.sh appends to,

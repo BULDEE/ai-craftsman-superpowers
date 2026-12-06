@@ -11,14 +11,18 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(dirname "$(dirname "$SCRIPT_DIR")")"
 
-export CLAUDE_PLUGIN_DATA="/tmp/craftsman-correction-tests-$$"
-export CLAUDE_PLUGIN_ROOT="$ROOT_DIR"
-mkdir -p "$CLAUDE_PLUGIN_DATA"
-
-# Cleanup
-trap 'rm -rf "$CLAUDE_PLUGIN_DATA" /tmp/craftsman-correction-fixtures-$$' EXIT
-
+# Sourced first: the helpers install their own data directory and EXIT trap,
+# so a directory or a trap set before this line was silently replaced (CR-413).
 source "$SCRIPT_DIR/../lib/test-helpers.sh"
+
+CLAUDE_PLUGIN_DATA=$(mktemp -d "/tmp/craftsman-correction-tests.XXXXXX")
+export CLAUDE_PLUGIN_DATA
+export CLAUDE_PLUGIN_ROOT="$ROOT_DIR"
+FIXTURES_DIR=$(mktemp -d "/tmp/craftsman-correction-fixtures.XXXXXX")
+
+# Cleanup, the section directories included: each section removes its own on
+# success, the trap covers a run that stops before it does.
+trap 'rm -rf "$CLAUDE_PLUGIN_DATA" "$FIXTURES_DIR" "${SESS_B:-}" "${GATE_DIR:-}" "${E2E_DIR:-}"; cleanup_test_env' EXIT
 
 # A home of its own: metrics_init recovers history from the machine's legacy
 # database under $HOME, and this suite counts correction rows, so the real
@@ -26,7 +30,6 @@ source "$SCRIPT_DIR/../lib/test-helpers.sh"
 export HOME="$CLAUDE_PLUGIN_DATA/home"
 mkdir -p "$HOME/.claude"
 SESSION_STATE="$CLAUDE_PLUGIN_DATA/session-state.json"
-FIXTURES_DIR="/tmp/craftsman-correction-fixtures-$$"
 mkdir -p "$FIXTURES_DIR/src/Domain"
 # A git repository, because that is what the metrics path helpers key on:
 # outside one, metrics_relative_path refuses (it will not write a host path
@@ -571,7 +574,7 @@ fi
 # nothing. With the state named after the session, B sees only B.
 echo ""
 echo "--- Two sessions, two states ---"
-SESS_B="/tmp/craftsman-correction-sessb-$$"
+SESS_B=$(mktemp -d "/tmp/craftsman-correction-sessb.XXXXXX")
 mkdir -p "$SESS_B/src/Domain"; ( cd "$SESS_B" && git init -q ) >/dev/null 2>&1
 for n in One Two; do
     printf '<?php\n\nfinal class %s\n{\n}\n' "$n" > "$FIXTURES_DIR/src/Domain/$n.php"
@@ -612,7 +615,7 @@ rm -rf "$SESS_B"
 # once per host write shape.
 echo ""
 echo "--- Refused before the write, answered by the next write ---"
-GATE_DIR="/tmp/craftsman-correction-gate-$$"
+GATE_DIR=$(mktemp -d "/tmp/craftsman-correction-gate.XXXXXX")
 mkdir -p "$GATE_DIR/src/Domain"; ( cd "$GATE_DIR" && git init -q ) >/dev/null 2>&1
 
 _php_class() { # <class name> <modifier>
@@ -857,7 +860,7 @@ LEFT_ROW=$(python3 "$ROOT_DIR/hooks/lib/metrics-query.py" --raw "$CLAUDE_PLUGIN_
 # =============================================================================
 echo ""
 echo "--- One host session, three verdicts ---"
-E2E_DIR="/tmp/craftsman-correction-e2e-$$"
+E2E_DIR=$(mktemp -d "/tmp/craftsman-correction-e2e.XXXXXX")
 mkdir -p "$E2E_DIR"; ( cd "$E2E_DIR" && git init -q ) >/dev/null 2>&1
 
 _e2e_payload() { # <session> <event> <file> <content>
