@@ -570,9 +570,12 @@ jobs:
         with:
           python-version: '3.12'
 
-      # The manifest reader parity comparison (tests/core/test-lang-registry.sh)
-      # needs PyYAML beside the fallback reader. Pinned on this leg only: the
-      # macos-latest leg stays without it, so the fallback keeps running alone.
+      # Three checks need PyYAML: the manifest reader parity
+      # (tests/core/test-lang-registry.sh) and the rule registry reader parity
+      # (tests/ci/test-rule-registry.sh) compare it with the fallback reader,
+      # and the plugin.yaml validation (tests/adapters/test-hermes-plugin.sh)
+      # parses with it. Pinned on this leg only: the macos-latest leg stays
+      # without it, so the fallback keeps running alone.
       - name: Install PyYAML for the manifest reader parity
         if: matrix.os == 'ubuntu-latest'
         run: python -m pip install 'PyYAML==6.0.3'

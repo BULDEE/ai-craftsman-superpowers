@@ -13,6 +13,7 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 source "$SCRIPT_DIR/../lib/test-helpers.sh"
+source "$SCRIPT_DIR/../lib/yaml-parity.sh"
 
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-hermes-plugin.XXXXXX")
 DATA="$WORK/data"
@@ -439,7 +440,7 @@ if python3 -c "import yaml" 2>/dev/null; then
         log_fail "plugin.yaml invalid" "name or provides_hooks wrong"
     fi
 else
-    log_skip "plugin.yaml validation (pyyaml not installed)"
+    yaml_absent_report "plugin.yaml validation" "PyYAML is absent, so plugin.yaml was not parsed"
 fi
 
 cd / && rm -rf "$WORK"

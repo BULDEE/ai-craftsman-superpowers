@@ -703,6 +703,7 @@ test_session_metrics() {
     run_subtest "External pack gating tests pass" "$SCRIPT_DIR/core/test-external-packs.sh" || true
     run_subtest "Language registry tests pass" "$SCRIPT_DIR/core/test-lang-registry.sh" || true
     run_subtest "The manifest reader parity gate decides once" "$SCRIPT_DIR/core/test-yaml-parity-gate.sh" || true
+    run_subtest "PyYAML dependents report what they did not run" "$SCRIPT_DIR/core/test-pyyaml-dependents.sh" || true
     run_subtest "JavaScript gets the craftsman rules" "$SCRIPT_DIR/core/test-javascript-coverage.sh" || true
     run_subtest "SEC001 knows today's credential shapes" "$SCRIPT_DIR/core/test-secret-shapes.sh" || true
     run_subtest "The agent cannot switch git hooks off" "$SCRIPT_DIR/core/test-git-bypass-guard.sh" || true

@@ -270,7 +270,7 @@
 {"complexity":0,"ignores":1,"instrument":3,"max_fn_lines":4,"path":"tests/ci/test-git-hooks.sh","reason":"CR-347 git hooks, new files"},
 {"complexity":1,"ignores":0,"instrument":3,"max_fn_lines":4,"path":"tests/ci/test-jenkins-adapter.sh"},
 {"complexity":3,"ignores":0,"instrument":3,"max_fn_lines":6,"path":"tests/ci/test-ratchet-ci.sh"},
-{"complexity":1,"ignores":0,"instrument":3,"max_fn_lines":5,"path":"tests/ci/test-rule-registry.sh","reason":"the engine holds no list of languages (CR-108): registry consumers replace the literals"},
+{"complexity":3,"ignores":0,"instrument":3,"max_fn_lines":22,"path":"tests/ci/test-rule-registry.sh","reason":"CR-409: the three flags the fallback reader lost are asserted once per reader, the PyYAML comparison only behind the parity gate"},
 {"complexity":2,"ignores":0,"instrument":3,"max_fn_lines":9,"path":"tests/ci/test-secrets-scan.sh","reason":"CR-177: the secrets scanner enters its target before any read, and its suite scans one target from three working directories"},
 {"complexity":0,"ignores":0,"instrument":3,"max_fn_lines":3,"path":"tests/core/fixtures/invalid-any.ts"},
 {"complexity":0,"ignores":0,"instrument":3,"max_fn_lines":4,"path":"tests/core/fixtures/invalid-layer-violation.php"},
@@ -341,6 +341,7 @@
 {"complexity":4,"ignores":0,"instrument":3,"max_fn_lines":10,"path":"tests/core/test-php001-autofix.sh","reason":"CR-226: PHP001 auto-fix judged by php -l"},
 {"complexity":3,"ignores":0,"instrument":3,"max_fn_lines":11,"path":"tests/core/test-precedence.sh","reason":"CR-172: analyser coverage travels as a record in the result, errcheck under sa_timeout, witnesses in the Go, Rust and precedence suites"},
 {"complexity":2,"ignores":0,"instrument":3,"max_fn_lines":4,"path":"tests/core/test-preexisting-findings.sh","reason":"new file (CR-306): an edit is refused for what it brings, not for what the file already held"},
+{"complexity":0,"ignores":0,"instrument":3,"max_fn_lines":5,"path":"tests/core/test-pyyaml-dependents.sh"},
 {"complexity":2,"ignores":0,"instrument":3,"max_fn_lines":5,"path":"tests/core/test-quick-setup.sh","reason":"4.12.2 integration: a pre-v4 config is a warning with its migration, an invalid v4 config an error"},
 {"complexity":6,"ignores":2,"instrument":3,"max_fn_lines":12,"path":"tests/core/test-ratchet.sh","reason":"ratchet inert without a mark and anchored on the file; routing asked of the consumer (architecture review)"},
 {"complexity":1,"ignores":0,"instrument":3,"max_fn_lines":7,"path":"tests/core/test-review-backend.sh","reason":"grok-cli is the last auto semantic backend and the fake grok records the read-only flags"},
@@ -422,6 +423,6 @@
 {"complexity":3,"ignores":0,"instrument":3,"max_fn_lines":10,"path":"tests/packs/test-structural.sh"},
 {"complexity":0,"ignores":0,"instrument":3,"max_fn_lines":1,"path":"tests/packs/test-symfony.sh"},
 {"complexity":2,"ignores":0,"instrument":3,"max_fn_lines":23,"path":"tests/perf/test-hook-latency.sh","reason":"CR-179: Darwin ceilings set from thirty macOS runner readings, guarded against masking a 50 percent regression"},
-{"complexity":46,"ignores":1,"instrument":3,"max_fn_lines":133,"path":"tests/run-tests.sh","reason":"one branch per registered suite: CR-363 canary self-test and CR-364 CI gates added two"},
+{"complexity":55,"ignores":1,"instrument":3,"max_fn_lines":133,"path":"tests/run-tests.sh","reason":"one branch per registered suite: the base already measured 54 unrecorded, CR-409 registers the PyYAML dependents suite"},
 {"complexity":0,"ignores":0,"instrument":3,"max_fn_lines":5,"path":"tests/templates/test-templates.sh"}
 ]
