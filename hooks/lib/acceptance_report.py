@@ -38,11 +38,18 @@ Directory scope (top_pattern_share). The one relaxation this repository has
 recorded was a SCOPE, not a relaxation: 96 of PY002's 99 suppressions came from
 two generator scripts, so the answer was a directory `.craft-rules.yml`, not
 `PY002: warn`.
+
+Recording gaps (recording_gaps.py). For whole periods the loop wrote its rows
+wrong: recounted, or not written at all. The report names every declared gap
+its window overlaps and the day its figures can be trusted from, and withholds
+the proposal of a rule whose outcomes all come from a gap that affects it.
 """
 
 import os
 import sqlite3
 import sys
+
+import recording_gaps
 
 DEFAULT_THRESHOLD = 30.0
 DEFAULT_MIN_OCCURRENCES = 20
@@ -125,6 +132,15 @@ def acceptance_by_rule(db: sqlite3.Connection, project_hash: str, window: str) -
         tally[action] += hits
         counts[rule] = tuple(tally[name] for name in _ACTIONS)
     return counts
+
+
+def dated_outcomes(db: sqlite3.Connection, project_hash: str, window: str) -> list:
+    """(rule, action, day, rows) of the `fixed` and `ignored` rows in the window, by UTC day."""
+    return _rows(db, """
+        SELECT rule, action, date(timestamp), COUNT(*) FROM corrections
+        WHERE project_hash = ? AND timestamp > datetime('now', ?)
+          AND action IN ('fixed', 'ignored') AND rule NOT LIKE 'HAIKU%'
+        GROUP BY rule, action, date(timestamp)""", (project_hash, window))
 
 
 def verdicts_by_rule(db: sqlite3.Connection, project_hash: str, window: str) -> dict:
@@ -236,42 +252,65 @@ def _print_ranked(counts: dict, verdicts: dict) -> list:
     return ranked
 
 
-def _proposals(ranked: list, options: dict, blocked: dict) -> tuple:
-    """(proposals, recounted): what to propose, and what the instrument recounted.
+def _passes_bar(fixed: int, ignored: int, options: dict) -> bool:
+    return fixed + ignored >= options["min"] and (pct(fixed, fixed + ignored) or 0.0) < options["threshold"]
 
-    A `fixed` or `ignored` row is not a verdict on ONE finding: the hook
-    records it from a session state keyed by directory glob, so every later
-    write under that glob re-records the same outcome. Measured on a real
-    database: PHP002 with 106 `ignored` rows from one pattern against 56
-    blocking findings. A rule whose outcomes outnumber the findings it could
-    have been judged on is being recounted, and a proposal built on that would
-    hand the user a `warn` for an artefact of the instrument. Refused, and the
-    discrepancy printed, until the loop counts once per finding.
+
+def _proposals(ranked: list, options: dict, blocked: dict, in_gaps: set) -> tuple:
+    """(proposals, recounted, gapped): gapped are rules a recording gap holds.
+
+    A `fixed` or `ignored` row is not a verdict on ONE finding: the hook records it from a
+    session state keyed by directory glob, so every later write under that glob re-records the
+    same outcome. Measured on a real database: PHP002 with 106 `ignored` rows from one pattern
+    against 56 blocking findings. A rule whose outcomes outnumber the findings it could have
+    been judged on is being recounted, and a proposal built on that would hand the user a
+    `warn` for an artefact of the instrument. Refused, and the discrepancy printed, until the
+    loop counts once per finding.
     """
-    proposals, recounted = [], []
+    proposals, recounted, gapped = [], [], []
     for rule, (fixed, ignored, _left) in ranked:
-        if fixed + ignored < options["min"] or (pct(fixed, fixed + ignored) or 0.0) >= options["threshold"]:
+        if not _passes_bar(fixed, ignored, options):
+            continue
+        if rule in in_gaps:
+            gapped.append((rule, fixed + ignored))
             continue
         if fixed + ignored > blocked.get(rule, 0):
             recounted.append((rule, fixed + ignored, blocked.get(rule, 0)))
             continue
         proposals.append((rule, fixed, ignored))
-    return proposals, recounted
+    return proposals, recounted, gapped
+
+
+def _print_withheld(gapped: list, recounted: list) -> None:
+    for rule, outcomes in gapped:
+        print("  %s: %d outcomes, all inside a recording gap that affects this rule, no proposal"
+              % (rule, outcomes))
+    for rule, outcomes, findings in recounted:
+        print("  %s: %d outcomes for %d blocking finding(s), the loop recounts this rule; no proposal"
+              % (rule, outcomes, findings))
 
 
 def _print_proposals(db: sqlite3.Connection, project_hash: str, window: str,
                      ranked: list, options: dict) -> None:
+    if options["gaps"] is None:
+        print("proposed relaxations: none, the recording gap list could not be read")
+        return
     if not ranked:
         print("proposed relaxations: none, no outcome recorded in the window")
         return
-    proposals, recounted = _proposals(ranked, options, blocked_by_rule(db, project_hash, window))
-    for rule, outcomes, findings in recounted:
-        print("  %s: %d outcomes for %d blocking finding(s), the loop recounts this rule; no proposal"
-              % (rule, outcomes, findings))
+    blocked = blocked_by_rule(db, project_hash, window)
+    in_gaps = recording_gaps.withheld(dated_outcomes(db, project_hash, window), options["gaps"], blocked)
+    proposals, recounted, gapped = _proposals(ranked, options, blocked, in_gaps)
+    _print_withheld(gapped, recounted)
     if not proposals:
         print("proposed relaxations: none (no rule under %.0f%% with %d+ outcomes)"
               % (options["threshold"], options["min"]))
         return
+    _print_relaxations(db, project_hash, window, proposals, options)
+
+
+def _print_relaxations(db: sqlite3.Connection, project_hash: str, window: str,
+                       proposals: list, options: dict) -> None:
     print("proposed relaxations (acceptance under %.0f%% over %d+ outcomes), for .craft-rules.yml:"
           % (options["threshold"], options["min"]))
     print("  rules:")
@@ -320,6 +359,20 @@ def _print_no_verdict(db: sqlite3.Connection, project_hash: str, window: str) ->
         print("  %s: %d advisory" % (rule, hits))
 
 
+def _print_gaps(db: sqlite3.Connection, window: str) -> "list | None":
+    """Print the declared gaps the window overlaps; None when the list cannot be read."""
+    path = recording_gaps.list_path()
+    gaps = recording_gaps.load(path)
+    if gaps is None:
+        print("recording gaps: the declared list at %s could not be read, no relaxation is proposed" % path)
+        return None
+    window_start, today = db.execute("SELECT date('now', ?), date('now')", (window,)).fetchone()
+    overlap = recording_gaps.overlapping(gaps, window_start, today)
+    for line in recording_gaps.report_lines(overlap):
+        print(line)
+    return overlap
+
+
 def main() -> int:
     db_path, project_hash, days, options = _parse(sys.argv)
     db = _open(db_path)
@@ -330,6 +383,7 @@ def main() -> int:
     print("acceptance window: %d days, %d outcome(s) recorded (%s)"
           % (days, fixed + ignored + left, _outcome_counts(fixed, ignored, left)))
     print("overall acceptance: %s" % fmt_pct(pct(fixed, fixed + ignored + left)))
+    options["gaps"] = _print_gaps(db, window)
     verdicts = verdicts_by_rule(db, project_hash, window)
     ranked = _print_ranked(counts, verdicts)
     _print_judged(verdicts)
