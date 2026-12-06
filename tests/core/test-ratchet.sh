@@ -1074,4 +1074,107 @@ mark_code=0
 assert_exit_code "check on the mark itself, as the pipeline runs it, passes" 0 "$mark_code"
 rm -rf "$MULTI"
 
+echo ""
+echo "=== issue 179: a write in a nested worktree stays in its own baseline ==="
+# The factory's builders write under `.craftsman-factory/worktrees/<job>/`, a
+# worktree nested in the main checkout and excluded from it. The ratchet found
+# its mark from the shell's directory, so the session's hook keyed those files
+# against the OUTER checkout and wrote them into its tracked baseline as
+# born-clean rows. The anchor is the file's own repository, and a path git
+# ignores is never born clean.
+NESTED=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-ratchet-nested.XXXXXX")
+NESTED=$(cd "$NESTED" && pwd -P)
+
+# An outer repository marked by `init`, `.craftsman-factory/` excluded, and a
+# worktree nested in it. With "uncommitted", the worktree checks out no mark.
+nested_fixture() {
+    local outer="$1" commit_mark="$2" job="$1/.craftsman-factory/worktrees/job"
+    mkdir -p "$outer/src" && printf 'old() {\n  if a; then b; fi\n}\n' > "$outer/src/old.sh"
+    ( cd "$outer" && git init -q && python3 "$RATCHET" init >/dev/null 2>&1 )
+    echo ".craftsman-factory/" >> "$outer/.git/info/exclude"
+    [[ "$commit_mark" == "committed" ]] && git -C "$outer" add .craftsman-baseline.json
+    git -C "$outer" add src/old.sh && git -C "$outer" -c user.email=t@t -c user.name=t commit -q -m init
+    git -C "$outer" worktree add -q "$job" 2>/dev/null && mkdir -p "$job/src"
+    printf 'fresh() {\n  if a; then b; fi\n}\n' > "$job/src/new.sh"
+    cp "$outer/.craftsman-baseline.json" "$outer/mark.before"
+}
+
+OUTER="$NESTED/direct"
+nested_fixture "$OUTER" committed
+JOB="$OUTER/.craftsman-factory/worktrees/job"
+( cd "$OUTER" && python3 "$RATCHET" check "$JOB/src/new.sh" >/dev/null 2>&1; python3 "$RATCHET" update "$JOB/src/new.sh" >/dev/null 2>&1 )
+if cmp -s "$OUTER/mark.before" "$OUTER/.craftsman-baseline.json"; then
+    log_pass "check and update from the outer checkout leave its mark byte-identical"
+else
+    log_fail "the outer mark gained a row for a worktree file" "$(grep -F '.craftsman-factory/' "$OUTER/.craftsman-baseline.json" | cut -c1-160)"
+fi
+if jq -e 'any(.[]; .path == "src/new.sh")' "$JOB/.craftsman-baseline.json" >/dev/null 2>&1; then
+    log_pass "the worktree file is born clean in the worktree's own mark, keyed src/new.sh"
+else
+    log_fail "the worktree's mark holds no row src/new.sh" "$(cut -c1-160 "$JOB/.craftsman-baseline.json" 2>&1)"
+fi
+
+OUTER="$NESTED/hook"
+nested_fixture "$OUTER" committed
+JOB="$OUTER/.craftsman-factory/worktrees/job"
+( cd "$OUTER" && echo "{\"tool_input\":{\"file_path\":\"$JOB/src/new.sh\"}}" \
+    | CLAUDE_PLUGIN_ROOT="$ROOT_DIR" bash "$ROOT_DIR/hooks/post-write-check.sh" >/dev/null 2>&1 )
+if cmp -s "$OUTER/mark.before" "$OUTER/.craftsman-baseline.json"; then
+    log_pass "the post-write hook fired from the outer checkout leaves its mark byte-identical"
+else
+    log_fail "the hook wrote a worktree row into the outer mark" "$(grep -F '.craftsman-factory/' "$OUTER/.craftsman-baseline.json" | cut -c1-160)"
+fi
+if ! jq -e 'any(.[]; .path | startswith(".craftsman-factory/"))' "$OUTER/.craftsman-baseline.json" >/dev/null 2>&1; then
+    log_pass "no row of the outer mark is keyed under .craftsman-factory/"
+else
+    log_fail "the outer mark holds a .craftsman-factory/ row" "$(grep -F '.craftsman-factory/' "$OUTER/.craftsman-baseline.json" | cut -c1-160)"
+fi
+
+OUTER="$NESTED/unmarked"
+nested_fixture "$OUTER" uncommitted
+JOB="$OUTER/.craftsman-factory/worktrees/job"
+( cd "$OUTER" && python3 "$RATCHET" check "$JOB/src/new.sh" >/dev/null 2>&1; python3 "$RATCHET" update "$JOB/src/new.sh" >/dev/null 2>&1 )
+stray_marks=$(find "$JOB" -name .craftsman-baseline.json)
+if cmp -s "$OUTER/mark.before" "$OUTER/.craftsman-baseline.json" && [[ -z "$stray_marks" ]]; then
+    log_pass "a worktree with no mark of its own stays inert, and the outer mark is untouched"
+else
+    log_fail "a write in an unmarked worktree reached a mark" "stray='$stray_marks' $(grep -F '.craftsman-factory/' "$OUTER/.craftsman-baseline.json" | cut -c1-160)"
+fi
+
+IGNORED="$NESTED/ignored"
+mkdir -p "$IGNORED/src" "$IGNORED/scratch"
+printf 'old() {\n  if a; then b; fi\n}\n' > "$IGNORED/src/old.sh"
+( cd "$IGNORED" && git init -q && python3 "$RATCHET" init >/dev/null 2>&1 )
+echo "scratch/" >> "$IGNORED/.git/info/exclude"
+printf 'tmp() {\n  if a; then b; fi\n}\n' > "$IGNORED/scratch/tmp.sh"
+cp "$IGNORED/.craftsman-baseline.json" "$IGNORED/mark.before"
+for flags in "" "--tight"; do
+    cp "$IGNORED/mark.before" "$IGNORED/.craftsman-baseline.json"
+    ignored_code=0
+    # shellcheck disable=SC2086
+    ignored_out=$( cd "$IGNORED" && python3 "$RATCHET" check scratch/tmp.sh $flags 2>/dev/null ) || ignored_code=$?
+    assert_exit_code "check $flags on a file git ignores exits 0" 0 "$ignored_code"
+    if [[ -z "$ignored_out" ]]; then
+        log_pass "check $flags on a file git ignores prints nothing"
+    else
+        log_fail "check $flags on a file git ignores printed" "$ignored_out"
+    fi
+    if cmp -s "$IGNORED/mark.before" "$IGNORED/.craftsman-baseline.json"; then
+        log_pass "check $flags on a file git ignores leaves the mark byte-identical"
+    else
+        log_fail "check $flags gave an ignored file a row" "$(grep -F 'scratch/' "$IGNORED/.craftsman-baseline.json" | cut -c1-160)"
+    fi
+done
+
+# The control: without it, the case above passes on a ratchet that writes
+# nothing at all.
+printf 'fresh() {\n  if a; then b; fi\n}\n' > "$IGNORED/src/fresh.sh"
+( cd "$IGNORED" && python3 "$RATCHET" check src/fresh.sh >/dev/null 2>&1 )
+if jq -e 'any(.[]; .path == "src/fresh.sh")' "$IGNORED/.craftsman-baseline.json" >/dev/null 2>&1; then
+    log_pass "a new file git does not ignore is still born clean"
+else
+    log_fail "src/fresh.sh got no row: born clean is broken" "$(cut -c1-160 "$IGNORED/.craftsman-baseline.json")"
+fi
+rm -rf "$NESTED"
+
 test_summary
