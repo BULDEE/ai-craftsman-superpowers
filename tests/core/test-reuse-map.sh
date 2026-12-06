@@ -35,6 +35,12 @@ printf '#!/usr/bin/env bash\nset -u\n\nhelper() {\n    :\n}\n' > "$WORK/p/src/ot
 printf 'def slugify_title(title: str) -> str:\n    return title.lower()\n' > "$WORK/p/src/text.py"
 printf 'package money\n\nfunc ParseAmount(text string) int {\n\treturn len(text)\n}\n' > "$WORK/p/src/amount.go"
 printf 'pub fn round_cents(cents: i64) -> i64 {\n    cents\n}\n' > "$WORK/p/src/cents.rs"
+mkdir -p "$WORK/p/src/cmd"
+printf 'package main\n\nfunc main() {\n}\n' > "$WORK/p/src/cmd/main.go"
+printf 'package money\n\nimport "testing"\n\nfunc init() {\n}\n\nfunc TestParse(t *testing.T) {\n}\n\nfunc Testdata() string {\n\treturn ""\n}\n' > "$WORK/p/src/parse_test.go"
+printf 'fn main() {\n}\n\nfn parse_flags() {\n}\n' > "$WORK/p/src/main.rs"
+printf 'def main() -> None:\n    pass\n\n\ndef test_slug() -> None:\n    pass\n\n\ndef read_input() -> str:\n    return ""\n' > "$WORK/p/src/cli.py"
+printf '#!/usr/bin/env bash\nset -u\n\nmain() {\n    :\n}\n\nmain "$@"\n' > "$WORK/p/src/run.sh"
 git -C "$WORK/p" add src
 git -C "$WORK/p" commit -qm init
 
@@ -159,6 +165,81 @@ if [[ "$OUT" != *"REUSE001"* ]]; then
     log_pass "a Rust fn inside an impl is not flagged"
 else
     log_fail "rust method" "REUSE001 on a method: $(printf '%s' "$OUT" | head -3)"
+fi
+
+echo ""
+echo "=== Conventional names are never reported (CR-401) ==="
+
+reuse_silent() { # <relative path> <content> <label>
+    local out
+    out=$(write_file "$WORK/p" "$1" "$2")
+    if [[ "$out" != *"REUSE001"* ]]; then
+        log_pass "$3"
+    else
+        log_fail "$3" "REUSE001 on a conventional name: $(printf '%s' "$out" | head -3)"
+    fi
+}
+
+mkdir -p "$WORK/p/src/cmd/tool"
+reuse_silent src/cmd/tool/main.go 'package main
+
+func main() {
+}
+' "a second Go func main is not reported"
+reuse_silent src/boot.go 'package money
+
+func init() {
+}
+' "a second Go func init is not reported"
+reuse_silent src/other_test.go 'package money
+
+import "testing"
+
+func TestParse(t *testing.T) {
+}
+' "a second Go TestParse is not reported"
+reuse_silent src/bin.rs 'fn main() {
+}
+' "a second Rust fn main is not reported"
+reuse_silent src/tool.py 'def main() -> None:
+    pass
+
+
+def test_slug() -> None:
+    pass
+' "a second Python main and test_slug are not reported"
+reuse_silent src/go.sh '#!/usr/bin/env bash
+set -u
+
+main() {
+    :
+}
+' "a second Bash main is not reported"
+reuse_silent src/entry.ts 'export function main(): void {
+}
+' "a TypeScript main is not reported against a Go main"
+
+reuse_fires src/more.sh '#!/usr/bin/env bash
+set -u
+
+helper() {
+    :
+}
+' src/other.sh:4 "a Bash function named like an existing one names src/other.sh:4"
+reuse_fires src/fixture.go 'package money
+
+func Testdata() string {
+	return ""
+}
+' src/parse_test.go:11 "a Go Testdata, outside the go test family, names src/parse_test.go:11"
+
+MAP=$(python3 "$ROOT_DIR/hooks/lib/reuse_map.py" map "$WORK/p")
+CONVENTIONAL_ROWS=$(printf '%s\n' "$MAP" | awk -F'\t' 'NF == 4 && ($2 == "main" || $2 == "init" || $2 == "TestParse" || $2 == "test_slug")' | wc -l | tr -d ' ')
+ORDINARY_ROWS=$(printf '%s\n' "$MAP" | awk -F'\t' 'NF == 4 && ($2 == "parse_flags" || $2 == "read_input" || $2 == "Testdata")' | wc -l | tr -d ' ')
+if [[ "$CONVENTIONAL_ROWS" == "0" && "$ORDINARY_ROWS" == "3" ]]; then
+    log_pass "the map lists no conventional name and keeps the helpers of the same files"
+else
+    log_fail "conventional names in the map" "conventional rows $CONVENTIONAL_ROWS, ordinary rows $ORDINARY_ROWS"
 fi
 
 echo ""

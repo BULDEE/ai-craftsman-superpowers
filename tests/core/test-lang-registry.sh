@@ -748,4 +748,101 @@ symbol_patterns_refused "$SYMBOL_DIR"
 symbol_patterns_parity "$SYMBOL_DIR"
 rm -rf "$SYMBOL_DIR"
 
+# --- conventional_names has a consumer, and an entry that does not compile is refused ---
+echo ""
+echo "--- conventional_names is read by the reuse map ---"
+# The witness: a scratch language declares `main` conventional, and the map
+# built from that registry keeps both helpers and drops both mains. A test on
+# the compiled rows alone would pass with nothing reading them.
+conventional_fixture() { # <scratch directory>: a registry and a repository
+    mkdir -p "$1/pack" "$1/repo"
+    cat > "$1/pack/pack.yml" <<'YAML'
+name: conv
+version: "1"
+languages:
+  - id: conv
+    extensions: [cv1]
+    symbol_patterns:
+      - '^def[ \t]+([a-z_]+)'
+    conventional_names:
+      - 'main'
+YAML
+    python3 "$ROOT_DIR/hooks/lib/lang_registry.py" "$1/pack/pack.yml" > "$1/registry.tsv" 2>/dev/null
+    printf 'def main\ndef helper\n' > "$1/repo/one.cv1"
+    printf 'def main\ndef helper\n' > "$1/repo/two.cv1"
+    git -C "$1/repo" init -q
+    git -C "$1/repo" add one.cv1 two.cv1
+    git -C "$1/repo" -c user.email=t@example.com -c user.name=t commit -qm init
+}
+
+conventional_names_reach_the_map() { # <scratch directory>
+    local map helpers mains
+    conventional_fixture "$1"
+    map=$(CRAFTSMAN_LANG_REGISTRY="$1/registry.tsv" python3 "$ROOT_DIR/hooks/lib/reuse_map.py" map "$1/repo")
+    helpers=$(printf '%s\n' "$map" | awk -F'\t' 'NF == 4 && $2 == "helper"' | wc -l | tr -d ' ')
+    mains=$(printf '%s\n' "$map" | awk -F'\t' 'NF == 4 && $2 == "main"' | wc -l | tr -d ' ')
+    if [[ "$helpers" == "2" && "$mains" == "0" ]]; then
+        log_pass "conventional_names reaches the reuse map: both helpers mapped, no main"
+    else
+        log_fail "conventional_names is consumed" "helper rows $helpers, main rows $mains"
+    fi
+}
+
+# The languages the real packs declare conventional names for.
+conventional_names_declared() {
+    local declared
+    declared=$(python3 "$ROOT_DIR/hooks/lib/lang_registry.py" "$ROOT_DIR"/packs/*/pack.yml 2>/dev/null \
+        | awk -F'\t' '$2 == "conventional_names" {print $1}' | sort -u | tr '\n' ' ')
+    if [[ "$declared" == "bash go python rust " ]]; then
+        log_pass "the packs declare conventional_names for bash go python rust"
+    else
+        log_fail "conventional_names declared set" "got '${declared}'"
+    fi
+}
+
+conventional_rows() { # <manifest> <value>
+    registry_of "$1" | awk -F'\t' -v value="$2" '$2 == "conventional_names" && $3 == value' | wc -l | tr -d ' '
+}
+
+# An entry Python does not compile is refused by name, and the others still compile.
+conventional_names_refused() { # <scratch directory>
+    local refused
+    cat > "$1/refused.yml" <<'YAML'
+name: fake
+version: "1"
+languages:
+  - id: unclosedconv
+    extensions: [cv2]
+    conventional_names:
+      - '(unclosed'
+      - 'main'
+YAML
+    refused=$(python3 "$ROOT_DIR/hooks/lib/lang_registry.py" "$1/refused.yml" 2>&1 >/dev/null)
+    if [[ "$refused" == *"conventional_names '(unclosed'"* \
+        && "$(conventional_rows "$1/refused.yml" '(unclosed')" == "0" \
+        && "$(conventional_rows "$1/refused.yml" main)" == "1" ]]; then
+        log_pass "a conventional name that does not compile is refused, by name, and the others compile"
+    else
+        log_fail "bad conventional names" "stderr='$refused' rows: $(registry_of "$1/refused.yml")"
+    fi
+}
+
+# The fallback reader compiles the refusal manifest as PyYAML does, where both run.
+conventional_names_parity() { # <scratch directory holding refused.yml>
+    python3 -c "import yaml" 2>/dev/null || return 0
+    PYTHONPATH="$NOYAML_DIR" python3 -c "import yaml" 2>/dev/null && return 0
+    if [[ "$(registry_of "$1/refused.yml")" == "$(registry_without_pyyaml "$1/refused.yml")" ]]; then
+        log_pass "the refused conventional names compile identically without PyYAML"
+    else
+        log_fail "conventional_names parity" "the fallback reader compiles the refusal manifest differently"
+    fi
+}
+
+CONV_DIR=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-conv-cap.XXXXXX")
+conventional_names_reach_the_map "$CONV_DIR"
+conventional_names_declared
+conventional_names_refused "$CONV_DIR"
+conventional_names_parity "$CONV_DIR"
+rm -rf "$CONV_DIR"
+
 test_summary

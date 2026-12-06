@@ -17,6 +17,10 @@ files of the languages whose pack declares `symbol_patterns`, read with
 
 A pattern is POSIX ERE where `\t` stands for a tab (docs/creating-packs.md):
 grep reads it once the two characters are replaced, Python reads it as is.
+
+A name the language makes conventional (its pack's `conventional_names`,
+matched whole against the raw name: `main`, `Test([^a-z].*)?`) is left out on
+both sides: never a new declaration, never the existing copy.
 A failure prints nothing and exits 0: no map is not a finding.
 """
 
@@ -95,16 +99,27 @@ def _grep_arguments(language: str) -> list:
     return arguments + ["--"] + pathspecs
 
 
+def conventional(language: str) -> list:
+    """The compiled names the language makes conventional."""
+    return [re.compile(entry) for entry in lang_registry_read.conventional_names(language)]
+
+
+def is_conventional(name: str, matchers: list) -> bool:
+    return any(matcher.fullmatch(name) for matcher in matchers)
+
+
 def _language_entries(root: str, language: str) -> list:
-    """(normalized, name, path, line) per declaration git grep finds."""
+    """(normalized, name, path, line) per declaration git grep finds, the
+    names the language makes conventional left out."""
     compiled = [re.compile(pattern) for pattern in lang_registry_read.symbol_patterns(language)]
+    matchers = conventional(language)
     output = _git(root, _grep_arguments(language)).stdout
     entries = []
     for record in output.splitlines():
         path, _, rest = record.partition("\0")
         number, _, content = rest.partition("\0")
         name = _name_on_line(content, compiled)
-        if name and number.isdigit():
+        if name and number.isdigit() and not is_conventional(name, matchers):
             entries.append((normalize(name), name, path, int(number)))
     return entries
 
@@ -128,6 +143,11 @@ def _new_declarations(root: str, relative: str, patterns: list) -> list:
     return [(line, name) for line, name in current if name not in committed]
 
 
+def _unconventional(declarations: list, language: str) -> list:
+    matchers = conventional(language)
+    return [(line, name) for line, name in declarations if not is_conventional(name, matchers)]
+
+
 def _duplicates(declarations: list, entries: list, relative: str) -> list:
     first = {}
     for normalized, name, path, line in entries:
@@ -143,12 +163,13 @@ def _duplicates(declarations: list, entries: list, relative: str) -> list:
 
 def check(path: str) -> list:
     absolute = os.path.realpath(path)
-    patterns = lang_registry_read.symbol_patterns(lang_registry_read.language_for_path(absolute))
+    language = lang_registry_read.language_for_path(absolute)
+    patterns = lang_registry_read.symbol_patterns(language)
     root = repository_root(absolute) if patterns else ""
     if not root:
         return []
     relative = os.path.relpath(absolute, root)
-    declarations = _new_declarations(root, relative, patterns)
+    declarations = _unconventional(_new_declarations(root, relative, patterns), language)
     if not declarations:
         return []
     return _duplicates(declarations, build_map(root), relative)

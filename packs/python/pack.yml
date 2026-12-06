@@ -57,6 +57,12 @@ languages:
     # another function.
     symbol_patterns:
       - '^(async[ \t]+)?def[ \t]+([A-Za-z_][A-Za-z0-9_]*)'
+    # A script's `main` is its entry point, run and never reused as a helper.
+    # pytest collects module-level `test_` functions by name. Neither is a
+    # duplicate to merge, so the reuse map leaves them out.
+    conventional_names:
+      - 'main'
+      - 'test_.*'
     # No metrics_dialect: the engine extracts structural metrics from
     # brace-delimited sources only (c-like, php-like). Measuring an
     # indentation-based language with a brace scanner reports zero nesting

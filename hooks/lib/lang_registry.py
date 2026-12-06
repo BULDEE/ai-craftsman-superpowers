@@ -52,6 +52,13 @@ LIST_CAPABILITIES = (
     # hooks/lib/reuse_map.py, which warns (REUSE001) when a write declares a
     # name the project already holds. Dialect checked in _index_symbol_patterns.
     "symbol_patterns",
+    # A Python regular expression matched with re.fullmatch against the raw
+    # name a symbol pattern captured, case-sensitive: a name the language or
+    # its test runner makes every file declare (`main`, `Test([^a-z].*)?`).
+    # Read by hooks/lib/reuse_map.py, which leaves such a name out of both the
+    # new declarations and the map. Only Python reads it, so only
+    # re.compile is checked (_index_conventional_names).
+    "conventional_names",
     "supersedes",  # <tool>=<RULE>,... see precedence_defers in precedence.sh
 )
 
@@ -313,16 +320,24 @@ class _Indexer:
         value = entry[capability]
         if capability == "supersedes":
             self._index_supersedes(lang_id, entry)
-        elif capability == "symbol_patterns":
-            self._index_symbol_patterns(lang_id, value)
-        elif capability in LIST_CAPABILITIES:
+            return
+        checked = self._checked_indexers().get(capability)
+        if checked:
+            checked(lang_id, value)
+            return
+        if capability in LIST_CAPABILITIES:
             self._index_list(lang_id, capability, value)
-        elif capability == "literal_syntax":
-            self._index_literal_syntax(lang_id, str(value).strip())
-        elif capability == "debt_function_lines":
-            self._index_debt_limit(lang_id, value)
-        else:
-            _emit(lang_id, capability, str(value).strip(), self._pack_dir)
+            return
+        _emit(lang_id, capability, str(value).strip(), self._pack_dir)
+
+    def _checked_indexers(self) -> dict:
+        """The capabilities whose values are checked before they compile."""
+        return {
+            "symbol_patterns": self._index_symbol_patterns,
+            "conventional_names": self._index_conventional_names,
+            "literal_syntax": self._index_literal_syntax,
+            "debt_function_lines": self._index_debt_limit,
+        }
 
     def _index_symbol_patterns(self, lang_id: str, value: object) -> None:
         """A pattern the two consumers would read differently, or one with no
@@ -338,6 +353,20 @@ class _Indexer:
                 continue
             _emit(lang_id, "symbol_patterns", pattern, self._pack_dir)
 
+    def _index_conventional_names(self, lang_id: str, value: object) -> None:
+        """An entry Python does not compile is refused by name: the reuse map
+        would otherwise lose the whole map to one bad pattern."""
+        for entry in (str(item).strip() for item in _as_list(value)):
+            try:
+                re.compile(entry)
+            except re.error as error:
+                sys.stderr.write(
+                    f"craftsman: '{lang_id}' declares conventional_names '{entry}', "
+                    f"which does not compile ({error}); entry ignored\n"
+                )
+                continue
+            _emit(lang_id, "conventional_names", entry, self._pack_dir)
+
     def _index_debt_limit(self, lang_id: str, value: object) -> None:
         """A limit that is not a whole number above zero is refused: the gate
         would compare every function against a threshold that means nothing."""
@@ -350,10 +379,11 @@ class _Indexer:
             return
         _emit(lang_id, "debt_function_lines", text, self._pack_dir)
 
-    def _index_literal_syntax(self, lang_id: str, value: str) -> None:
+    def _index_literal_syntax(self, lang_id: str, declared: object) -> None:
         """A grammar this engine does not know is refused, not passed along:
         the ratchet would measure the file raw and never say so, which is the
         silence the rule against extension literals exists to prevent."""
+        value = str(declared).strip()
         if value not in KNOWN_LITERAL_SYNTAXES:
             sys.stderr.write(
                 f"craftsman: '{lang_id}' declares literal_syntax '{value}', which this "
