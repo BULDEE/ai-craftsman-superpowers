@@ -28,6 +28,12 @@ REPORT="$ROOT_DIR/hooks/lib/acceptance_report.py"
 DB="$WORK/data/metrics.db"
 ( source "$ROOT_DIR/hooks/lib/metrics-db.sh"; metrics_init ) >/dev/null 2>&1
 HASH="$( cd "$WORK" && bash -c "source '$ROOT_DIR/hooks/lib/metrics-db.sh'; metrics_project_hash" )"
+MAIN_HASH="$HASH"
+# The shipped gap list holds an open entry, which overlaps every window. Every
+# section reads an empty list unless it names one, so its output does not move
+# with today's date.
+printf '[]\n' > "$WORK/no-gaps.json"
+export CRAFTSMAN_RECORDING_GAPS="$WORK/no-gaps.json"
 
 # rows <table> <count> <rule> <action or severity> [pattern] [age in days]
 # One INSERT per group through the parameterised helper, however many rows.
@@ -257,5 +263,122 @@ if echo "$open_out" | grep -q "^  PHP00[56]: [0-9]* advisory"; then
 else
     log_pass "an open row is an outcome: its rule is not listed as silent"
 fi
+
+# --- A window inside a recording gap (#207) -----------------------------------
+#
+# The loop wrote its rows wrong for whole periods: outcomes recounted, or never
+# written at all. A rule whose outcomes all come from such a period is judged
+# on nothing, so it gets no proposal, and the report names the period.
+
+# day_ago <days>: the UTC day that many days before today, SQLite's clock.
+day_ago() {
+    python3 -c "import datetime, sys; print(datetime.datetime.now(datetime.timezone.utc).date() - datetime.timedelta(days=int(sys.argv[1])))" "$1"
+}
+
+# gaps <file> <affects> <start offset days> <end offset days|open>
+gaps() {
+    local file="$1" affects="$2" start end="null"
+    start="\"$(day_ago "$3")\""
+    [[ "$4" == "open" ]] || end="\"$(day_ago "$4")\""
+    printf '[{"start": %s, "end": %s, "affects": "%s", "reference": "CR-TEST, #999"}]\n' \
+        "$start" "$end" "$affects" > "$file"
+}
+
+# gap_project <age in days>: 2 fixed, 30 ignored, 40 blocking GAP001, in $HASH.
+gap_project() {
+    rows corrections 2  GAP001 fixed    "src/**/*.php" "$1"
+    rows corrections 30 GAP001 ignored  "src/**/*.php" "$1"
+    rows violations  40 GAP001 critical "src/**/*.php" "$1"
+}
+
+HASH="gap-inside";  gap_project 7
+HASH="gap-outside"; gap_project 2
+gaps "$WORK/blocking-gap.json" blocking 10 5
+gaps "$WORK/recount-gap.json" ignored-recount 10 5
+gaps "$WORK/advisory-gap.json" advisory 10 5
+gaps "$WORK/open-gap.json" blocking 10 open
+
+inside_out="$(CRAFTSMAN_RECORDING_GAPS="$WORK/blocking-gap.json" python3 "$REPORT" "$DB" gap-inside 30)"
+assert_contains "a blocking rule whose outcomes all lie in a blocking gap is withheld, and says why" "$inside_out" \
+    "  GAP001: 32 outcomes, all inside a recording gap that affects this rule, no proposal"
+if echo "$inside_out" | grep -q "^    GAP001: warn"; then
+    log_fail "and is not proposed" "$(echo "$inside_out" | grep 'GAP001: warn')"
+else
+    log_pass "and is not proposed"
+fi
+
+outside_out="$(CRAFTSMAN_RECORDING_GAPS="$WORK/blocking-gap.json" python3 "$REPORT" "$DB" gap-outside 30)"
+assert_contains "the same rows after the gap closed get their proposal" "$outside_out" "    GAP001: warn"
+if echo "$outside_out" | grep -q "all inside a recording gap"; then
+    log_fail "and no gap withholds them" "$(echo "$outside_out" | grep 'all inside')"
+else
+    log_pass "and no gap withholds them"
+fi
+
+recount_out="$(CRAFTSMAN_RECORDING_GAPS="$WORK/recount-gap.json" python3 "$REPORT" "$DB" gap-inside 30)"
+assert_contains "a recount gap does not reach the fixed rows, so the rule is still proposed" "$recount_out" "    GAP001: warn"
+advisory_out="$(CRAFTSMAN_RECORDING_GAPS="$WORK/advisory-gap.json" python3 "$REPORT" "$DB" gap-inside 30)"
+assert_contains "an advisory gap does not reach a blocking rule, so the rule is still proposed" "$advisory_out" "    GAP001: warn"
+
+gap_start="$(day_ago 10)"; gap_end="$(day_ago 5)"; trusted="$(day_ago 4)"
+after_overall="$(echo "$inside_out" | grep -A2 '^overall acceptance:' | tail -2)"
+expected_lines="recording gap in the window, $gap_start to $gap_end: blocking outcome missing, a finding refused before the write left no outcome (CR-TEST, #999)
+figures trusted from: $trusted"
+if [[ "$after_overall" == "$expected_lines" ]]; then
+    log_pass "the gap and the day the figures can be trusted from follow the overall acceptance"
+else
+    log_fail "the gap and the day the figures can be trusted from follow the overall acceptance" "$after_overall"
+fi
+
+open_gap_out="$(CRAFTSMAN_RECORDING_GAPS="$WORK/open-gap.json" python3 "$REPORT" "$DB" gap-inside 30)"
+assert_contains "a gap no release has closed yet trusts no figure" "$open_gap_out" \
+    "figures trusted from: none yet, a recording gap in the window is not closed"
+assert_contains "and its period says it is not closed" "$open_gap_out" \
+    "recording gap in the window, since $gap_start, not closed yet: blocking outcome missing"
+
+# --- A window clear of every gap ----------------------------------------------
+gaps "$WORK/old-gap.json" blocking 500 400
+clear_empty="$(python3 "$REPORT" "$DB" "$MAIN_HASH" 30)"
+clear_old="$(CRAFTSMAN_RECORDING_GAPS="$WORK/old-gap.json" python3 "$REPORT" "$DB" "$MAIN_HASH" 30)"
+if [[ "$clear_empty" == "$clear_old" ]] && ! echo "$clear_old" | grep -q "^recording gap\|^figures trusted from"; then
+    log_pass "a gap that ended before the window changes nothing in the report"
+else
+    log_fail "a gap that ended before the window changes nothing in the report" "$(diff <(echo "$clear_empty") <(echo "$clear_old"))"
+fi
+
+# --- The shipped list -----------------------------------------------------------
+#
+# The consumer loading the real artefact: a window reaching back to 2026-09-11
+# overlaps all four declared gaps.
+since_first="$(python3 -c "import datetime; print((datetime.datetime.now(datetime.timezone.utc).date() - datetime.date(2026, 9, 13)).days + 2)")"
+shipped_out="$(CRAFTSMAN_RECORDING_GAPS= python3 "$REPORT" "$DB" "$MAIN_HASH" "$since_first")"
+shipped_lines="$(echo "$shipped_out" | grep '^recording gap in the window')"
+if [[ "$(echo "$shipped_lines" | grep -c .)" == "4" ]]; then
+    log_pass "the shipped list names its four gaps over a window that overlaps them all"
+else
+    log_fail "the shipped list names its four gaps over a window that overlaps them all" "$shipped_out"
+fi
+for reference in "#68" "CR-300" "#151" "#205"; do
+    assert_contains "the shipped gaps carry $reference" "$shipped_lines" "$reference"
+done
+
+# --- An unreadable list is not a clean list -----------------------------------
+printf '[{"start": null, "end": null, "affects": "everything", "reference": "#1"}]\n' > "$WORK/bad-gaps.json"
+for gap_list in "$WORK/bad-gaps.json" "$WORK/absent-gaps.json"; do
+    unreadable_out="$(CRAFTSMAN_RECORDING_GAPS="$gap_list" python3 "$REPORT" "$DB" "$MAIN_HASH" 30)"; unreadable_rc=$?
+    if [[ "$unreadable_rc" == "0" ]] \
+        && echo "$unreadable_out" | grep -qF "recording gaps: the declared list at $gap_list could not be read, no relaxation is proposed" \
+        && echo "$unreadable_out" | grep -qF "proposed relaxations: none, the recording gap list could not be read" \
+        && ! echo "$unreadable_out" | grep -q "^    PHP002: warn"; then
+        log_pass "a list that cannot be read proposes nothing and says so, rc 0 ($(basename "$gap_list"))"
+    else
+        log_fail "a list that cannot be read proposes nothing and says so, rc 0 ($(basename "$gap_list"))" "rc=$unreadable_rc: $unreadable_out"
+    fi
+done
+
+ACCEPTANCE_DOC="$(cat "$ROOT_DIR/skills/metrics/references/acceptance.md")"
+assert_contains "the reference page explains the gap lines" "$ACCEPTANCE_DOC" "recording gap in the window"
+assert_contains "and the day the figures can be trusted from" "$ACCEPTANCE_DOC" "figures trusted from"
+assert_contains "and where a gap is declared" "$ACCEPTANCE_DOC" "recording-gaps.json"
 
 test_summary

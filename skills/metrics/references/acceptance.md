@@ -15,6 +15,23 @@ session ends with it still showing, so the ones left come from `no_outcome` or
 unregistered rules, sessions not ended yet, or findings recorded before that.
 An `open` row never feeds a proposal: its rule is already advisory.
 
+**Recording gaps.** For whole periods the loop wrote its rows wrong. A line
+`recording gap in the window, <period>: <what was affected> (<reference>)`,
+right after the overall acceptance, names each declared gap the window
+overlaps: an `ignored` recount, a blocking or an advisory finding that left no
+outcome, a warning not recorded `open`. The line `figures trusted from: <day>`
+follows them: the day after the last gap closed, or `none yet` while one is
+still open. A rule whose `fixed` and `ignored` rows all lie inside gaps that
+affect it (a recount gap reaches any rule's `ignored` rows, a blocking gap a
+blocking rule, an advisory gap an advisory rule) gets no proposal and the line
+`all inside a recording gap that affects this rule, no proposal`. A recount is
+different: there the rows exist but outnumber the findings, here the rows
+cannot be trusted at all. Say which of the two it is. The gaps are declared in
+`hooks/lib/recording-gaps.json`, one entry each. An open gap has
+`"end": null`, and the release that ships its fix writes that release's date
+in its place. A list that cannot be read proposes no relaxation at all, and
+the report says so.
+
 **Report the proposals; do not apply them.** A relaxation is a decision the
 user records as a `decision:` line in the owning manifest (see
 `packs/python/pack.yml` for the vocabulary), with the measured rate and the
