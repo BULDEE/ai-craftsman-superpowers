@@ -196,17 +196,21 @@ def _bindings(scope: ast.AST) -> dict[str, ast.expr]:
     return bound
 
 
+def _spliced_sql_call(node: ast.AST, bound: dict[str, ast.expr]) -> bool:
+    if not (isinstance(node, ast.Call) and node.args and _callee(node) in _SQL_SINKS):
+        return False
+    query = node.args[0]
+    if isinstance(query, ast.Name):
+        query = bound.get(query.id, query)
+    return _assembled_sql(query)
+
+
 def check_sec003(tree: ast.Module) -> list[str]:
     """A database call fed SQL with a value spliced in, directly or by a name."""
     for scope in _scopes(tree):
         bound = _bindings(scope)
         for node in ast.walk(scope):
-            if not (isinstance(node, ast.Call) and node.args and _callee(node) in _SQL_SINKS):
-                continue
-            query = node.args[0]
-            if isinstance(query, ast.Name):
-                query = bound.get(query.id, query)
-            if _assembled_sql(query):
+            if _spliced_sql_call(node, bound):
                 return [f"line {node.lineno}: SQL built by f-string, %, + or .format"
                         " - bind the values as parameters"]
     return []
@@ -303,11 +307,14 @@ def check_syntax(path: str) -> int:
         )
         return 3
     except (OSError, UnicodeError) as error:
-        detail = getattr(error, "strerror", None) or str(error)
-        detail = " ".join(detail.splitlines())
-        print(f"line 0: Python source cannot be read: {detail}")
+        print(f"line 0: Python source cannot be read: {_read_failure(error)}")
         return 4
     return 0
+
+
+def _read_failure(error: Exception) -> str:
+    detail = getattr(error, "strerror", None) or str(error)
+    return " ".join(detail.splitlines())
 
 
 def _print_checks(tree: ast.Module | None) -> None:
@@ -327,15 +334,21 @@ def _short_names_in(path: str) -> list:
         return []
 
 
+def _parses(path: str) -> bool:
+    """True when the file parses; otherwise PY008's line is printed."""
+    with contextlib.redirect_stdout(io.StringIO()) as verdict:
+        status = check_syntax(path)
+    if status != 0:
+        print(f"PY008|{verdict.getvalue().strip()}")
+    return status == 0
+
+
 def run_pack(path: str) -> int:
     """Every Python rule in one interpreter start (#155): PY008 first, and on a
     file that does not parse, PY008 alone, as the validator did with two
     processes. Then PY001 from python_names and every AST check, each line
     prefixed with its rule."""
-    with contextlib.redirect_stdout(io.StringIO()) as verdict:
-        status = check_syntax(path)
-    if status != 0:
-        print(f"PY008|{verdict.getvalue().strip()}")
+    if not _parses(path):
         return 0
     tree = _parse(path)
     if tree is None:
@@ -347,26 +360,36 @@ def run_pack(path: str) -> int:
     return 0
 
 
-def main(argv: list[str]) -> int:
-    if len(argv) != 3:
-        print(f"usage: {argv[0]} <syntax|pack|all|{'|'.join(CHECKS)}> <file>", file=sys.stderr)
-        return 2
-    if argv[1] == "syntax":
-        return check_syntax(argv[2])
-    if argv[1] == "pack":
-        return run_pack(argv[2])
-    if argv[1] == "all":
-        _print_checks(_parse(argv[2]))
-        return 0
-    if argv[1] not in CHECKS:
-        print(f"usage: {argv[0]} <syntax|pack|all|{'|'.join(CHECKS)}> <file>", file=sys.stderr)
-        return 2
-    tree = _parse(argv[2])
+def _usage(program: str) -> int:
+    print(f"usage: {program} <syntax|pack|all|{'|'.join(CHECKS)}> <file>", file=sys.stderr)
+    return 2
+
+
+def _run_all(path: str) -> int:
+    _print_checks(_parse(path))
+    return 0
+
+
+def _run_one(check: str, path: str) -> int:
+    tree = _parse(path)
     if tree is None:
         return 0
-    for message in CHECKS[argv[1]](tree):
+    for message in CHECKS[check](tree):
         print(message)
     return 0
+
+
+MODES = {"syntax": check_syntax, "pack": run_pack, "all": _run_all}
+
+
+def main(argv: list[str]) -> int:
+    if len(argv) != 3:
+        return _usage(argv[0])
+    if argv[1] in MODES:
+        return MODES[argv[1]](argv[2])
+    if argv[1] not in CHECKS:
+        return _usage(argv[0])
+    return _run_one(argv[1], argv[2])
 
 
 if __name__ == "__main__":
