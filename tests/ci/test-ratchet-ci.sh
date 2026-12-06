@@ -202,4 +202,87 @@ rm -rf "$SUB"
 cd "$PREV_PWD"
 rm -rf "$WORK"
 
+# =============================================================================
+# CR-403: a pipeline run leaves the tracked mark byte-identical.
+#
+# `check` writes a row for a file it has never seen (born clean) and moves the
+# row of a renamed one. Run by the pipeline on the checkout's own baseline,
+# that rewrote the tracked mark at every factory gate pass, and a builder who
+# did not restore it by hand committed rows nobody reviewed. The case above
+# only holds a regression, which `check` never writes, so it passed all along.
+# =============================================================================
+echo ""
+echo "=== CR-403: a pipeline run writes nothing into the tracked mark ==="
+
+CHECKOUT=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-ratchet-ci-ro.XXXXXX")
+mkdir -p "$CHECKOUT/src"
+printf 'v: 4\nstrictness: strict\nstack: symfony\n' > "$CHECKOUT/.craft-config.yml"
+cat > "$CHECKOUT/src/Fell.php" <<'PHP'
+<?php
+declare(strict_types=1);
+final class Fell {
+    private function __construct() {}
+    public function tangle(int $value): int {
+        if ($value) { if ($value > 1) { if ($value > 2) { return 2; } } }
+        return 0;
+    }
+}
+PHP
+cat > "$CHECKOUT/src/Moved.php" <<'PHP'
+<?php
+declare(strict_types=1);
+final class Moved {
+    private function __construct() {}
+}
+PHP
+( cd "$CHECKOUT" && git init -q && python3 "$ROOT_DIR/hooks/lib/ratchet.py" init src >/dev/null \
+    && git add -A && git -c user.email=t@t -c user.name=t commit -qm base )
+BASE_SHA=$(git -C "$CHECKOUT" rev-parse HEAD)
+cat > "$CHECKOUT/src/Fell.php" <<'PHP'
+<?php
+declare(strict_types=1);
+final class Fell {
+    private function __construct() {}
+}
+PHP
+cat > "$CHECKOUT/src/Fresh.php" <<'PHP'
+<?php
+declare(strict_types=1);
+final class Fresh {
+    private function __construct() {}
+}
+PHP
+git -C "$CHECKOUT" mv src/Moved.php src/Renamed.php
+cp "$CHECKOUT/.craftsman-baseline.json" "$CHECKOUT/mark.before"
+
+CHANGED_CODE=0
+CHANGED_OUT=$(cd "$CHECKOUT" && run_with_timeout 60 bash "$ROOT_DIR/ci/craftsman-ci.sh" --changed-only --base "$BASE_SHA" 2>&1) || CHANGED_CODE=$?
+if printf '%s' "$CHANGED_OUT" | grep -q "in 3 file(s)"; then
+    log_pass "the pipeline judged the three changed files (control: the run reached them)"
+else
+    log_fail "the pipeline did not judge the three changed files" "exit=$CHANGED_CODE $(printf '%s' "$CHANGED_OUT" | tail -3)"
+fi
+if cmp -s "$CHECKOUT/mark.before" "$CHECKOUT/.craftsman-baseline.json"; then
+    log_pass "a --changed-only run on a new, a fallen and a renamed file leaves the mark byte-identical"
+else
+    log_fail "the pipeline rewrote the tracked mark" \
+        "$(diff "$CHECKOUT/mark.before" "$CHECKOUT/.craftsman-baseline.json" | grep '^[<>]' | cut -c1-120)"
+fi
+if [[ -z "$(git -C "$CHECKOUT" status --porcelain -- .craftsman-baseline.json)" ]]; then
+    log_pass "git status shows the mark unmodified after the run"
+else
+    log_fail "git status shows the mark modified" "$(git -C "$CHECKOUT" status --porcelain -- .craftsman-baseline.json)"
+fi
+
+cp "$CHECKOUT/mark.before" "$CHECKOUT/.craftsman-baseline.json"
+PATH_CODE=0
+( cd "$CHECKOUT" && run_with_timeout 60 bash "$ROOT_DIR/ci/craftsman-ci.sh" src/ >/dev/null 2>&1 ) || PATH_CODE=$?
+if cmp -s "$CHECKOUT/mark.before" "$CHECKOUT/.craftsman-baseline.json"; then
+    log_pass "a run on a path leaves the mark byte-identical too"
+else
+    log_fail "a run on src/ rewrote the tracked mark (exit=$PATH_CODE)" \
+        "$(diff "$CHECKOUT/mark.before" "$CHECKOUT/.craftsman-baseline.json" | grep '^[<>]' | cut -c1-120)"
+fi
+rm -rf "$CHECKOUT"
+
 test_summary
