@@ -45,6 +45,8 @@ unset CRAFTSMAN_DISABLED_HOOKS CRAFTSMAN_HOOK_PROFILE CRAFTSMAN_HOOK_DRY_RUN
 TESTS_PASSED=0
 TESTS_FAILED=0
 TESTS_SKIPPED=0
+# "<label>: <what>: <why>" for every part a subtest reported it did not run.
+NOT_RUN_ITEMS=()
 
 # Options
 VERBOSE=false
@@ -113,6 +115,20 @@ run_with_timeout() {
     portable_timeout "$@"
 }
 
+# record_not_run "<label>" "<file>" - what a subtest reported through
+# log_not_run (tests/lib/test-helpers.sh). Printed inside a subtest, NOT RUN
+# went to an output discarded on success, and the suite read Skipped: 0 while
+# a comparison never executed. Each line is a skip, kept for the summary.
+record_not_run() {
+    local label="$1" file="$2" line
+    while IFS= read -r line; do
+        [[ -n "$line" ]] || continue
+        log_skip "$label: $line"
+        NOT_RUN_ITEMS+=("$label: $line")
+    done < "$file"
+    rm -f "$file"
+}
+
 # run_subtest "<label>" "<path to test script>"
 #
 # Every wrapper used to run its subtest with output discarded and, on failure,
@@ -128,13 +144,15 @@ run_subtest() {
         return 0
     fi
 
-    local out status=0
+    local out notrun status=0
     out=$(mktemp)
+    notrun=$(mktemp)
     # A suite that hangs is worse than one that fails: nobody waits it out, so
     # it gets killed and the run reports nothing at all. tests/ci/test-ratchet-ci.sh
     # was observed spawning craftsman-ci.sh recursively and never returning.
     # 300s is well past the slowest honest subtest (craftsman-ci, ~75s).
-    run_with_timeout "${SUBTEST_TIMEOUT:-300}" bash "$script" > "$out" 2>&1 || status=$?
+    CRAFTSMAN_NOT_RUN_FILE="$notrun" run_with_timeout "${SUBTEST_TIMEOUT:-300}" bash "$script" > "$out" 2>&1 || status=$?
+    record_not_run "$label" "$notrun"
 
     if [[ $status -eq 0 ]]; then
         log_pass "$label"
@@ -684,6 +702,7 @@ test_session_metrics() {
     run_subtest "Runner integrity tests pass" "$SCRIPT_DIR/core/test-runner-integrity.sh" || true
     run_subtest "External pack gating tests pass" "$SCRIPT_DIR/core/test-external-packs.sh" || true
     run_subtest "Language registry tests pass" "$SCRIPT_DIR/core/test-lang-registry.sh" || true
+    run_subtest "The manifest reader parity gate decides once" "$SCRIPT_DIR/core/test-yaml-parity-gate.sh" || true
     run_subtest "JavaScript gets the craftsman rules" "$SCRIPT_DIR/core/test-javascript-coverage.sh" || true
     run_subtest "SEC001 knows today's credential shapes" "$SCRIPT_DIR/core/test-secret-shapes.sh" || true
     run_subtest "The agent cannot switch git hooks off" "$SCRIPT_DIR/core/test-git-bypass-guard.sh" || true
@@ -832,6 +851,21 @@ test_dogfood() {
 }
 
 # Main test runner
+print_summary() {
+    echo ""
+    echo "=================================================="
+    echo " Test Summary"
+    echo "=================================================="
+    echo -e " ${GREEN}Passed:${NC}  $TESTS_PASSED"
+    echo -e " ${RED}Failed:${NC}  $TESTS_FAILED"
+    echo -e " ${YELLOW}Skipped:${NC} $TESTS_SKIPPED"
+    local item
+    for item in ${NOT_RUN_ITEMS[@]+"${NOT_RUN_ITEMS[@]}"}; do
+        echo -e " ${YELLOW}Not run:${NC} $item"
+    done
+    echo "=================================================="
+}
+
 main() {
     echo "=================================================="
     echo " AI Craftsman Superpowers - Test Suite"
@@ -947,15 +981,7 @@ main() {
         test_dogfood
     fi
 
-    # Summary
-    echo ""
-    echo "=================================================="
-    echo " Test Summary"
-    echo "=================================================="
-    echo -e " ${GREEN}Passed:${NC}  $TESTS_PASSED"
-    echo -e " ${RED}Failed:${NC}  $TESTS_FAILED"
-    echo -e " ${YELLOW}Skipped:${NC} $TESTS_SKIPPED"
-    echo "=================================================="
+    print_summary
 
     if [[ $TESTS_FAILED -gt 0 ]]; then
         echo ""
@@ -968,4 +994,9 @@ main() {
     fi
 }
 
-main
+
+# Sourced, the runner only defines its functions, so a test can drive
+# run_subtest and print_summary on a scratch subtest.
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+    main
+fi
