@@ -120,11 +120,13 @@ echo "=== The metrics skill leaves the directory to the helper ==="
 # The skill used to spell `"$PWD/.claude/skills"` with a note for Codex and
 # none for Grok, so the model picked the directory per host. A command line
 # that names a host directory again is that guess coming back.
-hardcoded() { grep -nE 'instincts (approve|review|promote)[^`]*\.(claude|agents|grok)/skills' "$1"; }
-if ! hardcoded "$ROOT_DIR/skills/metrics/SKILL.md" >/dev/null; then
+hardcoded() { grep -nE 'instincts (approve|review|promote)[^`]*\.(claude|agents|grok)/skills' "$@"; }
+# The instinct review moved to references/instincts.md (CR-395): both files are read.
+METRICS_SKILL_FILES=("$ROOT_DIR/skills/metrics/SKILL.md" "$ROOT_DIR/skills/metrics/references/instincts.md")
+if ! hardcoded "${METRICS_SKILL_FILES[@]}" >/dev/null; then
     log_pass "no instincts command in the metrics skill names a host's skills directory"
 else
-    log_fail "the metrics skill names a host directory" "$(hardcoded "$ROOT_DIR/skills/metrics/SKILL.md")"
+    log_fail "the metrics skill names a host directory" "$(hardcoded "${METRICS_SKILL_FILES[@]}")"
 fi
 printf 'bash x instincts approve <id> "$PWD/.claude/skills"\n' > "$WORK/guessing.md"
 if hardcoded "$WORK/guessing.md" >/dev/null; then
