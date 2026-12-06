@@ -22,7 +22,7 @@ import json
 import re
 from pathlib import Path
 
-from . import registry
+from . import markers, registry
 from .base import PLUGIN_ROOT, STATE_DIRNAME, git, run_long, write_atomically, write_json
 
 CI_TIMEOUT = 900
@@ -33,6 +33,7 @@ RULE_FILES = ('.craft-rules.yml', '.craft-config.yml')
 # Spelled in two parts: written whole, this file would count as carrying one.
 IGNORE_MARKER = 'craftsman-' + 'ignore'
 LOG_TAIL = 60
+MARKER_CAPABILITIES = ('empty_run_markers', 'test_skip_markers')
 TEST_PATH = re.compile(r'(^|/)(tests?|specs?|__tests__)(/|$)|(test|spec)[^/]*$', re.IGNORECASE)
 
 
@@ -89,21 +90,36 @@ def rules_engine(worktree: str, base: str) -> dict:
             'warnings': [finding for finding in findings if finding.get('severity') == 'warning'], 'error': ''}
 
 
-def _compile(expression: str) -> object:
-    """A pack's marker as a pattern, None when Python cannot read it."""
+def _refusal(expression: str) -> str:
+    """Why the gate cannot read this pack marker, '' when it can."""
     try:
-        return re.compile(expression)
-    except re.error:
-        return None
+        markers.compile_marker(expression)
+    except markers.UnreadableMarker as refused:
+        return str(refused)
+    return ''
 
 
-def _compile_all(expressions: list[str]) -> list:
-    return [pattern for pattern in map(_compile, expressions) if pattern is not None]
+def _readable(expressions: list[str]) -> list:
+    """The markers the gate can read. Each refused one fails the gate through `unreadable_markers`."""
+    return [markers.compile_marker(expression) for expression in expressions if not _refusal(expression)]
+
+
+def _refusals(capability: str) -> list[str]:
+    lines = []
+    for language, expressions in registry.capability_by_language(capability).items():
+        lines += [f'{registry.pack_of(language)} {language} {capability}: `{expression}`: {_refusal(expression)}'
+                  for expression in expressions if _refusal(expression)]
+    return lines
+
+
+def unreadable_markers() -> list[str]:
+    """One line per pack marker the gate cannot read: none is dropped without a word."""
+    return [line for capability in MARKER_CAPABILITIES for line in _refusals(capability)]
 
 
 def _empty_run(output: str) -> str:
     """The line that says a green run executed no test, '' when it ran some."""
-    patterns = _compile_all(registry.capability('empty_run_markers'))
+    patterns = _readable(registry.capability('empty_run_markers'))
     for line in output.splitlines():
         if any(pattern.search(line) for pattern in patterns):
             return line.strip()
@@ -138,7 +154,7 @@ def _added_lines(worktree: str, base: str) -> list[tuple]:
 def skip_markers() -> dict:
     """{language: compiled patterns} for what a skipped test looks like, from the packs' manifests."""
     declared = registry.capability_by_language('test_skip_markers')
-    return {language: _compile_all(markers) for language, markers in declared.items()}
+    return {language: _readable(expressions) for language, expressions in declared.items()}
 
 
 def tests_touched(worktree: str, base: str, changes: list[tuple]) -> dict:
@@ -167,6 +183,7 @@ def _signature(result: dict) -> str:
         parts.append('rules-engine-no-verdict')
     if result['no_checks']:
         parts.append('no-checks')
+    parts += [f'unreadable-marker {line}' for line in sorted(result['markers'])]
     return hashlib.sha1('\n'.join(parts).encode()).hexdigest()[:12] if parts else ''
 
 
@@ -178,13 +195,15 @@ def evaluate(worktree: str, config: dict) -> dict:
         'files': [path for _, path, _ in changes],
         'lines_changed': lines_changed(worktree, base),
         'protected': protected_hits(changes, config),
+        'markers': unreadable_markers(),
         'rules': rules_engine(worktree, base),
         'checks': repository_checks(worktree, config),
         'tests': tests_touched(worktree, base, changes),
         'no_checks': not config['checks'] and not config['allow_no_checks'],
     }
     result['passed'] = (not result['protected'] and result['rules']['verdict'] and not result['rules']['blocking']
-                        and all(check['passed'] for check in result['checks']) and not result['no_checks'])
+                        and all(check['passed'] for check in result['checks']) and not result['no_checks']
+                        and not result['markers'])
     result['signature'] = _signature(result)
     return result
 
@@ -203,6 +222,7 @@ def _summary(result: dict) -> list[str]:
         lines.append(f'Rules engine gave no verdict ({rules["error"]}): treated as a failure')
     else:
         lines.append(f'Rules engine: {len(rules["blocking"])} blocking, {len(rules["warnings"])} warning(s)')
+    lines += _marker_summary(result['markers'])
     if result['no_checks']:
         lines.append('No check is configured: nothing proves this branch works')
     else:
@@ -216,11 +236,22 @@ def _summary(result: dict) -> list[str]:
     return lines
 
 
+def _marker_summary(refused: list[str]) -> list[str]:
+    if not refused:
+        return []
+    return [f'The gate cannot read {len(refused)} pack marker(s) and treats that as a failure']
+
+
 def _findings_section(findings: list[dict]) -> str:
     if not findings:
         return 'None.'
     return '\n'.join(f'- {finding.get("rule")} {finding.get("file")}:{finding.get("line")} {finding.get("message", "")}'
                      for finding in findings)
+
+
+def _tests_section(tests: dict) -> str:
+    return '\n'.join([f'- skip added: {skip}' for skip in tests['skips']]
+                     + [f'- test file deleted: {path}' for path in tests['deleted']]) or 'No test was skipped or deleted.'
 
 
 def render(result: dict) -> str:
@@ -233,9 +264,8 @@ def render(result: dict) -> str:
         '## Rules engine (blocking)', _findings_section(result['rules']['blocking']), '',
         '## Rules engine (warnings)', _findings_section(result['rules']['warnings']), '',
         '## Checks', '\n'.join(_check_line(check) for check in result['checks']) or 'None configured.', '',
-        '## Tests touched',
-        '\n'.join([f'- skip added: {skip}' for skip in tests['skips']]
-                  + [f'- test file deleted: {path}' for path in tests['deleted']]) or 'No test was skipped or deleted.', '',
+        '## Pack markers the gate cannot read', '\n'.join(f'- {line}' for line in result['markers']) or 'None.', '',
+        '## Tests touched', _tests_section(result['tests']), '',
         '## Rule ignore markers added',
         '\n'.join(f'- {ignore}' for ignore in tests['ignores']) or 'None.',
     ]
