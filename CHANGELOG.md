@@ -42,6 +42,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   report fall from 535 to 476, the `main` ones from 59 to 0.
 
 ### Changed
+- `/craftsman:team` and `/craftsman:metrics` are read whole in under 10 KB,
+  the remainder of CR-357 (CR-395). `team`: 18,783 bytes before, 10,005 after.
+  `metrics`: 18,733 before, 9,785 after. The rare paths moved verbatim to
+  `skills/<name>/references/`, read on demand. For `team`: the v2.1.178
+  background (`native-teams.md`), the strategy per host and the degraded mode
+  (`host-strategy.md`), `context`, `list`, the Workflow Tool variant and the
+  help. The dispatch and the `create` path, from the template to the
+  consolidated report, stay inline. For `metrics`: how to read the semantic
+  layer's numbers (`semantic-layer.md`) and the acceptance report with the
+  human verdicts (`acceptance.md`), the instinct review and cross-project
+  promotion (`instincts.md`), the dashboard and its publication rule
+  (`dashboard.md`). The queries, the shipped report commands, the score and
+  the report format stay inline. `metrics` is locked against model
+  invocation, so no eval case can start it: `tests/core/test-team-skill.sh`
+  and `tests/core/test-metrics-skill.sh` hold the cut offline, and each fails
+  when a moved section is put back. The check that no skill reads `packs/` or
+  `teams/templates/` relative to the project, and the check that no
+  `instincts` command names a host's skills directory, now read the
+  references too. The team list's active-teams command is no longer an
+  injection run at every skill load: `list.md` tells the model to run it with
+  the Bash tool, since only SKILL.md expands `!` injections, and
+  `tests/core/test-dynamic-context.sh` fails on an injection left in a
+  reference file. Three phrases in the moved text that pointed at a section
+  "above" now name it in SKILL.md.
 - `/craftsman:challenge` is read whole in under 10 KB (12,786 bytes before,
   9,680 after, CR-357). Its two rare paths moved verbatim to
   `skills/challenge/references/`, read on demand like setup's walkthrough:

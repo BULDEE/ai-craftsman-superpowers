@@ -813,6 +813,15 @@ test_challenge_skill() {
     run_subtest "Challenge skill tests pass" "$SCRIPT_DIR/core/test-challenge-skill.sh" || true
 }
 
+# Test: Team and metrics skills (size and the references their rare paths moved to)
+test_team_metrics_skills() {
+    echo ""
+    log_info "Testing team and metrics skills (size and references)"
+
+    run_subtest "Team skill tests pass" "$SCRIPT_DIR/core/test-team-skill.sh" || true
+    run_subtest "Metrics skill tests pass" "$SCRIPT_DIR/core/test-metrics-skill.sh" || true
+}
+
 # Test: Dog-fooding (plugin validates its own code)
 test_dogfood() {
     echo ""
@@ -933,6 +942,7 @@ main() {
         test_hook_latency
         test_quick_setup
         test_challenge_skill
+        test_team_metrics_skills
         test_dogfood
     fi
 

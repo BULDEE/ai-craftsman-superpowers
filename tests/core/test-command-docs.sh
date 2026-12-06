@@ -135,7 +135,9 @@ echo "=== Skills read plugin files from the installation, not the project ==="
 # relative to the session read the user's project, found nothing, and said
 # "no scaffold types" or "no templates" (red team G5). The installation is
 # reached through craftsman-path, the way the other skills already do.
-REL_MISS=$(grep -nE 'Glob\("(packs|teams/templates)/|from `teams/templates/' "$ROOT_DIR"/skills/*/SKILL.md | sed "s|$ROOT_DIR/||" || true)
+# A rare path moved to references/ is read the same way, so it is held too.
+REL_MISS=$(grep -nE 'Glob\("(packs|teams/templates)/|from `teams/templates/' \
+    "$ROOT_DIR"/skills/*/SKILL.md "$ROOT_DIR"/skills/*/references/*.md | sed "s|$ROOT_DIR/||" || true)
 if [[ -z "$REL_MISS" ]]; then
     log_pass "no skill reads packs/ or teams/templates/ relative to the project"
 else
