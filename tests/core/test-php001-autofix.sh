@@ -29,15 +29,20 @@ cd "$WORK" && git init -q .
 
 GATE_RC=0
 FIXED=""
-_gate() {
-    local out
-    GATE_RC=0
-    out=$(python3 -c '
+GATE_OUT=""
+_payload() { # <content>: the Write of src/Order.php the host sends
+    python3 -c '
 import json, sys
 print(json.dumps({"session_id": "s226", "hook_event_name": "PreToolUse", "tool_name": "Write", "cwd": sys.argv[3],
                   "tool_input": {"file_path": sys.argv[1], "content": sys.argv[2]}}))' \
-        "$WORK/src/Order.php" "$1" "$WORK" | bash "$ROOT_DIR/hooks/pre-write-check.sh" 2>/dev/null) || GATE_RC=$?
+        "$WORK/src/Order.php" "$1" "$WORK"
+}
+_gate() {
+    local out
+    GATE_RC=0
+    out=$(_payload "$1" | bash "$ROOT_DIR/hooks/pre-write-check.sh" 2>/dev/null) || GATE_RC=$?
     FIXED=$(printf '%s' "$out" | jq -r '.hookSpecificOutput.updatedInput.content // empty' 2>/dev/null)
+    GATE_OUT="$out"
 }
 
 _php_accepts() {
@@ -64,6 +69,14 @@ command -v php >/dev/null 2>&1 || echo "  (php not on PATH: structural assertion
 expect_fixed "opening tag alone" $'<?php\n\nfinal class Order\n{\n}' "final class Order"
 expect_fixed "code on the opening line" $'<?php echo 1;' "echo 1;"
 expect_fixed "namespace on the opening line" $'<?php namespace App\\Domain;\n\nfinal class Order\n{\n}' $'namespace App\\Domain;\n\nfinal class Order'
+
+SENTENCE="PHP001 auto-fixed: declare(strict_types=1) was missing and has been inserted after the <?php tag. Include it yourself in future PHP files."
+CONTEXT=$(printf '%s' "$GATE_OUT" | jq -r '.hookSpecificOutput.additionalContext // empty' 2>/dev/null)
+if [[ "$CONTEXT" == "$SENTENCE" ]]; then
+    log_pass "the fixer's sentence is the context the model reads"
+else
+    log_fail "PHP001 fixer sentence" "additionalContext='$CONTEXT'"
+fi
 
 _gate $'<?phpx\n\nfinal class Order\n{\n}'
 if [[ "$GATE_RC" -eq 2 && -z "$FIXED" ]]; then

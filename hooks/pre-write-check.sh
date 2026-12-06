@@ -49,12 +49,12 @@ TOOL_NAME=""
 # shapes; only a call that names no file at all is not this gate's.
 [[ -z "$FILE_PATH" && "$TOOL_NAME" != "apply_patch" ]] && exit 0
 
-# The whole content a write carries, when it carries one. It feeds the PHP001
-# auto-fix below and nothing else: the would-be file the validators judge is
+# The whole content a write carries, when it carries one. It feeds a pack's
+# fixer below and nothing else: the would-be file the validators judge is
 # laid out by the mirror helper, for every shape (a Write, an Edit applied to
 # the file on disk, a patch), so the edit branch that used to be computed here
-# fed nobody. Read with jq, and only where the fix needs it: most writes
-# never reach that branch, so they pay no extra process.
+# fed nobody. Read with jq, and only once a fixer is in reach: most writes
+# never get there, so they pay no extra process.
 
 # Only check source files, as declared by the loaded packs. A patch is
 # filtered per file below, since it may name several languages at once.
@@ -303,46 +303,72 @@ local_should_block=false
 [[ -n "$BLOCKING_RULES" ]] && local_should_block=true
 
 # =============================================================================
-# Auto-fix (ADR-0018): a Write missing only strict_types is corrected in
-# place via updatedInput instead of blocking. The model is told through
-# additionalContext. Nothing reaches metrics.db: this branch exits before the
-# refusal is recorded, so the correction learning loop never sees an
-# auto-fixed PHP001 (CR-304). Only when PHP001 would have blocked: a directory
-# that demoted the rule asked not to be policed on it, and a fix nobody asked
-# for is policing.
+# A pack's fixer (ADR-0018, CR-114): a write whose one finding blocks, on a rule
+# the file's language declares a fixer for (`fixers:` in pack.yml), is
+# rewritten by that fixer and handed back through updatedInput instead of
+# refused. The model is told through additionalContext, in the fixer's own
+# sentence. Nothing reaches metrics.db: this branch exits before the refusal is
+# recorded, so the correction learning loop never sees an auto-fixed finding
+# (CR-304). Only when the rule would have blocked: a directory that demoted it
+# asked not to be policed on it, and a fix nobody asked for is policing.
+#
+# Fail-closed (ADR-0029): a fixer that is missing, declines (any non-zero
+# exit), prints no sentence or no content, or leaves any finding at all in what
+# it returns, ends in the refusal below with the original finding. The fixer
+# runs as a subprocess, never sourced, so its exit code is its verdict and it
+# cannot touch this hook's state.
 # =============================================================================
 
+FIX_SENTENCE=""
+FIX_CONTENT=""
 # A call that carries the whole file is a write, whatever the host names it
-# (Write, write_file, Grok's `write`); the fix rewrites `content` in place.
-FIXED_CONTENT=""
-FILE_CONTENT=""
-if [[ $VIOLATION_COUNT -eq 1 && "$LANG_ID" == "php" && "$local_should_block" == true && "$VIOLATIONS" == PHP001* ]]; then
-    FILE_CONTENT=$(printf '%s' "$INPUT" | jq -r '.tool_input.content // empty' 2>/dev/null || true)
-fi
-if [[ -n "$FILE_CONTENT" ]] \
-   && echo "$FILE_CONTENT" | head -1 | grep -qE '^<\?php([[:space:]]|$)' 2>/dev/null; then
-    # PHP refuses a declare that is not the very first statement, so code
-    # sharing the opening line moves below it (CR-226).
-    FIXED_CONTENT=$(printf '%s\n' "$FILE_CONTENT" | awk 'NR==1 {rest = substr($0, 6); sub(/^[[:space:]]+/, "", rest); print "<?php"; print ""; print "declare(strict_types=1);"; if (rest != "") {print ""; print rest}; next} {print}')
-    # Judged as it lands (CR-314): the fix moves the code sharing the opening
-    # line below the declare, where a rule anchored on the line start sees it,
-    # and the post-write judges what landed. A finding there joins PHP001 and
-    # the write is refused with both, the verdict a finding beside PHP001 gets
-    # from the start.
-    printf '%s' "$FIXED_CONTENT" > "$MIRROR_FILE"
+# (Write, write_file, Grok's `write`); the fixer rewrites `content` in place.
+# Contract: the content on stdin; on exit 0, one sentence line, then the fixed
+# content. A non-zero exit is captured here, never left to the ERR trap: a
+# fixer that declines is a refusal, not a gate that could not run.
+_run_fixer() {
+    local fixer content out
+    fixer=$(lang_fixer "$LANG_ID" "${BLOCKING_RULES##*:}")
+    [[ -f "$fixer" ]] || return 1
+    content=$(printf '%s' "$INPUT" | jq -r '.tool_input.content // empty' 2>/dev/null || true)
+    [[ -n "$content" ]] || return 1
+    out=$(printf '%s\n' "$content" | bash "$fixer" 2>/dev/null) || return 1
+    _split_fix_output "$out"
+}
+# <fixer stdout>: sets FIX_SENTENCE and FIX_CONTENT, or returns 1 when either
+# is missing.
+_split_fix_output() {
+    local out="$1"
+    [[ "$out" == *$'\n'* ]] || return 1
+    FIX_SENTENCE="${out%%$'\n'*}"
+    FIX_CONTENT="${out#*$'\n'}"
+    [[ -n "$FIX_SENTENCE" && -n "$FIX_CONTENT" ]]
+}
+# Judged as it lands (CR-314): a fix moves code, where a rule anchored on a
+# line start may see it, and the post-write judges what landed. Any finding
+# refuses the write: a new one joins the original, and the original found
+# again is counted here, where _pre_emit records it before its de-duplication.
+# The judging loop's last read emptied MIRROR_REL, and _pre_emit keys every
+# finding by it: restored from the one mirror file, so the original rule found
+# again is the same finding and a new one names its file.
+_fix_judged_clean() {
+    local seen_before="$_SEEN_FINDINGS"
+    MIRROR_REL="${MIRROR_FILE#"$MIRROR"/}"
+    printf '%s' "$FIX_CONTENT" > "$MIRROR_FILE"
     FILE_PATH="$MIRROR_FILE"
     pack_dispatch_file "$MIRROR_FILE"
     rules_check_custom "$MIRROR_FILE" "$LANG_ID"
     FILE_PATH="$FILE_PATH_REAL"
-fi
-if [[ -n "${FIXED_CONTENT:-}" && $VIOLATION_COUNT -eq 1 ]]; then
-    echo "$INPUT" | jq --arg content "$FIXED_CONTENT" \
+    [[ "$_SEEN_FINDINGS" == "$seen_before" ]]
+}
+if [[ $VIOLATION_COUNT -eq 1 && "$local_should_block" == true ]] && _run_fixer && _fix_judged_clean; then
+    echo "$INPUT" | jq --arg content "$FIX_CONTENT" --arg sentence "$FIX_SENTENCE" \
     '{
         hookSpecificOutput: {
             hookEventName: "PreToolUse",
             permissionDecision: "allow",
             updatedInput: (.tool_input | .content = $content),
-            additionalContext: "PHP001 auto-fixed: declare(strict_types=1) was missing and has been inserted after the <?php tag. Include it yourself in future PHP files."
+            additionalContext: $sentence
         }
     }'
     exit 0

@@ -61,6 +61,8 @@ languages:                             # REQUIRED for a language pack
     conventional_names:                # OPTIONAL: names every file may declare, never
       - 'main'                         # reported (see On conventional_names)
       - 'test_.*'
+    fixers: ["MYPACK001=hooks/fix-mypack001.sh"] # OPTIONAL: rewrites a write whose one
+                                       # blocking finding is the rule (see On fixers)
 
 rules:
   owned:                               # id, wording and default severity
@@ -309,6 +311,39 @@ does not compile. Write each entry on its own line of a block sequence, in
 single quotes: the reader used without PyYAML splits an inline list on commas.
 Declare a name only with the convention that requires it, and say which in a
 comment: the packs that have none (TypeScript, PHP) say why instead.
+
+### On `fixers`
+
+A fixer turns a refusal into a corrected write. Each entry is
+`<RULE>=<script>`, the script a path inside your pack (`hooks/fix-x.sh`).
+`lang_registry.py` refuses, by name, an entry with no `=`, no rule, no script,
+an absolute path or a `..` component. The symfony pack ships one:
+`PHP001=hooks/fix-php001.sh`.
+
+`hooks/pre-write-check.sh` runs a fixer only when all of these hold: the write
+has exactly one finding, that finding blocks under the resolved severity, the
+rule has a fixer for the file's language, and the call carries a whole
+`content`. An Edit or a patch never reaches a fixer. The first entry for a
+rule wins.
+
+The contract:
+
+1. The hook runs `bash <script>`, never sources it, with the write's whole
+   content on stdin.
+2. On exit 0 the fixer prints one line holding the sentence for the model,
+   then the fixed content on the following lines. Any non-zero exit declines.
+3. The fixed content is judged again, by your validators and the project's
+   rules, as the would-be file. The fix is accepted only when that judgement
+   finds nothing at all, the original rule included. The hook then allows the
+   write with `updatedInput` carrying the fixed content and the sentence as
+   `additionalContext`. Nothing reaches `metrics.db`.
+4. Fail-closed: a fixer that is missing, declines, prints no sentence or no
+   content, or leaves any finding ends in the ordinary refusal, with the
+   original finding and every new one.
+
+Decline rather than guess: the PHP001 fixer exits 1 unless the first line is
+the `<?php` tag. Write the sentence for the model that wrote the file, so it
+does the fix itself next time.
 
 ### On `metrics_dialect`
 

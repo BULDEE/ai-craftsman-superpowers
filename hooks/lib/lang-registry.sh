@@ -233,6 +233,16 @@ lang_capability() {
         "$_LANG_REGISTRY_FILE" 2>/dev/null
 }
 
+# lang_fixer <language> <rule> → the absolute path of the pack script that
+# rewrites a write for that rule, or nothing. The first row wins.
+lang_fixer() {
+    local language="$1" rule="$2"
+    _lang_registry_ready || return 0
+    awk -F'\t' -v lang="$language" -v rule="$rule" \
+        '$1 == lang && $2 == "fixers" && index($3, rule "=") == 1 { print $4 "/" substr($3, length(rule) + 2); exit }' \
+        "$_LANG_REGISTRY_FILE" 2>/dev/null
+}
+
 # lang_all_capability <capability> → every value across every language
 lang_all_capability() {
     local capability="$1"
