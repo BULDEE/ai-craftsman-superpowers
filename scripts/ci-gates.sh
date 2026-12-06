@@ -76,18 +76,22 @@ _changed_since() {
 # run on the committed baseline, a second local run would pass on the rows the
 # first one wrote. The gate judges a copy, and the committed file stays as git
 # has it.
+_ratchet_file() { # <file> <baseline copy>: names the file and its lines when it fails
+    local out
+    [[ -f "$1" ]] || return 0
+    out=$(python3 "$PLUGIN_ROOT/hooks/lib/ratchet.py" check "$1" --tight \
+        --baseline "$2" 2>/dev/null) && return 0
+    echo "✗ $1"
+    echo "$out" | sed 's/^/    /'
+    return 1
+}
+
 ratchet() {
-    local base="$1" file out failed=0 copy
+    local base="$1" file failed=0 copy
     copy=$(mktemp "${TMPDIR:-/tmp}/craftsman-baseline.XXXXXX")
     cp .craftsman-baseline.json "$copy" 2>/dev/null || echo '[]' > "$copy"
     while IFS= read -r file; do
-        [[ -z "$file" || ! -f "$file" ]] && continue
-        out=$(python3 "$PLUGIN_ROOT/hooks/lib/ratchet.py" check "$file" --tight \
-            --baseline "$copy" 2>/dev/null) || {
-            echo "✗ $file"
-            echo "$out" | sed 's/^/    /'
-            failed=1
-        }
+        _ratchet_file "$file" "$copy" || failed=1
     done < <(_changed_since "$base")
     rm -f "$copy"
     [[ $failed -eq 0 ]] && { echo "SUCCESS: no structural regression on changed files."; return 0; }
