@@ -11,13 +11,10 @@ user can opt in (never installed automatically).
 """
 import itertools
 import json
-import os
 import sys
 from pathlib import Path
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-
-import lang_registry_read  # noqa: E402
+import lang_registry_read
 
 # The pack-declared capabilities this detector reads (hooks/lib/lang_registry.py).
 # A language declaring none of them is never reported. Security is never
@@ -145,6 +142,16 @@ def _render_language(lang: str, info: dict) -> list[str]:
     return lines
 
 
+def _render_suggestions(suggestions: dict) -> list[str]:
+    if not suggestions:
+        return []
+    lines = ["", "## Suggested (not installed - your call)"]
+    for lang, entries in suggestions.items():
+        for entry in entries:
+            lines.append(f"- {lang}: {entry['tool']} -> `{entry['install']}`")
+    return lines
+
+
 def _render_security(security: dict) -> list[str]:
     if not security:
         return []
@@ -164,12 +171,7 @@ def render(result: dict) -> str:
         lines.append("- no supported manifest found (built-in churn ranking is the fallback)")
     for lang, info in result["languages"].items():
         lines.extend(_render_language(lang, info))
-    if result["suggestions"]:
-        lines.append("")
-        lines.append("## Suggested (not installed - your call)")
-        for lang, entries in result["suggestions"].items():
-            for entry in entries:
-                lines.append(f"- {lang}: {entry['tool']} -> `{entry['install']}`")
+    lines.extend(_render_suggestions(result["suggestions"]))
     lines.extend(_render_security(result.get("security", {})))
     lines.append("")
     lines.append("## Churn (always available from git; dedicated tools optional)")
