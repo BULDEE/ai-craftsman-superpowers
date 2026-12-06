@@ -60,6 +60,10 @@ LIST_CAPABILITIES = (
     # re.compile is checked (_index_conventional_names).
     "conventional_names",
     "supersedes",  # <tool>=<RULE>,... see precedence_defers in precedence.sh
+    # <RULE>=<script>, the script relative to the pack directory: what rewrites
+    # a write whose one blocking finding is RULE. Read by hooks/pre-write-check.sh
+    # through lang_fixer. Paths checked in _index_fixers.
+    "fixers",
 )
 
 SCALAR_CAPABILITIES = (
@@ -278,6 +282,16 @@ def _symbol_pattern_problem(pattern: str) -> str:
     return "" if groups else "which has no group to capture the name"
 
 
+def _fixer_problem(entry: str) -> str:
+    """Why a fixers entry is refused, empty when it is accepted."""
+    rule, separator, script = entry.partition("=")
+    if not separator or not rule.strip() or not script.strip():
+        return "expected <RULE>=<script>"
+    if os.path.isabs(script) or ".." in script.split("/"):
+        return "whose script is not a path inside the pack"
+    return ""
+
+
 class _Indexer:
     """Carries the cross-manifest state (which language owns which extension)
     so the per-capability helpers stay within the three-parameter budget."""
@@ -337,6 +351,7 @@ class _Indexer:
             "conventional_names": self._index_conventional_names,
             "literal_syntax": self._index_literal_syntax,
             "debt_function_lines": self._index_debt_limit,
+            "fixers": self._index_fixers,
         }
 
     def _index_symbol_patterns(self, lang_id: str, value: object) -> None:
@@ -366,6 +381,18 @@ class _Indexer:
                 )
                 continue
             _emit(lang_id, "conventional_names", entry, self._pack_dir)
+
+    def _index_fixers(self, lang_id: str, value: object) -> None:
+        """An entry that names no rule, no script, or a script outside the pack
+        is refused by name: the hook runs what this row points to."""
+        for entry in (str(item).strip() for item in _as_list(value)):
+            problem = _fixer_problem(entry)
+            if problem:
+                sys.stderr.write(
+                    f"craftsman: '{lang_id}' declares fixers '{entry}', {problem}; entry ignored\n"
+                )
+                continue
+            _emit(lang_id, "fixers", entry, self._pack_dir)
 
     def _index_debt_limit(self, lang_id: str, value: object) -> None:
         """A limit that is not a whole number above zero is refused: the gate

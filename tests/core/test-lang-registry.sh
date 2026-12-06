@@ -845,4 +845,86 @@ conventional_names_refused "$CONV_DIR"
 conventional_names_parity "$CONV_DIR"
 rm -rf "$CONV_DIR"
 
+# --- fixers has a consumer, and a malformed entry is refused ---
+echo ""
+echo "--- fixers has a consumer, and a malformed entry is refused ---"
+# The consumer is hooks/pre-write-check.sh, through lang_fixer: the end-to-end
+# witness is tests/core/test-write-fixers.sh. Here, the compile and the lookup.
+fixers_manifest() { # <scratch directory> <fixers entry>...
+    local dir="$1"
+    shift
+    printf 'name: fix\nversion: "1"\nlanguages:\n  - id: zed\n    extensions: [zed]\n    fixers:\n' > "$dir/pack.yml"
+    printf "      - '%s'\n" "$@" >> "$dir/pack.yml"
+}
+
+FIXERS_REFUSED=('ZED001' '=hooks/x.sh' 'ZED001=' 'ZED001=/tmp/x.sh' 'ZED001=../x.sh')
+
+fixers_not_named() { # <stderr>: the refused entries it does not name
+    local entry
+    for entry in "${FIXERS_REFUSED[@]}"; do
+        [[ "$1" == *"fixers '${entry}'"* ]] || printf " '%s'" "$entry"
+    done
+}
+
+fixers_refused() { # <scratch directory>
+    local refused rows missing
+    fixers_manifest "$1" "${FIXERS_REFUSED[@]}"
+    refused=$(python3 "$ROOT_DIR/hooks/lib/lang_registry.py" "$1/pack.yml" 2>&1 >/dev/null)
+    rows=$(registry_of "$1/pack.yml")
+    missing=$(fixers_not_named "$refused")
+    if [[ -z "$missing" && "$rows" != *$'\tfixers\t'* && "$rows" == "zed"$'\t'"extensions"$'\t'"zed"* ]]; then
+        log_pass "a malformed fixer entry is refused, by name, and the language still compiles"
+    else
+        log_fail "bad fixers" "not named:${missing} stderr='$refused' rows='$rows'"
+    fi
+}
+
+fixers_accepted() { # <scratch directory>
+    local rows expected
+    fixers_manifest "$1" 'ZED001=hooks/fix.sh'
+    rows=$(registry_of "$1/pack.yml" | awk -F'\t' '$2 == "fixers"')
+    expected="zed"$'\t'"fixers"$'\t'"ZED001=hooks/fix.sh"$'\t'"$(cd "$1" && pwd)"
+    if [[ "$rows" == "$expected" ]]; then
+        log_pass "an accepted fixer compiles to one row <lang> fixers <RULE>=<script> <pack_dir>"
+    else
+        log_fail "fixers row" "got '$rows', expected '$expected'"
+    fi
+}
+
+fixers_lookup() { # <scratch directory holding the accepted pack.yml>
+    local found other dir
+    dir=$(cd "$1" && pwd)
+    found=$(CLAUDE_PLUGIN_DATA="$1/data" bash -c "
+        source '$ROOT_DIR/hooks/lib/lang-registry.sh'
+        lang_registry_init '$dir/pack.yml' >/dev/null 2>&1
+        lang_fixer zed ZED001" 2>/dev/null)
+    other=$(CLAUDE_PLUGIN_DATA="$1/data" bash -c "
+        source '$ROOT_DIR/hooks/lib/lang-registry.sh'
+        lang_registry_init '$dir/pack.yml' >/dev/null 2>&1
+        lang_fixer zed OTHER001" 2>/dev/null)
+    if [[ "$found" == "$dir/hooks/fix.sh" && -z "$other" ]]; then
+        log_pass "lang_fixer names the fixer's absolute path, and nothing for a rule without one"
+    else
+        log_fail "lang_fixer" "ZED001 -> '$found' (expected '$dir/hooks/fix.sh'), OTHER001 -> '$other'"
+    fi
+}
+
+fixers_parity() { # <scratch directory holding pack.yml>
+    python3 -c "import yaml" 2>/dev/null || return 0
+    PYTHONPATH="$NOYAML_DIR" python3 -c "import yaml" 2>/dev/null && return 0
+    fixers_manifest "$1" "${FIXERS_REFUSED[@]}" 'ZED001=hooks/fix.sh'
+    if [[ "$(registry_of "$1/pack.yml")" == "$(registry_without_pyyaml "$1/pack.yml")" ]]; then
+        log_pass "the fixers manifest compiles identically without PyYAML"
+    else
+        log_fail "fixers parity" "the fallback reader compiles the fixers manifest differently"
+    fi
+}
+
+FIX_DIR=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-fixers-cap.XXXXXX")
+fixers_refused "$FIX_DIR"
+fixers_accepted "$FIX_DIR"
+fixers_lookup "$FIX_DIR"
+fixers_parity "$FIX_DIR"
+rm -rf "$FIX_DIR"
+
 test_summary
