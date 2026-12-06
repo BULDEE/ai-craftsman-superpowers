@@ -77,11 +77,11 @@ _changed_since() {
 # first one wrote. The gate judges a copy, and the committed file stays as git
 # has it.
 _ratchet_file() { # <file> <baseline copy>: names the file and its lines when it fails
-    local out
-    [[ -f "$1" ]] || return 0
-    out=$(python3 "$PLUGIN_ROOT/hooks/lib/ratchet.py" check "$1" --tight \
+    local file="$1" out
+    [[ -f "$file" ]] || return 0
+    out=$(python3 "$PLUGIN_ROOT/hooks/lib/ratchet.py" check "$file" --tight \
         --baseline "$2" 2>/dev/null) && return 0
-    echo "✗ $1"
+    echo "✗ $file"
     echo "$out" | sed 's/^/    /'
     return 1
 }
