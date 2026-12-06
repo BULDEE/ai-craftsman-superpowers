@@ -15,6 +15,7 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 source "$SCRIPT_DIR/../lib/test-helpers.sh"
+source "$SCRIPT_DIR/../lib/yaml-parity.sh"
 
 CLI="$ROOT_DIR/ci/craftsman-ci.sh"
 WORK="/tmp/craftsman-rule-registry-$$"
@@ -164,6 +165,36 @@ fi
 echo ""
 echo "=== never_ignorable survives the fallback parser ==="
 
+# registry_column <registry output> <rule> <column> - one column of one rule.
+registry_column() {
+    awk -F'\t' -v rule="$2" -v col="$3" '$1 == rule {print $col}' <<< "$1"
+}
+
+# assert_registry_flags <registry output> <reader wording> - the three flags
+# the fallback reader once lost compile `yes` from that output.
+assert_registry_flags() {
+    local relaxed outcome ignorable
+    relaxed=$(registry_column "$1" LOC001 7)
+    outcome=$(registry_column "$1" TEST001 8)
+    ignorable=$(registry_column "$1" SEC001 6)
+    if [[ "$relaxed" == "yes" ]]; then
+        log_pass "LOC001 compiles relaxed_in_tests=yes $2 (column 7)"
+    else
+        log_fail "relaxed_in_tests depends on PyYAML or is not compiled" "$2: '$relaxed'"
+    fi
+    if [[ "$outcome" == "yes" ]]; then
+        log_pass "TEST001 compiles no_outcome=yes $2 (column 8)"
+    else
+        log_fail "no_outcome depends on PyYAML or is not compiled" "$2: '$outcome'"
+    fi
+    if [[ "$ignorable" == "yes" ]]; then
+        log_pass "SEC001 compiles never_ignorable=yes $2"
+    else
+        log_fail "never_ignorable depends on PyYAML" \
+            "SEC001 6th column $2: '$ignorable' - the fallback reader hands a string and the compiler wants a boolean"
+    fi
+}
+
 # PyYAML is optional: the macOS system python and the CI runners have none,
 # and the fallback reader hands `true` over as a string. The compiler compared
 # the value to the boolean True, so on every machine without PyYAML SEC001
@@ -175,28 +206,13 @@ mkdir -p "$NOYAML"
 printf 'raise ImportError("no pyyaml in this test")\n' > "$NOYAML/yaml.py"
 if ! PYTHONPATH="$NOYAML" python3 -c 'import yaml' 2>/dev/null; then
     log_pass "control: the shim removes PyYAML from the compiler"
-    with_yaml=$(python3 "$ROOT_DIR/hooks/lib/rule_registry.py" "$ROOT_DIR/rules/core.yml" | awk -F'\t' '$1 == "SEC001" {print $6}')
-    without_yaml=$(PYTHONPATH="$NOYAML" python3 "$ROOT_DIR/hooks/lib/rule_registry.py" "$ROOT_DIR/rules/core.yml" | awk -F'\t' '$1 == "SEC001" {print $6}')
-    relaxed_with=$(python3 "$ROOT_DIR/hooks/lib/rule_registry.py" "$ROOT_DIR/rules/core.yml" | awk -F'\t' '$1 == "LOC001" {print $7}')
-    relaxed_without=$(PYTHONPATH="$NOYAML" python3 "$ROOT_DIR/hooks/lib/rule_registry.py" "$ROOT_DIR/rules/core.yml" | awk -F'\t' '$1 == "LOC001" {print $7}')
-    if [[ "$relaxed_with" == "yes" && "$relaxed_without" == "yes" ]]; then
-        log_pass "LOC001 compiles relaxed_in_tests=yes with and without PyYAML (column 7)"
-    else
-        log_fail "relaxed_in_tests depends on PyYAML or is not compiled" \
-            "with='$relaxed_with' without='$relaxed_without'"
-    fi
-    outcome_with=$(python3 "$ROOT_DIR/hooks/lib/rule_registry.py" "$ROOT_DIR/rules/core.yml" | awk -F'\t' '$1 == "TEST001" {print $8}')
-    outcome_without=$(PYTHONPATH="$NOYAML" python3 "$ROOT_DIR/hooks/lib/rule_registry.py" "$ROOT_DIR/rules/core.yml" | awk -F'\t' '$1 == "TEST001" {print $8}')
-    if [[ "$outcome_with" == "yes" && "$outcome_without" == "yes" ]]; then
-        log_pass "TEST001 compiles no_outcome=yes with and without PyYAML (column 8)"
-    else
-        log_fail "no_outcome depends on PyYAML or is not compiled" "with='$outcome_with' without='$outcome_without'"
-    fi
-    if [[ "$with_yaml" == "yes" && "$without_yaml" == "yes" ]]; then
-        log_pass "SEC001 compiles never_ignorable=yes with and without PyYAML"
-    else
-        log_fail "never_ignorable depends on PyYAML" \
-            "SEC001 6th column: with PyYAML '${with_yaml}', without '${without_yaml}' - the fallback reader hands a string and the compiler wants a boolean"
+    without_yaml=$(PYTHONPATH="$NOYAML" python3 "$ROOT_DIR/hooks/lib/rule_registry.py" "$ROOT_DIR/rules/core.yml")
+    assert_registry_flags "$without_yaml" "under the fallback reader"
+    # The comparison needs PyYAML in the plain python3. Without it both readers
+    # are the fallback, and three passes would compare the fallback with itself.
+    if yaml_parity_gate "$NOYAML" "rule registry reader parity (PyYAML against the fallback)"; then
+        with_yaml=$(python3 "$ROOT_DIR/hooks/lib/rule_registry.py" "$ROOT_DIR/rules/core.yml")
+        assert_registry_flags "$with_yaml" "with and without PyYAML"
     fi
 else
     log_fail "control: the PyYAML shim did not take" "import yaml succeeded with the shim on PYTHONPATH"
