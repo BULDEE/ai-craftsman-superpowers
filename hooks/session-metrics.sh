@@ -22,6 +22,8 @@ source "${SCRIPT_DIR}/lib/session-files.sh"
 INPUT=$(cat)
 session_files_bind "$INPUT"
 source "${SCRIPT_DIR}/lib/metrics-db.sh"
+source "${SCRIPT_DIR}/lib/config.sh"
+source "${SCRIPT_DIR}/lib/rule-registry.sh"
 
 # This session's own files, and only its own: one shared session-state.json
 # meant this hook deleted the pending findings of every other live session.
@@ -100,6 +102,23 @@ build_summary_message() {
     echo "$msg"
 }
 
+# An advisory finding still showing when the session ends was not acted on
+# (#151): the next write of its file would have answered it, and there is no
+# next write. Same filter as the write path (_check_advisory_outcomes): a rule
+# that can vanish without a fix, or one the registry does not know, has no
+# outcome. A finding answered earlier left the pending list on that write.
+record_advisory_left_open() {
+    [[ -f "$SESSION_STATE" ]] || return 0
+    local rule file
+    python3 "$SCRIPT_DIR/lib/session_state.py" read "$SESSION_STATE" advisory_violations '{}' 2>/dev/null \
+        | jq -r 'to_entries[] | .key as $f | .value[] | [., $f] | @tsv' 2>/dev/null \
+        | while IFS=$'\t' read -r rule file; do
+            { rule_is_registered "$rule" && ! rule_no_outcome "$rule"; } || continue
+            printf '%s\t%s\n' "$rule" "$file"
+        done \
+        | metrics_record_corrections_batch open "advisory finding still showing at session end"
+}
+
 SESSION_DURATION=$(derive_session_duration)
 WRITES_COUNT=$(count_session_writes)
 BLOCKED=$(count_violation_marker "blocked")
@@ -154,6 +173,8 @@ if [[ -n "$SUMMARY_MSG" ]]; then
         systemMessage: $msg
     }'
 fi
+
+record_advisory_left_open 2>/dev/null || true
 
 # Clear session state for correction learning + start-time marker + writes counter
 rm -f "$SESSION_STATE" "$START_TS_FILE" "$WRITES_FILE" "$VIOLATIONS_FILE" "$SKILLS_FILE"

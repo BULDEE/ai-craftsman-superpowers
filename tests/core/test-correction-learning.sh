@@ -810,4 +810,37 @@ run_post_hook "$ADV_FILE" >/dev/null
     && log_pass "a warning silenced by a marker is recorded ignored, not fixed" \
     || log_fail "advisory ignore not recorded" "ignored rows: $(_advisory_rows ignored)"
 
+# A warning still showing when the session ends was not acted on (#151): the
+# two hooks in host order, one session. AdvFixed loses its warning on the next
+# write and is recorded fixed only. AdvLeft keeps it and is recorded open once.
+echo ""
+echo "--- Advisory findings left at session end ---"
+_session_post() { # <file>
+    ( cd "$FIXTURES_DIR" && jq -n --arg path "$1" '{session_id:"adv-session-end",tool_name:"Write",tool_input:{file_path:$path}}' \
+        | bash "$ROOT_DIR/hooks/post-write-check.sh" >/dev/null 2>&1 )
+}
+_empty_catch() { # <class> <catch body>
+    printf '<?php\ndeclare(strict_types=1);\n\nfinal class %s\n{\n    public function run(): void\n    {\n        try { $this->work(); } catch (\\Throwable $e) {%s}\n    }\n\n    private function work(): void {}\n}\n' "$1" "$2"
+}
+_end_rows() { # <file> <action>
+    python3 "$ROOT_DIR/hooks/lib/metrics-query.py" --raw "$CLAUDE_PLUGIN_DATA/metrics.db" \
+        "SELECT COUNT(*) FROM corrections WHERE rule='PHP005' AND action='$2' AND file_path='src/Domain/$1'" 2>/dev/null
+}
+_empty_catch AdvFixed '' > "$FIXTURES_DIR/src/Domain/AdvFixed.php"
+_empty_catch AdvLeft '' > "$FIXTURES_DIR/src/Domain/AdvLeft.php"
+_session_post "$FIXTURES_DIR/src/Domain/AdvFixed.php"
+_session_post "$FIXTURES_DIR/src/Domain/AdvLeft.php"
+_empty_catch AdvFixed ' throw $e; ' > "$FIXTURES_DIR/src/Domain/AdvFixed.php"
+_session_post "$FIXTURES_DIR/src/Domain/AdvFixed.php"
+( cd "$FIXTURES_DIR" && echo '{"session_id":"adv-session-end","hook_event_name":"SessionEnd","reason":"exit"}' \
+    | bash "$ROOT_DIR/hooks/session-metrics.sh" >/dev/null 2>&1 )
+[[ "$(_end_rows AdvFixed.php fixed)|$(_end_rows AdvFixed.php open)" == "1|0" ]] \
+    && log_pass "a warning fixed on the next write is recorded fixed once, and not open at session end" \
+    || log_fail "AdvFixed outcomes" "fixed|open: $(_end_rows AdvFixed.php fixed)|$(_end_rows AdvFixed.php open)"
+LEFT_ROW=$(python3 "$ROOT_DIR/hooks/lib/metrics-query.py" --raw "$CLAUDE_PLUGIN_DATA/metrics.db" \
+    "SELECT COUNT(*) || '|' || MAX(context) || '|' || MAX(file_pattern) FROM corrections WHERE rule='PHP005' AND action='open' AND file_path='src/Domain/AdvLeft.php'" 2>/dev/null)
+[[ "$LEFT_ROW" == "1|advisory finding still showing at session end|src/Domain/**/*.php" ]] \
+    && log_pass "a warning still showing at session end is recorded open once, with its context and pattern" \
+    || log_fail "AdvLeft open row" "got '$LEFT_ROW'"
+
 test_summary

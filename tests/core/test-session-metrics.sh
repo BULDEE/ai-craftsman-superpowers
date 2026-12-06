@@ -471,4 +471,62 @@ else
     log_fail "skills_used with no usage" "expected '[]', got '${row:-no row}'"
 fi
 
+# --- Advisory findings left at session end (#151) ------------------------------
+#
+# A warning the next write drops is recorded fixed, ignored or scoped. One
+# still showing when the session ends had no outcome at all, so a rule whose
+# warnings were left in place read 100% acceptance. SessionEnd records it
+# `open` (not acted on), with the write path's filter: a no_outcome rule
+# (TEST001) and a rule the registry does not know record nothing, and a
+# blocking finding is not this slice.
+echo ""
+echo "--- Advisory findings left at session end ---"
+ADV_REPO=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-advisory-end.XXXXXX")
+( cd "$ADV_REPO" && git init -q ) >/dev/null 2>&1
+mkdir -p "$ADV_REPO/src" "$ADV_REPO/data"
+printf '<?php\n' > "$ADV_REPO/src/Order.php"
+printf '<?php\n' > "$ADV_REPO/src/Other.php"
+ADV_PHYSICAL="$(cd "$ADV_REPO" && pwd -P)"
+jq -n --arg order "$ADV_PHYSICAL/src/Order.php" --arg other "$ADV_PHYSICAL/src/Other.php" '{
+    advisory_violations: {($order): ["PHP005", "TEST001", "NOSUCH999"], ($other): ["PHP003"]},
+    blocked_violations: {($order): ["PHP001"]}}' > "$ADV_REPO/data/session-state-adv-end.json"
+cp "$ADV_REPO/data/session-state-adv-end.json" "$ADV_REPO/data/session-state-adv-headless.json"
+_adv_end() { # <session id> [extra env assignment]
+    ( cd "$ADV_REPO" && echo "{\"session_id\":\"$1\",\"cwd\":\"$ADV_REPO\"}" \
+        | env ${2:-} CLAUDE_PLUGIN_DATA="$ADV_REPO/data" HOME="$ADV_REPO" bash "$ROOT_DIR/hooks/session-metrics.sh" >/dev/null 2>&1 )
+}
+_adv_open() { # <extra where clause>
+    python3 "$ROOT_DIR/hooks/lib/metrics-query.py" --raw "$ADV_REPO/data/metrics.db" \
+        "SELECT COUNT(*) FROM corrections WHERE action='open' $1" 2>/dev/null || echo 0
+}
+
+_adv_end adv-headless CRAFTSMAN_HEADLESS_VERIFY=1
+if [[ "$(_adv_open '')" == "0" && -f "$ADV_REPO/data/session-state-adv-headless.json" ]]; then
+    log_pass "a SessionEnd of the verification subprocess records no open row and keeps the state"
+else
+    log_fail "headless SessionEnd left pending findings alone" "open rows: $(_adv_open ''), state: $( [ -f "$ADV_REPO/data/session-state-adv-headless.json" ] && echo kept || echo gone )"
+fi
+
+_adv_end adv-end
+[[ "$(_adv_open '')" == "2" ]] \
+    && log_pass "the advisory findings still pending are recorded open, two of them" \
+    || log_fail "open rows at session end" "expected 2, got $(_adv_open '')"
+[[ "$(_adv_open "AND rule='PHP005' AND file_path='src/Order.php' AND context='advisory finding still showing at session end'")" == "1" ]] \
+    && log_pass "PHP005 on src/Order.php, with the session-end context" \
+    || log_fail "PHP005 open row" "rows: $(_adv_open "AND rule='PHP005' AND file_path='src/Order.php'")"
+[[ "$(_adv_open "AND rule='PHP003' AND file_path='src/Other.php' AND file_pattern='src/**/*.php'")" == "1" ]] \
+    && log_pass "PHP003 on src/Other.php, with its file pattern" \
+    || log_fail "PHP003 open row" "rows: $(_adv_open "AND rule='PHP003'")"
+[[ "$(_adv_open "AND rule IN ('TEST001', 'NOSUCH999', 'PHP001')")" == "0" ]] \
+    && log_pass "a no_outcome rule, an unregistered rule and a blocking finding record nothing" \
+    || log_fail "filtered rules recorded" "rows: $(_adv_open "AND rule IN ('TEST001', 'NOSUCH999', 'PHP001')")"
+[[ ! -f "$ADV_REPO/data/session-state-adv-end.json" ]] \
+    && log_pass "and the state is deleted after they are written" \
+    || log_fail "state deleted at session end" "still present"
+_adv_end adv-end
+[[ "$(_adv_open '')" == "2" ]] \
+    && log_pass "a second SessionEnd of the same session records nothing more" \
+    || log_fail "second SessionEnd recounted" "open rows: $(_adv_open '')"
+rm -rf "$ADV_REPO"
+
 test_summary

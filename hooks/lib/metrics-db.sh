@@ -749,6 +749,25 @@ metrics_record_correction() {
         "$project_hash" "$rule" "$file_pattern" "$action" "$context" "$(metrics_source)" "$relative"
 }
 
+# metrics_record_corrections_batch <action> <context>: one correction per
+# `<rule>\t<file>` line on stdin, all inserted by one python3 start. SessionEnd
+# closes every advisory finding still pending at once, under a 1.5 s budget
+# that one interpreter per finding would spend. Same rows, same separator and
+# same refusal of a malformed id as the violations queue above.
+metrics_record_corrections_batch() {
+    [[ -z "$METRICS_DB" ]] && return 0
+    local action="$1" context="$2" rule file rows=""
+    [[ -n "$_METRICS_PROJECT_HASH" ]] || _METRICS_PROJECT_HASH=$(metrics_project_hash)
+    while IFS=$'\t' read -r rule file; do
+        _metrics_rule_is_valid "$rule" || continue
+        rows+=$(printf '%s\037%s\037%s\037%s\037%s\037%s\037%s' "$_METRICS_PROJECT_HASH" "$rule" \
+            "$(metrics_file_pattern "$file")" "$action" "$context" "$(metrics_source)" "$(metrics_relative_path "$file")")$'\n'
+    done
+    [[ -n "$rows" ]] || return 0
+    printf '%s' "$rows" | python3 "${METRICS_LIB_DIR}/metrics-query.py" --batch "$METRICS_DB" \
+        "INSERT INTO corrections (project_hash, rule, file_pattern, action, context, source, file_path) VALUES (?, ?, ?, ?, ?, ?, ?)"
+}
+
 # The three numbers the semantic layer has to earn its place with.
 #
 # Written as one query script rather than as rows for a model to add up: this
