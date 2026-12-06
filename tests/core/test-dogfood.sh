@@ -106,6 +106,80 @@ else
 fi
 
 # =============================================================================
+# The repository at or under its own ratchet mark (CR-407)
+#
+# RATCHET001 ships advisory and the pipeline judges changed files only, so 26
+# files drifted past their mark while the suite read green. The whole tracked
+# mark is judged here in ONE read-only check: a row whose file is gone is
+# skipped, a check that exits non-zero with no RATCHET001 line is no verdict,
+# and an empty list of rows is no verdict either.
+# =============================================================================
+_ratchet_rows() {
+    python3 -c 'import json, os, sys
+rows = json.load(open(os.path.join(sys.argv[1], ".craftsman-baseline.json")))
+print("\n".join(row["path"] for row in rows if os.path.isfile(os.path.join(sys.argv[1], row["path"]))))' "$1"
+}
+
+# ratchet_regressions <root>: prints every RATCHET001 line, non-zero on any
+ratchet_regressions() {
+    local root="$1" path output status regressed
+    local paths=()
+    while IFS= read -r path; do [[ -n "$path" ]] && paths+=("$path"); done < <(_ratchet_rows "$root")
+    [[ ${#paths[@]} -gt 0 ]] || { echo "no row of $root/.craftsman-baseline.json names a present file"; return 1; }
+    output=$(builtin cd "$root" && python3 "$ROOT_DIR/hooks/lib/ratchet.py" check --read-only \
+        --baseline "$root/.craftsman-baseline.json" "${paths[@]}" 2>/dev/null)
+    status=$?
+    regressed=$(printf '%s\n' "$output" | grep 'RATCHET001')
+    [[ -z "$regressed" ]] || { printf '%s\n' "$regressed"; return 1; }
+    [[ "$status" -eq 0 ]] || { echo "ratchet.py check exited $status with no RATCHET001 line"; return 1; }
+}
+
+_ratchet_scratch_copy() {
+    local scratch="$1" path
+    shift
+    for path in "$@"; do
+        mkdir -p "$scratch/$(dirname "$path")"
+        cp "$ROOT_DIR/$path" "$scratch/$path"
+    done
+    python3 -c 'import json, sys
+rows = [row for row in json.load(open(sys.argv[1])) if row["path"] in sys.argv[3:]]
+open(sys.argv[2], "w").write("[\n" + "".join(json.dumps(row, sort_keys=True, separators=(",", ":")) + ",\n" for row in rows)[:-2] + "\n]\n")' \
+        "$ROOT_DIR/.craftsman-baseline.json" "$scratch/.craftsman-baseline.json" "$@"
+}
+
+_ratchet_seen_red() {
+    local scratch="$CLAUDE_PLUGIN_DATA/ratchet-guard" pushed="__init__.py" other=".github/scripts/secrets-scan.sh" before output
+    _ratchet_scratch_copy "$scratch" "$pushed" "$other"
+    before=$(shasum "$scratch/.craftsman-baseline.json")
+    output=$(ratchet_regressions "$scratch") \
+        && log_pass "ratchet guard: passes on an unchanged copy of two marked files" \
+        || log_fail "ratchet guard: fails on an unchanged copy" "$output"
+    printf '\ndef pushed_past_its_mark(flag):\n    if flag:\n        return 1\n    return 0\n' >> "$scratch/$pushed"
+    output=$(ratchet_regressions "$scratch")
+    [[ $? -ne 0 && "$output" == *"$pushed: RATCHET001 complexity"* && "$output" != *"$other"* ]] \
+        && log_pass "ratchet guard: seen red, the copy pushed over its mark is named alone" \
+        || log_fail "ratchet guard: a copy pushed over its mark" "${output:-no output}"
+    [[ "$(shasum "$scratch/.craftsman-baseline.json")" == "$before" ]] \
+        && log_pass "ratchet guard: the scratch mark is byte-identical after both runs" \
+        || log_fail "ratchet guard: the scratch mark" "was rewritten by a read-only check"
+}
+_ratchet_seen_red
+
+_ratchet_tree_guard() {
+    local before output judged
+    before=$(shasum "$ROOT_DIR/.craftsman-baseline.json")
+    judged=$(_ratchet_rows "$ROOT_DIR" | grep -c .)
+    if output=$(ratchet_regressions "$ROOT_DIR"); then
+        log_pass "ratchet guard: ${judged} rows of .craftsman-baseline.json at or under their mark"
+    else
+        log_fail "ratchet guard: the tree is over its mark" "$(printf '%s' "$output" | tr '\n' ';')"
+    fi
+    [[ "$(shasum "$ROOT_DIR/.craftsman-baseline.json")" == "$before" ]] \
+        || log_fail "ratchet guard: .craftsman-baseline.json" "was rewritten by a read-only check"
+}
+_ratchet_tree_guard
+
+# =============================================================================
 # Summary
 # =============================================================================
 echo ""
