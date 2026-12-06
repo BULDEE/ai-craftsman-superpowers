@@ -17,83 +17,24 @@ You are the **team coordinator** for AI Craftsman Superpowers. You assemble, con
 
 > **IMPORTANT**: Native teams require exactly one thing: `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1` in the settings.json env block or in the environment. Nothing else gates them.
 
-## What Changed in Claude Code v2.1.178
-
-The `TeamCreate` and `TeamDelete` tools **no longer exist**. Do not look for
-them, do not call them, and never treat their absence as a broken environment:
-Claude Code lists them among the tools whose absence is expected.
-
-With the flag set, the team is created **automatically at session start**. The
-session is its own team, named `session-` plus the first eight characters of
-the session ID. Its config lives at `~/.claude/teams/<team-name>/config.json`
-and its shared task list at `~/.claude/tasks/<team-name>/`. The main session is
-already registered there as the lead. The `team_name` input on the `Agent` tool
-is still accepted but ignored: a session has exactly one implicit team.
-
-To confirm the team is live before announcing anything, read the config:
-
-```bash
-cat ~/.claude/teams/session-*/config.json
-```
-
-A `members` array containing a `team-lead` entry means native teams are working.
+`TeamCreate` and `TeamDelete` were removed in Claude Code v2.1.178, and their
+absence is expected, never a broken environment: the session is its own team
+(Step 4.1, background in `references/native-teams.md` in this skill's directory).
 
 ## Strategy Is Chosen by the Tools the Host Exposes
 
-The flag above is Claude Code's. On another host it means nothing, and a
-strategy chosen on it would announce a degradation that is not one. Choose
-from what the session actually offers, in this order:
-
-1. `TaskCreate`, `SendMessage` and named teammates are available: Claude Code
-   native teams (the section above).
-2. `SendMessage` and named teammates, without the Task tools: Claude Code
-   offers TaskCreate/TaskUpdate/TaskList only on older models (Opus 4.8,
-   Sonnet 5, Fable 5 and newer need `CLAUDE_CODE_ENABLE_TODO_TOOLS=1`). The
-   team is still native; agents without the Task tools coordinate through
-   messages instead of the shared task list. Put each member's scope in the
-   spawn prompt, ask for a `DONE: <scope>` message with its evidence, and keep
-   the ledger yourself in your progress updates. Say so in the first line.
-3. `spawn_agent` is available (Codex): the same composition, one
-   `spawn_agent` per member with the matching `craftsman-<name>` role
-   (`craftsman-ci export --target codex-agents --into "$HOME/.codex/agents"`
-   writes the roles from the shared `agents/*.md`; on codex-cli 0.154.0 only
-   `~/.codex/agents/` was offered to `spawn_agent`, a project's
-   `.codex/agents/` was not), each task the member's focus, then `wait_agent` and
-   consolidate. If the role is not offered, spawn the default role with the
-   agent's mission pasted as the task; say which you did.
-4. Only an `Agent` (or equivalent single-dispatch) tool: parallel dispatch, one
-   per member, as described below.
-5. None of the above: run the members sequentially yourself, in the order the
-   composition lists, and say so in the first line.
-
-Model names, effort levels and tool lists are never carried across hosts:
-each host's role or agent definition names its own.
-
-## Degraded Mode on Claude Code (flag not set)
-
-Degrade **only** when `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS` is unset or empty.
-A missing `TeamCreate` tool is not a degradation trigger. Do NOT abort and do
-not ask the user to reconfigure mid-task. Announce once:
-
-```
-Native teams unavailable (CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS not set).
-Degrading to parallel subagent dispatch - same specialists, no shared task list.
-```
-
-Then run the same composition through parallel `Agent` dispatches: one dispatch
-per team member with its focus as the prompt, all in a single message when the
-tasks touch disjoint files, and consolidate the reports yourself as the lead
-would. The user can enable native teams later and re-run; mention
-`/craftsman:healthcheck` shows whether the environment is ready.
+Native teams below need `TaskCreate`, `SendMessage` and named teammates.
+Missing any of them, or with `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS` unset on
+Claude Code, read `references/host-strategy.md` in this skill's directory first.
 
 ## Subcommand Dispatch
 
 Parse the first argument after `/craftsman:team`:
 
 - `create` → [Team Builder](#team-create)
-- `context` → [Codebase Analysis](#team-context)
-- `list` → [List Teams](#team-list)
-- _(no argument)_ → Show help and available subcommands
+- `context` → read `references/context.md` in this skill's directory
+- `list` → read `references/list.md` in this skill's directory
+- _(no argument)_ → show the help in `references/help.md` in this skill's directory
 
 ---
 
@@ -328,176 +269,9 @@ SendMessage({ to: "<teammate-name>", message: { type: "shutdown_request" } })
 
 ---
 
-## /craftsman:team context {#team-context}
-
-Analyze the codebase to recommend the optimal team composition.
-
-### Step 1: Structure Analysis
-
-Use the **Glob** tool to list source files (exclude vendor/node_modules/.git):
-- `Glob("src/**/*.php")` - list PHP source files
-- `Glob("src/**/*.ts")` and `Glob("src/**/*.tsx")` - list TypeScript source files
-
-Report up to 200 files found. If no files match, say "No source files found."
-
-### Step 2: Detect Stack
-
-Use the **Glob** tool to check for stack indicator files:
-- `Glob("composer.json")` → if exists, set PHP_DETECTED=true
-- `Glob("package.json")` → if exists, set NODE_DETECTED=true
-
-If PHP detected, use **Grep** to check `composer.json` for:
-- `"symfony/framework-bundle"` → SYMFONY=true/false
-- `"langchain"`, `"openai"`, or `"pgvector"` → AI_PHP=true/false
-
-If Node detected, use **Grep** to check `package.json` for:
-- `"react"` → REACT=true/false
-- `"langchain"`, `"openai"`, or `"@anthropic"` → AI_NODE=true/false
-
-### Step 3: Bounded Context Detection
-
-Use the **Glob** tool to detect DDD layers:
-- `Glob("src/Domain/**")`, `Glob("src/Application/**")`, `Glob("src/Infrastructure/**")`, `Glob("src/Presentation/**")`
-
-If no DDD directories found, say "No DDD structure detected."
-
-Use the **Glob** tool to detect bounded contexts:
-- `Glob("src/*/")` - list top-level directories under src/, excluding Domain/Application/Infrastructure/Presentation/vendor/node_modules
-
-### Step 4: Count Files by Layer
-
-Use the **Glob** tool to count files per DDD layer:
-- `Glob("src/Domain/**/*")` → count results → "Domain: N files"
-- `Glob("src/Application/**/*")` → count results → "Application: N files"
-- `Glob("src/Infrastructure/**/*")` → count results → "Infrastructure: N files"
-- `Glob("src/Presentation/**/*")` → count results → "Presentation: N files"
-
-If no layered structure found, say so.
-
-Use the **Glob** tool to count frontend files:
-- `Glob("src/components/**/*")`, `Glob("src/hooks/**/*")`, `Glob("src/pages/**/*")`, `Glob("src/services/**/*")`
-- Only display directories with count > 0
-
-### Step 5: Output Recommendation
-
-Present findings as:
-
-```markdown
-## Codebase Analysis
-
-### Bounded Contexts Found
-<list each context with file count>
-
-### Stack
-- Backend: <detected stack and versions>
-- Frontend: <detected stack and versions>
-- AI/ML: <detected if present>
-
-### Recommended Team
-
-For this codebase, I recommend:
-<agent list with rationale>
-
-### Suggested Workflow
-<workflow type with reasoning>
-
-### Next Step
-Run `/craftsman:team create` and select the recommended template,
-or let me generate a custom config based on this analysis.
-```
-
----
-
-## /craftsman:team list {#team-list}
-
-### Step 1: List Built-in Templates
-
-The templates ship with the plugin: run `craftsman-path teams/templates` with the **Bash** tool, then use the **Glob** tool on `<that directory>/*.yml`. Extract template names from the file paths. If no files found, say "No templates directory found."
-
-For each template found, read and display:
-- Name and description
-- Agent count and roles
-- Workflow type
-- Trigger guidance
-
-### Step 2: List Custom Teams
-
-Use the **Glob** tool: `Glob("teams/*.yml")`. Exclude files under `teams/templates/`. Extract team names from the file paths. If no files found, say "No custom teams configured yet."
-
-For each custom team found, display:
-- Name and purpose
-- Agent count
-- Creation date (from file mtime if available)
-
-### Step 3: List Active Teams
-
-!`ls ~/.claude/teams/*.json 2>/dev/null | xargs -I{} basename {} .json | grep . || echo "No active teams running."`
-
-For each active team:
-- Read the config to show member count and status
-- Show task completion progress via TaskList
-
-### Step 4: Display Summary
-
-```
-Available Teams
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
-BUILT-IN TEMPLATES
-  code-review    (3 agents) - PR reviews, quality audits
-  feature        (3 agents) - Full-stack feature implementation
-  security-audit (3 agents) - Pre-release security checks
-
-CUSTOM TEAMS
-  <name>         (<n> agents) - <purpose>
-  (none yet)
-
-ACTIVE TEAMS
-  <name>         (<n> members) - <status>
-  (none running)
-
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-Run /craftsman:team create to build a new team.
-Run /craftsman:team context to get a recommendation.
-```
-
----
-
 ## Workflow Tool Variant (explicit opt-in)
 
-Native teams above are imperative: this skill spawns and steers each
-teammate. When the user explicitly asks for scripted orchestration ("use a
-workflow", "fan out agents", "ultracode"), offer the native Workflow tool
-instead: a deterministic pipeline script (find then verify stages, resume
-cache, budget guards) that fits fixed-shape fan-outs like multi-dimension
-review or migration sweeps. The offer is user-triggered, never the default:
-a workflow can spawn dozens of agents, and that scale is the user's call
-(context budgets, ADR-0021). Teams stay the answer for exploratory,
-conversational collaboration; the Workflow tool is for pipelines whose
-stages are known before launch.
-
----
-
-## Help (no subcommand)
-
-```
-/craftsman:team - Agent Team Manager (Native Teams)
-
-SUBCOMMANDS
-  /craftsman:team create   - Interactive team builder (spawns named teammates)
-  /craftsman:team context  - Analyze codebase and get team recommendation
-  /craftsman:team list     - List templates, custom teams, and active teams
-
-EXAMPLES
-  /craftsman:team create                → guided team assembly
-  /craftsman:team create feature        → fast-track feature template
-  /craftsman:team context               → analyze this repo first
-  /craftsman:team list                  → see what's available
-
-REQUIREMENTS
-  - settings.json: CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1   (the only gate)
-
-OPTIONAL
-  - settings.json: teammateMode: "in-process" (default) | "auto" | "tmux" | "iterm2"
-    Display only. Split panes need tmux, or iTerm2 with the it2 CLI.
-```
+When the user explicitly asks for scripted orchestration ("use a workflow",
+"fan out agents", "ultracode"), read `references/workflow-tool.md` in this
+skill's directory before offering anything: the offer is user-triggered,
+never the default.
