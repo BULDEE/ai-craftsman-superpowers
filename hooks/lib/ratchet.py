@@ -40,7 +40,12 @@ prevent, silently. A pinned anchor answers for everything; otherwise the walk
 starts where the caller says, which is the file's own directory when there is a
 file. An existing baseline wins over the repository root, so a package that
 marked its own state keeps it, and cwd is the last resort for a directory
-outside any repository.
+outside any repository. `check` and `update` start that walk at each file they
+judge, never at the shell's directory: a hook fired from a checkout on a file
+in a worktree nested inside it keyed that file against the OUTER checkout and
+wrote it into the outer mark (issue 179). A worktree's `.git` is a file, and
+it ends the walk like a directory does. A file git ignores in its own
+repository is never born clean: a row for it would land in a tracked mark.
 """
 import json
 import os
@@ -318,12 +323,18 @@ def project_root(start=None) -> Path:
     return _nearest_baseline(start, repository) or repository
 
 
-def _baseline_path(args) -> Path:
+def _baseline_path(args, file_path=None) -> Path:
     if "--baseline" in args:
         explicit = Path(args[args.index("--baseline") + 1])
         set_project_root(explicit.resolve().parent)
         return explicit
-    return project_root() / BASELINE_NAME
+    return _anchor_of(file_path) / BASELINE_NAME
+
+
+# The anchor of one file, computed per file: pinning it with set_project_root
+# would judge the second file of `check a b` against the first one's mark.
+def _anchor_of(file_path=None) -> Path:
+    return project_root(None if file_path is None else file_path.resolve().parent)
 
 
 def _flag_value(args, flag: str) -> str:
@@ -414,24 +425,24 @@ def save_baseline(path: Path, entries: dict) -> None:
         raise
 
 
-def _relative(path: Path):
-    """Project-relative path, or None when the file lives outside the project.
+def _relative(path: Path, anchor=None):
+    """Anchor-relative path, or None when the file lives outside the project.
 
     Outside files are never recorded: an absolute path written into a committed
     baseline leaks local directory structure to everyone who clones the
     repository, and adds entries no teammate can act on.
     """
     try:
-        return str(path.resolve().relative_to(project_root()))
+        return str(path.resolve().relative_to(anchor or project_root()))
     except ValueError:
         return None
 
 
-def _current_entry(file_path: Path):
+def _current_entry(file_path: Path, anchor=None):
     """Measured entry keyed by project-relative path, or None when the file
     lives outside the project. Only the writing paths (check, update, init)
     consult this: `measure` stays a pure read with no project constraint."""
-    relative = _relative(file_path)
+    relative = _relative(file_path, anchor)
     if relative is None:
         return None
     entry = {key: value for key, value in measure(file_path).items() if key not in RETIRED_METRICS}
@@ -529,6 +540,25 @@ def _renamed_from(path: str):
     return None
 
 
+# A path git ignores is not the project's code: a scratch directory, or a
+# worktree nested in the checkout. Born clean would write its row into a
+# tracked mark (issue 179). A question git cannot answer is not a yes: the file
+# is then born clean, as before. Tracked files are never reported ignored.
+def _ignored(file_path: Path) -> bool:
+    resolved = file_path.resolve()
+    repository = _repository_of(resolved.parent)
+    if repository is None:
+        return False
+    try:
+        verdict = subprocess.run(
+            ["git", "-C", str(repository), "check-ignore", "-q", "--", str(resolved)],
+            capture_output=True, check=False, timeout=5,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return verdict.returncode == 0
+
+
 def _mark_moved_from_rename(entries: dict, path: str):
     old_path = _renamed_from(path)
     if old_path is None or old_path not in entries:
@@ -594,12 +624,14 @@ def _cmd_check(args) -> int:
 def _check_file(file_path: Path, args, label: str) -> int:
     if _skipped(file_path):
         return 0
-    baseline_file = _baseline_path(args)
+    baseline_file = _baseline_path(args, file_path)
     if _no_mark(baseline_file):
         return 0
     entries = load_baseline(baseline_file)
-    current = _current_entry(file_path)
+    current = _current_entry(file_path, _anchor_of(file_path))
     if current is None:
+        return 0
+    if current["path"] not in entries and _ignored(file_path):
         return 0
     known = _mark_to_check_against(entries, current, baseline_file)
     if known is None:
@@ -662,11 +694,11 @@ def _cmd_update(args) -> int:
     file_path = Path(args[0])
     if _skipped(file_path):
         return 0
-    baseline_file = _baseline_path(args)
+    baseline_file = _baseline_path(args, file_path)
     if _no_mark(baseline_file):
         return 0
     entries = load_baseline(baseline_file)
-    current = _current_entry(file_path)
+    current = _current_entry(file_path, _anchor_of(file_path))
     if current is None:
         return 0
     # Only `init` creates a row. `update` used to adopt the current measure as

@@ -100,6 +100,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   why Grok needed it qualified. No alias is left behind: on Grok, only `/plan`
   and `/workflow` stay `/craftsman:name` now.
 
+### Fixed
+- A write in a nested git worktree no longer adds rows to the outer
+  checkout's `.craftsman-baseline.json` (issue 179). `ratchet.py check` and
+  `update` found their mark from the shell's directory, so a hook fired from
+  the main checkout on a file under `.craftsman-factory/worktrees/<job>/`
+  keyed it against the main checkout and wrote it there as born clean. Both
+  commands now anchor each file on its own repository, a worktree included,
+  the anchor the rule half of the row already used. A file git ignores in its
+  own repository is never born clean either. `--baseline` and
+  `CRAFTSMAN_PROJECT_ROOT` keep their meaning, and `init` is unchanged.
+
 ## [4.26.0] - 2026-12-04
 
 ### Added
