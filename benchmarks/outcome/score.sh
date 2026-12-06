@@ -39,12 +39,16 @@ _blocking() {
 
 # A test file counts when it asserts something: an empty or placeholder test
 # file earned the same credit as a real one (CR-370).
+_is_asserting_test() { # <changed file>
+    [[ -n "$1" && -f "$WORK/$1" ]] || return 1
+    printf '%s' "$1" | grep -qE '(\.test\.|\.spec\.|Test\.php$|^tests?/)' || return 1
+    grep -qE '(assert[A-Za-z]*\(|expect\(|\$this->assert|assert\.)' "$WORK/$1"
+}
+
 _asserting_tests() {
     local file count=0
     while IFS= read -r file; do
-        [[ -n "$file" && -f "$WORK/$file" ]] || continue
-        printf '%s' "$file" | grep -qE '(\.test\.|\.spec\.|Test\.php$|^tests?/)' || continue
-        grep -qE '(assert[A-Za-z]*\(|expect\(|\$this->assert|assert\.)' "$WORK/$file" && count=$((count + 1))
+        _is_asserting_test "$file" && count=$((count + 1))
     done <<< "$1"
     printf '%s' "$count"
 }
