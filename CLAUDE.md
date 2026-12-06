@@ -28,7 +28,8 @@ Claude Code plugin that transforms Claude into a disciplined Senior Software Cra
   under `languages:` (`extensions`, `validators`, `static_analysis`,
   `test_commands`, `empty_run_markers`, `entry_markers`, `protected_configs`,
   `lsp`, `metrics_dialect`, `supersedes`, `test_skip_markers`,
-  `debt_function_lines`, `symbol_patterns`, `conventional_names`, `fixers`), and `hooks/lib/lang-registry.sh` compiles those manifests
+  `debt_function_lines`, `symbol_patterns`, `conventional_names`, `fixers`,
+  `quality_tooling`, `quality_suggestions`, `security_tooling`), and `hooks/lib/lang-registry.sh` compiles those manifests
   into the registry every hook and `ci/craftsman-ci.sh` reads. Never add a
   `case "$EXT"` or an extension literal to a hook, to the pipeline or to a
   Python helper: use `lang_for_file`, `lang_capability` or `pack_dispatch_file`.
@@ -40,7 +41,12 @@ Claude Code plugin that transforms Claude into a disciplined Senior Software Cra
   `scripts/debt_gate.py` holds production code to it, reports a language that
   declares none as NOT JUDGED rather than borrowing a number, and prints the
   share of production files it judged. Declare it only with the rule that
-  states it.
+  states it. `quality_tooling` (`<needle>|<label>|<report command>`),
+  `quality_suggestions` (`<label>|<install>`) and `security_tooling`
+  (`<tool>|<command>|<catches>`) are what `hooks/lib/tooling_detect.py`
+  reports for a project. Write them as block sequences of single-quoted
+  strings, one entry per line: the reader without PyYAML splits an inline list
+  on commas. `lang_registry.py` refuses an entry with the wrong field count.
 - `supersedes:` declares which Level 1 rules a Level 2/3 analyser owns, one
   `<tool>=<RULE>,<RULE>` entry per line (`vendor/bin/deptrac=LAYER001,LAYER002`).
   A claimed rule is DEFERRED, never dropped: `hooks/lib/precedence.sh` holds the

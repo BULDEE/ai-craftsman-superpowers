@@ -156,6 +156,17 @@ def extensions(language: str) -> list:
     return list(_load().get(language, {}).get("extensions", []))
 
 
+def values(language: str, capability: str) -> list:
+    """The raw compiled values of one capability, empty when absent."""
+    return list(_load().get(language, {}).get(capability, []))
+
+
+def tooling(language: str, capability: str) -> list:
+    """Each entry of a tooling capability split into its stripped fields.
+    The compiler already refused an entry with the wrong field count."""
+    return [tuple(field.strip() for field in entry.split("|")) for entry in values(language, capability)]
+
+
 def languages() -> list:
     return sorted(_load())
 

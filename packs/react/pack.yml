@@ -68,6 +68,25 @@ languages:
     extensions: [js, jsx, mjs, cjs]
     literal_syntax: slash-template
     entry_markers: [package.json]
+    # Read by hooks/lib/tooling_detect.py. One entry per line, single-quoted,
+    # fields separated by |: quality_tooling <needle>|<label>|<report command>
+    # (the needle is looked for in the first entry marker present),
+    # quality_suggestions <label>|<install>, security_tooling
+    # <tool>|<command>|<catches>. Never an inline list: the fallback reader
+    # splits those on commas.
+    quality_tooling:
+      - 'eslint|ESLint|npx eslint . --format json'
+      - 'dependency-cruiser|dependency-cruiser|npx depcruise src --output-type json'
+      - 'vitest|Vitest|npx vitest run --coverage'
+      - 'jest|Jest|npx jest --coverage --json'
+      - 'typescript|tsc|npx tsc --noEmit'
+    quality_suggestions:
+      - 'ESLint|npm install --save-dev eslint'
+      - 'dependency-cruiser (layer boundaries)|npm install --save-dev dependency-cruiser'
+    security_tooling:
+      - 'npm audit|npm audit|known CVEs in the dependency tree, ships with npm'
+      - 'gitleaks|brew install gitleaks|committed secrets, history included'
+      - 'semgrep|brew install semgrep|SAST rules for injection, eval, unsafe sinks'
     protected_configs: [".eslintrc", ".eslintrc.json", ".eslintrc.js", ".eslintrc.cjs", ".eslintrc.yml", ".eslintrc.yaml", "eslint.config.js", "eslint.config.mjs", "eslint.config.cjs", "eslint.config.ts", ".dependency-cruiser.js", ".dependency-cruiser.json", ".dependency-cruiser.cjs", "dependency-cruiser.config.js"]
     validators: ["hooks/layer-validator.sh", "hooks/persistence-validator.sh", "hooks/security-validator.sh"]
     static_analysis: ["static-analysis/eslint.sh"]

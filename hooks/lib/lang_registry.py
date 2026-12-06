@@ -24,6 +24,7 @@ manifests actually use.
 
 from __future__ import annotations
 
+import functools
 import os
 import re
 import sys
@@ -64,6 +65,13 @@ LIST_CAPABILITIES = (
     # a write whose one blocking finding is RULE. Read by hooks/pre-write-check.sh
     # through lang_fixer. Paths checked in _index_fixers.
     "fixers",
+    # One `|`-separated string per entry, read by hooks/lib/tooling_detect.py:
+    # quality_tooling `<needle>|<label>|<report command>`, quality_suggestions
+    # `<label>|<install>`, security_tooling `<tool>|<command>|<catches>`. Field
+    # counts checked in _index_tooling against TOOLING_FIELDS.
+    "quality_tooling",
+    "quality_suggestions",
+    "security_tooling",
 )
 
 SCALAR_CAPABILITIES = (
@@ -91,6 +99,9 @@ KNOWN_LITERAL_SYNTAXES = (
 )
 
 KNOWN_CAPABILITIES = LIST_CAPABILITIES + SCALAR_CAPABILITIES
+
+# How many `|`-separated fields an entry of each tooling capability holds.
+TOOLING_FIELDS = {"quality_tooling": 3, "quality_suggestions": 2, "security_tooling": 3}
 
 _KEY_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*):\s*(.*)$")
 
@@ -292,6 +303,12 @@ def _fixer_problem(entry: str) -> str:
     return ""
 
 
+def _tooling_refused(entry: str, fields: int) -> bool:
+    """True when a tooling entry has the wrong field count or an empty field."""
+    parts = entry.split("|")
+    return len(parts) != fields or any(not part.strip() for part in parts)
+
+
 class _Indexer:
     """Carries the cross-manifest state (which language owns which extension)
     so the per-capability helpers stay within the three-parameter budget."""
@@ -346,7 +363,12 @@ class _Indexer:
 
     def _checked_indexers(self) -> dict:
         """The capabilities whose values are checked before they compile."""
+        tooling = {
+            capability: functools.partial(self._index_tooling, capability)
+            for capability in TOOLING_FIELDS
+        }
         return {
+            **tooling,
             "symbol_patterns": self._index_symbol_patterns,
             "conventional_names": self._index_conventional_names,
             "literal_syntax": self._index_literal_syntax,
@@ -393,6 +415,19 @@ class _Indexer:
                 )
                 continue
             _emit(lang_id, "fixers", entry, self._pack_dir)
+
+    def _index_tooling(self, capability: str, lang_id: str, value: object) -> None:
+        """An entry the detector would split into the wrong fields is refused by
+        name: a shifted field would suggest a label as an install command."""
+        fields = TOOLING_FIELDS[capability]
+        for entry in (str(item).strip() for item in _as_list(value)):
+            if _tooling_refused(entry, fields):
+                sys.stderr.write(
+                    f"craftsman: '{lang_id}' declares {capability} '{entry}', "
+                    f"expected {fields} fields separated by |; entry ignored\n"
+                )
+                continue
+            _emit(lang_id, capability, entry, self._pack_dir)
 
     def _index_debt_limit(self, lang_id: str, value: object) -> None:
         """A limit that is not a whole number above zero is refused: the gate

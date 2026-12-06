@@ -19,6 +19,15 @@ languages:
     # compile time. See KNOWN_LITERAL_SYNTAXES in hooks/lib/lang_registry.py.
     literal_syntax: hash
     entry_markers: []
+    # Read by hooks/lib/tooling_detect.py. One entry per line, single-quoted,
+    # fields separated by |: quality_tooling <needle>|<label>|<report command>
+    # (the needle is looked for in the first entry marker present),
+    # quality_suggestions <label>|<install>, security_tooling
+    # <tool>|<command>|<catches>. Never an inline list: the fallback reader
+    # splits those on commas.
+    quality_suggestions:
+      - 'ShellCheck|brew install shellcheck'
+      - 'shfmt (formatting)|brew install shfmt'
     protected_configs: [".shellcheckrc"]
     validators: ["hooks/bash-validator.sh", "hooks/security-validator.sh"]
     test_commands: ["bats", "shellspec"]

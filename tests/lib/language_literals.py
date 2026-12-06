@@ -18,12 +18,7 @@ PATTERN = re.compile(
 
 # What is allowed to stay, and why. Every entry is a debt with a backlog line,
 # not an exemption: the day the line goes, the entry goes.
-ALLOWED = {
-    # A language-to-tooling table the healthcheck reads to suggest analysers.
-    # It belongs to the packs (CR-113): each pack should declare the tools it
-    # knows how to install, and the healthcheck should ask the registry.
-    "hooks/lib/tooling_detect.py": "CR-113",
-}
+ALLOWED = {}
 
 
 def _targets(root):
