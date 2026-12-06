@@ -227,16 +227,18 @@ _rules_apply_strictness() {
 # parser is newer than the copy: every hook re-parsed the same unchanged YAML,
 # one python3 start (CR-381). A failed parse is never kept, and with no cache
 # directory resolved without a process the parser simply runs.
+_rules_config_cache() { # <file>: the path of its parsed copy, nothing without a cache directory
+    [[ -n "${_CRAFTSMAN_CACHE_DIR:-}" && -d "$_CRAFTSMAN_CACHE_DIR" ]] || return 0
+    printf '%s' "$_CRAFTSMAN_CACHE_DIR/config-$(printf '%s' "$1" | cksum | tr -d ' \t').json"
+}
+
 _rules_parsed_config() { # <parser> <file>
-    local parser="$1" file="$2" cache=""
-    if [[ -n "${_CRAFTSMAN_CACHE_DIR:-}" && -d "$_CRAFTSMAN_CACHE_DIR" ]]; then
-        cache="$_CRAFTSMAN_CACHE_DIR/config-$(printf '%s' "$file" | cksum | tr -d ' \t').json"
-        if [[ -s "$cache" && ! "$file" -nt "$cache" && ! "$parser" -nt "$cache" ]]; then
-            cat "$cache"
-            return 0
-        fi
+    local parser="$1" file="$2" cache out
+    cache=$(_rules_config_cache "$file")
+    if [[ -s "$cache" && ! "$file" -nt "$cache" && ! "$parser" -nt "$cache" ]]; then
+        cat "$cache"
+        return 0
     fi
-    local out
     out=$(python3 "$parser" "$file" "config") || return 1
     [[ -n "$cache" && -n "$out" ]] && printf '%s' "$out" > "$cache.$$" 2>/dev/null && mv -f "$cache.$$" "$cache" 2>/dev/null
     printf '%s' "$out"
