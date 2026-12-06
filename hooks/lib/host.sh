@@ -63,9 +63,8 @@ _host_from_payload() {
         elif has("workspaceRoot") and has("hookEventName") then "grok"
         elif has("timestamp") and (has("toolName") or has("tool_name") or has("sessionId")) then "copilot"
         elif has("scratchpad_dir") then "claude-code"
-        elif .tool_name == "apply_patch" then "codex"
-        elif has("model") and (has("prompt_id") | not)
-            and (.hook_event_name != "SessionStart" or has("permission_mode")) then "codex"
+        elif .tool_name == "apply_patch" or (has("model") and (has("prompt_id") | not)
+            and (.hook_event_name != "SessionStart" or has("permission_mode"))) then "codex"
         elif has("prompt_id") or (.transcript_path | type) == "string" then "claude-code"
         elif has("transcript_path") and .transcript_path == null then "codex"
         else "" end' 2>/dev/null
@@ -83,15 +82,24 @@ _host_from_payload() {
 # CLAUDECODE and CLAUDE_CODE_SESSION_ID while carrying its own CODEX ones.
 # Without this, `craftsman-healthcheck` in a Codex session reported "unknown
 # host" about Codex (measured 2026-09-20).
+_host_named_by() { # <host> <variable>...: prints the host when any variable is set
+    local host="$1" name
+    shift
+    for name in "$@"; do
+        [[ -n "${!name:-}" ]] && { echo "$host"; return 0; }
+    done
+    return 1
+}
+
 _host_from_environment() {
     # Kimi's daemon spawns plugin hooks with KIMI_PLUGIN_ROOT and
     # KIMI_CODE_HOME in their environment (kernel externalHooksRunnerService,
     # daimon-bundle 1.0.15). Read first, like Grok's own variables: a Kimi
     # session started from a Claude Code shell would inherit CLAUDECODE while
     # carrying its own KIMI_* marks.
-    [[ -n "${KIMI_PLUGIN_ROOT:-}" || -n "${KIMI_CODE_HOME:-}" ]] && { echo kimi; return 0; }
-    [[ -n "${GROK_SESSION_ID:-}" || -n "${GROK_HOOK_EVENT:-}" ]] && { echo grok; return 0; }
-    [[ -n "${CODEX_SESSION_ID:-}" || -n "${CODEX_THREAD_ID:-}" ]] && { echo codex; return 0; }
+    _host_named_by kimi KIMI_PLUGIN_ROOT KIMI_CODE_HOME && return 0
+    _host_named_by grok GROK_SESSION_ID GROK_HOOK_EVENT && return 0
+    _host_named_by codex CODEX_SESSION_ID CODEX_THREAD_ID && return 0
     [[ "${CLAUDECODE:-}" == "1" || -n "${CLAUDE_CODE_SESSION_ID:-}" ]] && { echo claude-code; return 0; }
     [[ -n "${PLUGIN_ROOT:-}" && -z "${CLAUDE_PROJECT_DIR:-}" ]] && { echo codex; return 0; }
     echo unknown
