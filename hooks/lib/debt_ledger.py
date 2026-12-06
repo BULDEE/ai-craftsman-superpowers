@@ -44,22 +44,29 @@ def _tracked_files(root: str, paths: list) -> list:
 
 
 def _walked_files(root: str, paths: list) -> list:
+    starts = [os.path.join(root, path) for path in paths] or [root]
+    return [
+        found
+        for start in starts
+        if not os.path.islink(start)
+        for found in _walked_from(start)
+    ]
+
+
+def _walked_from(start: str) -> list:
     found = []
-    for start in [os.path.join(root, path) for path in paths] or [root]:
-        if os.path.islink(start):
-            continue
-        for directory, subdirs, names in os.walk(start, followlinks=False):
-            subdirs[:] = [
-                name
-                for name in subdirs
-                if name not in SKIPPED_DIRS
-                and not os.path.islink(os.path.join(directory, name))
-            ]
-            found.extend(
-                os.path.join(directory, name)
-                for name in names
-                if not os.path.islink(os.path.join(directory, name))
-            )
+    for directory, subdirs, names in os.walk(start, followlinks=False):
+        subdirs[:] = [
+            name
+            for name in subdirs
+            if name not in SKIPPED_DIRS
+            and not os.path.islink(os.path.join(directory, name))
+        ]
+        found.extend(
+            os.path.join(directory, name)
+            for name in names
+            if not os.path.islink(os.path.join(directory, name))
+        )
     return found
 
 
