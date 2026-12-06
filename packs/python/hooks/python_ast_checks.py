@@ -335,7 +335,7 @@ def _short_names_in(path: str) -> list:
 
 
 def _parses(path: str) -> bool:
-    """True when the file parses; otherwise PY008's line is printed."""
+    """True when the file parses. When it does not, PY008's line is printed."""
     with contextlib.redirect_stdout(io.StringIO()) as verdict:
         status = check_syntax(path)
     if status != 0:
