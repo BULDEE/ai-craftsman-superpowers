@@ -44,7 +44,8 @@ outside any repository. `check` and `update` start that walk at each file they
 judge, never at the shell's directory: a hook fired from a checkout on a file
 in a worktree nested inside it keyed that file against the OUTER checkout and
 wrote it into the outer mark (issue 179). A worktree's `.git` is a file, and
-it ends the walk like a directory does. A file git ignores in its own
+it ends the walk like a directory does. A file outside any repository is
+still anchored on cwd. A file git ignores in its own
 repository is never born clean: a row for it would land in a tracked mark.
 """
 import json
@@ -332,9 +333,14 @@ def _baseline_path(args, file_path=None) -> Path:
 
 
 # The anchor of one file, computed per file: pinning it with set_project_root
-# would judge the second file of `check a b` against the first one's mark.
+# would judge the second file of `check a b` against the first one's mark. A
+# file outside any repository keeps the shell's directory as its anchor, the
+# last resort it always was: started at the file, a pipeline run from an
+# unversioned project root looked for the mark in `src/` and judged nothing.
 def _anchor_of(file_path=None) -> Path:
-    return project_root(None if file_path is None else file_path.resolve().parent)
+    if file_path is None or _repository_of(file_path.resolve().parent) is None:
+        return project_root()
+    return project_root(file_path.resolve().parent)
 
 
 def _flag_value(args, flag: str) -> str:

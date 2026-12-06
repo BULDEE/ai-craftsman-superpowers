@@ -1088,17 +1088,14 @@ NESTED=$(cd "$NESTED" && pwd -P)
 # An outer repository marked by `init`, `.craftsman-factory/` excluded, and a
 # worktree nested in it. With "uncommitted", the worktree checks out no mark.
 nested_fixture() {
-    local outer="$1" commit_mark="$2"
-    mkdir -p "$outer/src"
-    printf 'old() {\n  if a; then b; fi\n}\n' > "$outer/src/old.sh"
+    local outer="$1" commit_mark="$2" job="$1/.craftsman-factory/worktrees/job"
+    mkdir -p "$outer/src" && printf 'old() {\n  if a; then b; fi\n}\n' > "$outer/src/old.sh"
     ( cd "$outer" && git init -q && python3 "$RATCHET" init >/dev/null 2>&1 )
     echo ".craftsman-factory/" >> "$outer/.git/info/exclude"
-    git -C "$outer" add src/old.sh
     [[ "$commit_mark" == "committed" ]] && git -C "$outer" add .craftsman-baseline.json
-    git -C "$outer" -c user.email=t@t -c user.name=t commit -q -m init
-    git -C "$outer" worktree add -q "$outer/.craftsman-factory/worktrees/job" 2>/dev/null
-    mkdir -p "$outer/.craftsman-factory/worktrees/job/src"
-    printf 'fresh() {\n  if a; then b; fi\n}\n' > "$outer/.craftsman-factory/worktrees/job/src/new.sh"
+    git -C "$outer" add src/old.sh && git -C "$outer" -c user.email=t@t -c user.name=t commit -q -m init
+    git -C "$outer" worktree add -q "$job" 2>/dev/null && mkdir -p "$job/src"
+    printf 'fresh() {\n  if a; then b; fi\n}\n' > "$job/src/new.sh"
     cp "$outer/.craftsman-baseline.json" "$outer/mark.before"
 }
 
