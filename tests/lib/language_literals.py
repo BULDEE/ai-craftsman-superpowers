@@ -23,9 +23,6 @@ ALLOWED = {
     # It belongs to the packs (CR-113): each pack should declare the tools it
     # knows how to install, and the healthcheck should ask the registry.
     "hooks/lib/tooling_detect.py": "CR-113",
-    # The PHP001 auto-fix inserts declare(strict_types=1) through updatedInput.
-    # A fixer is a pack capability the manifest does not declare yet (CR-114).
-    "hooks/pre-write-check.sh": "CR-114",
 }
 
 
