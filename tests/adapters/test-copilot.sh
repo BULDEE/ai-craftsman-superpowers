@@ -96,8 +96,9 @@ R=$(_run "$PRE" "$(_fx pre-tool-use.create.pascal "d['tool_name'] = 'Edit'; d['t
 [[ "${R%%|*}" == "2" && "${R#*|}" == *LAYER001* ]] && log_pass "preToolUse: a V4A patch arriving as tool_name Edit (the PascalCase alias for apply_patch) is read as a patch and denied" || log_fail "preToolUse patch under Edit" "rc=${R%%|*} $(printf '%s' "${R#*|}" | tr '\n' ' ' | cut -c1-160)"
 printf '<?php\nnamespace App\\Domain;\nfinal class Order\n{\n}\n' > "$WORK/nostrict.php"
 R=$(_run "$PRE" "$(_fx pre-tool-use.create.pascal "d['tool_input']['file_text'] = open('$WORK/nostrict.php').read()")")
-if [[ "${R%%|*}" == "0" ]] && printf '%s' "${R#*|}" | jq -e '.permissionDecision == "allow" and (.modifiedArgs.file_text | test("declare\\(strict_types=1\\)"))' >/dev/null 2>&1; then
-    log_pass "preToolUse: a PHP file missing only strict_types is allowed with the corrected file_text as modifiedArgs (PHP001 autofix carried over)"
+PHP001_SENTENCE="PHP001 auto-fixed: declare(strict_types=1) was missing and has been inserted after the <?php tag. Include it yourself in future PHP files."
+if [[ "${R%%|*}" == "0" ]] && printf '%s' "${R#*|}" | jq -e --arg why "$PHP001_SENTENCE" '.permissionDecision == "allow" and .permissionDecisionReason == $why and (.modifiedArgs.file_text | test("declare\\(strict_types=1\\)"))' >/dev/null 2>&1; then
+    log_pass "preToolUse: a PHP file missing only strict_types is allowed with the corrected file_text as modifiedArgs, and the fixer's sentence as the reason"
 else
     log_fail "preToolUse autofix" "rc=${R%%|*} out=$(printf '%s' "${R#*|}" | tr '\n' ' ' | cut -c1-200)"
 fi

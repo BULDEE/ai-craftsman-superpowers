@@ -51,16 +51,18 @@ for gate in config-protection.sh pre-write-check.sh; do
     [[ "$gate" == "pre-write-check.sh" ]] && ALLOW_OUT="$GATE_OUT"
 done
 
-# pre-write-check.sh may allow WITH a corrected content (a Write missing only
-# declare(strict_types=1) comes back as updatedInput, ADR-0018). Dropping it
-# let the uncorrected file land as allowed (review of 84b2350, F3): the
-# correction is translated back into the tool's own argument name and
-# returned as the documented `modifiedArgs`.
+# pre-write-check.sh may allow WITH a corrected content: a write whose one
+# blocking finding has a pack's fixer comes back as updatedInput (ADR-0018,
+# CR-114), the fixer's sentence as additionalContext. Dropping it let the
+# uncorrected file land as allowed (review of 84b2350, F3): the correction is
+# translated back into the tool's own argument name and returned as the
+# documented `modifiedArgs`, with the fixer's sentence as the reason.
 FIXED=$(printf '%s' "$ALLOW_OUT" | jq -r '.hookSpecificOutput.updatedInput.content // empty' 2>/dev/null)
 if [[ -n "$FIXED" ]]; then
-    printf '%s' "$INPUT" | jq --arg c "$FIXED" '
+    REASON=$(printf '%s' "$ALLOW_OUT" | jq -r '.hookSpecificOutput.additionalContext // empty' 2>/dev/null)
+    printf '%s' "$INPUT" | jq --arg c "$FIXED" --arg why "$REASON" '
         (if has("tool_input") then .tool_input else (.toolArgs | if type == "string" then fromjson else . end) end) as $args
         | ($args | if has("file_text") then .file_text = $c elif has("content") then .content = $c else .content = $c end) as $fixed
-        | {permissionDecision: "allow", permissionDecisionReason: "craftsman: declare(strict_types=1) inserted (PHP001)", modifiedArgs: $fixed}'
+        | {permissionDecision: "allow", permissionDecisionReason: $why, modifiedArgs: $fixed}'
 fi
 exit 0
