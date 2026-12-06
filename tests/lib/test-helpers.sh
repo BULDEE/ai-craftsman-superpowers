@@ -209,9 +209,13 @@ run_hook() {
 # --- Environment ---
 
 # setup_test_env - create isolated temp dir, export CLAUDE_PLUGIN_DATA
+# The directory comes from mktemp, never from the process id: two tests under
+# one id shared it, and the second read the first one's session state (CR-413).
+# A second call replaces the directory the first one made instead of leaking it.
 setup_test_env() {
-    export CLAUDE_PLUGIN_DATA="/tmp/craftsman-tests-$$"
-    mkdir -p "$CLAUDE_PLUGIN_DATA"
+    [[ -n "${_CRAFTSMAN_TEST_ENV_DIR:-}" ]] && rm -rf "$_CRAFTSMAN_TEST_ENV_DIR"
+    _CRAFTSMAN_TEST_ENV_DIR=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-tests.XXXXXX")
+    export CLAUDE_PLUGIN_DATA="$_CRAFTSMAN_TEST_ENV_DIR"
 }
 
 # Isolation is not opt-in. Only run-tests.sh used to redirect plugin data, so a
@@ -229,8 +233,12 @@ setup_test_env
 trap 'cleanup_test_env' EXIT
 
 # cleanup_test_env - remove temp dir
+# Both the directory setup_test_env made and the current CLAUDE_PLUGIN_DATA: a
+# test that reassigned the variable used to leak the first one.
 cleanup_test_env() {
+    [[ -n "${_CRAFTSMAN_TEST_ENV_DIR:-}" ]] && rm -rf "$_CRAFTSMAN_TEST_ENV_DIR"
     [[ -n "${CLAUDE_PLUGIN_DATA:-}" ]] && rm -rf "$CLAUDE_PLUGIN_DATA"
+    return 0
 }
 
 # --- Liveness preconditions for guard tests ---
