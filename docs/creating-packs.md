@@ -63,6 +63,12 @@ languages:                             # REQUIRED for a language pack
       - 'test_.*'
     fixers: ["MYPACK001=hooks/fix-mypack001.sh"] # OPTIONAL: rewrites a write whose one
                                        # blocking finding is the rule (see On fixers)
+    quality_tooling:                   # OPTIONAL: <needle>|<label>|<report command>
+      - 'mylint|MyLint|mylint --json'  # block sequences only (see On quality_tooling...)
+    quality_suggestions:               # OPTIONAL: <label>|<install>
+      - 'MyLint|my-lang get mylint'
+    security_tooling:                  # OPTIONAL: <tool>|<command>|<catches>
+      - 'myaudit|my-lang audit|known CVEs, history included'
 
 rules:
   owned:                               # id, wording and default severity
@@ -311,6 +317,34 @@ does not compile. Write each entry on its own line of a block sequence, in
 single quotes: the reader used without PyYAML splits an inline list on commas.
 Declare a name only with the convention that requires it, and say which in a
 comment: the packs that have none (TypeScript, PHP) say why instead.
+
+### On quality_tooling, quality_suggestions and security_tooling
+
+What the setup and legacy skills tell a project about its tools, read by
+`hooks/lib/tooling_detect.py`. Each entry is one string of fields separated
+by `|`, in this order:
+
+- `quality_tooling`: `<needle>|<label>|<report command>`. The needle is looked
+  for, case-insensitively, in the first of your `entry_markers` present at the
+  project root. When it is found the tool is reported as declared, with the
+  command that produces its report.
+- `quality_suggestions`: `<label>|<install>`. Suggested only when no
+  `quality_tooling` needle was found. Nothing is ever installed.
+- `security_tooling`: `<tool>|<command>|<catches>`. Suggested for every
+  detected project, declared tools or not.
+
+The compiler refuses, by name, an entry with the wrong number of fields or an
+empty field, and still compiles your other rows. A field cannot hold a `|`,
+so a command that needs a pipe cannot be declared. Write each entry on its own
+line of a block sequence, in single quotes: the reader used without PyYAML
+splits an inline list on commas, and a `catches` text often holds one.
+
+A language is reported only when it declares at least one of the three. With
+`entry_markers`, it is present when one of them is a file at the root. Without
+any (the bash pack), it is present when one of its `protected_configs` is a
+file at the root, or when a file with one of its extensions sits at the root
+or directly in a visible subdirectory, within the first 500 entries examined.
+Such a language has no manifest to search, so it always gets its suggestions.
 
 ### On `fixers`
 

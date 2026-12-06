@@ -25,6 +25,24 @@ languages:
     # compile time. See KNOWN_LITERAL_SYNTAXES in hooks/lib/lang_registry.py.
     literal_syntax: hash-triple
     entry_markers: [pyproject.toml, setup.py, requirements.txt]
+    # Read by hooks/lib/tooling_detect.py. One entry per line, single-quoted,
+    # fields separated by |: quality_tooling <needle>|<label>|<report command>
+    # (the needle is looked for in the first entry marker present),
+    # quality_suggestions <label>|<install>, security_tooling
+    # <tool>|<command>|<catches>. Never an inline list: the fallback reader
+    # splits those on commas.
+    quality_tooling:
+      - 'ruff|Ruff|ruff check --output-format json .'
+      - 'radon|Radon|radon cc -j .'
+      - 'mypy|mypy|mypy --json-report mypy-report .'
+      - 'pytest|pytest|pytest --cov'
+    quality_suggestions:
+      - 'Ruff|pip install ruff'
+      - 'Radon (complexity)|pip install radon'
+    security_tooling:
+      - 'pip-audit|pip install pip-audit|known CVEs in installed packages'
+      - 'bandit|pip install bandit|eval/exec, subprocess shell, weak crypto'
+      - 'gitleaks|brew install gitleaks|committed secrets, history included'
     # Not pyproject.toml or setup.cfg: they carry dependencies and packaging
     # metadata as well as tool settings, so blocking them wholesale would stop
     # ordinary work to guard a quality gate. Only files that exist solely to

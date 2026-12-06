@@ -22,6 +22,20 @@ languages:
     # compile time. See KNOWN_LITERAL_SYNTAXES in hooks/lib/lang_registry.py.
     literal_syntax: slash-double
     entry_markers: [Cargo.toml, Cargo.lock]
+    # Read by hooks/lib/tooling_detect.py. One entry per line, single-quoted,
+    # fields separated by |: quality_tooling <needle>|<label>|<report command>
+    # (the needle is looked for in the first entry marker present),
+    # quality_suggestions <label>|<install>, security_tooling
+    # <tool>|<command>|<catches>. Never an inline list: the fallback reader
+    # splits those on commas.
+    quality_tooling:
+      - 'clippy|Clippy|cargo clippy --message-format json'
+      - 'tarpaulin|Tarpaulin|cargo tarpaulin --out Json'
+    quality_suggestions:
+      - 'Clippy|rustup component add clippy'
+    security_tooling:
+      - 'cargo-audit|cargo install cargo-audit|RustSec advisories for the lockfile'
+      - 'gitleaks|brew install gitleaks|committed secrets, history included'
     # Cargo.toml carries dependencies as well as lint settings, so blocking it
     # wholesale would stop ordinary work to guard a quality gate. Only files
     # that exist solely to configure a gate belong here.

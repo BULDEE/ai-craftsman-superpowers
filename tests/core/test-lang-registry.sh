@@ -911,4 +911,93 @@ fixers_lookup "$FIX_DIR"
 fixers_parity "$FIX_DIR"
 rm -rf "$FIX_DIR"
 
+# --- quality_tooling, quality_suggestions and security_tooling are read by the tooling detector ---
+echo ""
+echo "--- quality_tooling, quality_suggestions and security_tooling are read by the tooling detector ---"
+# The witness: a scratch language declares one row of each, and the detector
+# run on that registry hands them back field for field. A test on the compiled
+# rows alone would pass with nothing reading them.
+tooling_fixture() { # <scratch directory>: a registry and a project
+    mkdir -p "$1/pack" "$1/project"
+    cat > "$1/pack/pack.yml" <<'YAML'
+name: zedtools
+version: "1"
+languages:
+  - id: zed
+    extensions: [zd1]
+    entry_markers: [zed.mod]
+    quality_tooling:
+      - 'zedlint|ZedLint|zedlint --json'
+    quality_suggestions:
+      - 'ZedLint|zed get zedlint'
+    security_tooling:
+      - 'zedaudit|zed audit|known CVEs, history included'
+YAML
+    python3 "$ROOT_DIR/hooks/lib/lang_registry.py" "$1/pack/pack.yml" > "$1/registry.tsv" 2>/dev/null
+}
+
+zed_detect() { # <scratch directory> <jq filter>
+    CRAFTSMAN_LANG_REGISTRY="$1/registry.tsv" python3 "$ROOT_DIR/hooks/lib/tooling_detect.py" "$1/project" --json | jq -r "$2"
+}
+
+tooling_reaches_the_detector() { # <scratch directory>
+    local suggested security declared
+    tooling_fixture "$1"
+    : > "$1/project/zed.mod"
+    suggested=$(zed_detect "$1" '.suggestions.zed[] | .tool + "|" + .install')
+    security=$(zed_detect "$1" '.security.zed[] | .tool + "|" + .command + "|" + .catches')
+    printf 'require zedlint\n' > "$1/project/zed.mod"
+    declared=$(zed_detect "$1" '.languages.zed.declared[0].report_command')
+    if [[ "$suggested" == "ZedLint|zed get zedlint" \
+        && "$security" == "zedaudit|zed audit|known CVEs, history included" \
+        && "$declared" == "zedlint --json" ]]; then
+        log_pass "the three tooling capabilities reach the detector, field for field"
+    else
+        log_fail "tooling capabilities are consumed" \
+            "suggested='$suggested' security='$security' declared='$declared'"
+    fi
+}
+
+# An entry with the wrong field count or an empty field is refused by name,
+# and the language's other rows still compile.
+tooling_refused() { # <scratch directory>
+    local refused rows
+    cat > "$1/refused.yml" <<'YAML'
+name: fake
+version: "1"
+languages:
+  - id: badtools
+    extensions: [bt1]
+    quality_tooling:
+      - 'a|b'
+      - 'a||c'
+      - 'good|Good|good --json'
+YAML
+    refused=$(python3 "$ROOT_DIR/hooks/lib/lang_registry.py" "$1/refused.yml" 2>&1 >/dev/null)
+    rows=$(registry_of "$1/refused.yml")
+    if [[ "$refused" == *"quality_tooling 'a|b'"* && "$refused" == *"quality_tooling 'a||c'"* \
+        && "$(printf '%s\n' "$rows" | grep -c $'\tquality_tooling\t')" == "1" \
+        && "$rows" == *$'\textensions\tbt1\t'* ]]; then
+        log_pass "a tooling entry with the wrong field count is refused, by name, and the others compile"
+    else
+        log_fail "bad tooling entries" "stderr='$refused' rows='$rows'"
+    fi
+}
+
+# The fallback reader compiles the refusal manifest as PyYAML does, where both run.
+tooling_parity() { # <scratch directory holding refused.yml>
+    [[ "$PARITY_GATE" == open ]] || return 0
+    if [[ "$(registry_of "$1/refused.yml")" == "$(registry_without_pyyaml "$1/refused.yml")" ]]; then
+        log_pass "the refused tooling entries compile identically without PyYAML"
+    else
+        log_fail "tooling parity" "the fallback reader compiles the refusal manifest differently"
+    fi
+}
+
+TOOL_DIR=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-tooling-cap.XXXXXX")
+tooling_reaches_the_detector "$TOOL_DIR"
+tooling_refused "$TOOL_DIR"
+tooling_parity "$TOOL_DIR"
+rm -rf "$TOOL_DIR"
+
 test_summary

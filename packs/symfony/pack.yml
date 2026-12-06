@@ -22,6 +22,26 @@ languages:
     # compile time. See KNOWN_LITERAL_SYNTAXES in hooks/lib/lang_registry.py.
     literal_syntax: both
     entry_markers: [composer.json]
+    # Read by hooks/lib/tooling_detect.py. One entry per line, single-quoted,
+    # fields separated by |: quality_tooling <needle>|<label>|<report command>
+    # (the needle is looked for in the first entry marker present),
+    # quality_suggestions <label>|<install>, security_tooling
+    # <tool>|<command>|<catches>. Never an inline list: the fallback reader
+    # splits those on commas.
+    quality_tooling:
+      - 'phpstan|PHPStan|vendor/bin/phpstan analyse --error-format=json'
+      - 'psalm|Psalm|vendor/bin/psalm --output-format=json'
+      - 'phpmetrics|PhpMetrics|vendor/bin/phpmetrics --report-json=phpmetrics.json .'
+      - 'deptrac|Deptrac|vendor/bin/deptrac analyse --formatter=json'
+      - 'phpunit|PHPUnit|vendor/bin/phpunit --coverage-text'
+      - 'roave/security-advisories|Roave Security Advisories|composer audit --format=json'
+    quality_suggestions:
+      - 'PHPStan|composer require --dev phpstan/phpstan'
+      - 'PhpMetrics (complexity for hotspots)|composer require --dev phpmetrics/phpmetrics'
+    security_tooling:
+      - 'composer audit|composer audit|known CVEs in declared dependencies, ships with Composer 2.4+'
+      - 'gitleaks|brew install gitleaks|committed secrets, history included'
+      - 'Psalm taint analysis|composer require --dev vimeo/psalm|injection paths from input to sink, run with --taint-analysis'
     protected_configs: ["phpstan.neon", "phpstan.neon.dist", "phpstan.dist.neon", "deptrac.yaml", "deptrac.yml", "phpunit.xml", "phpunit.xml.dist", ".php-cs-fixer.php", ".php-cs-fixer.dist.php"]
     validators: ["hooks/php-validator.sh", "hooks/layer-validator.sh", "hooks/persistence-validator.sh", "hooks/security-validator.sh"]
     static_analysis: ["static-analysis/phpstan.sh"]

@@ -112,6 +112,136 @@ else
     log_fail "security json" "no .security.php entries"
 fi
 
+# =============================================================================
+# The tables live in the packs (CR-113). Each case runs on a scratch directory
+# with CRAFTSMAN_LANG_REGISTRY unset, so the detector compiles the real packs.
+# =============================================================================
+echo ""
+echo "=== The packs declare the tooling, the detector asks the registry ==="
+
+SCRATCH="$FIXTURE/scratch"
+
+# detect_json <relative file> [content]: a scratch directory holding that one file
+detect_json() {
+    rm -rf "$SCRATCH"
+    mkdir -p "$(dirname "$SCRATCH/$1")"
+    printf '%s' "${2:-}" > "$SCRATCH/$1"
+    env -u CRAFTSMAN_LANG_REGISTRY python3 "$DETECT" "$SCRATCH" --json
+}
+
+# assert_rows <label> <actual> <expected>
+assert_rows() {
+    if [[ "$2" == "$3" ]]; then
+        log_pass "$1"
+    else
+        log_fail "$1" "got:
+$2
+expected:
+$3"
+    fi
+}
+
+OUT=$(detect_json go.mod)
+assert_rows "go.mod only: go is detected from its own manifest" \
+    "$(echo "$OUT" | jq -r '(.languages | keys | join(",")) + " " + .languages.go.manifest')" "go go.mod"
+assert_rows "go.mod only: golangci-lint is suggested with its install page" \
+    "$(echo "$OUT" | jq -r '.suggestions.go[0] | .tool + " " + .install')" \
+    "golangci-lint https://golangci-lint.run/usage/install/"
+assert_rows "go.mod only: govulncheck and gitleaks are the security rows" \
+    "$(echo "$OUT" | jq -r '[.security.go[].tool] | join(",")')" "govulncheck,gitleaks"
+
+OUT=$(detect_json .shellcheckrc)
+assert_rows "a .shellcheckrc alone reports bash, nothing declared" \
+    "$(echo "$OUT" | jq -r '.languages.bash.manifest + " " + (.languages.bash.declared | length | tostring)')" \
+    ".shellcheckrc 0"
+assert_rows "a .shellcheckrc alone suggests ShellCheck and shfmt" \
+    "$(echo "$OUT" | jq -r '[.suggestions.bash[].install] | join(",")')" \
+    "brew install shellcheck,brew install shfmt"
+
+OUT=$(detect_json scripts/build.sh)
+assert_rows "a shell script one level down reports bash and its suggestions" \
+    "$(echo "$OUT" | jq -r '.languages.bash.manifest + " " + ([.suggestions.bash[].tool] | join(","))')" \
+    "scripts/build.sh ShellCheck,shfmt (formatting)"
+
+OUT=$(detect_json a/b/deep.sh)
+assert_rows "a shell script two levels down is past the bounded walk" \
+    "$(echo "$OUT" | jq -r '.languages | has("bash")')" "false"
+
+OUT=$(detect_json package.json '{"devDependencies": {"eslint": "^9"}}')
+assert_rows "package.json reports once, as javascript, with ESLint declared" \
+    "$(echo "$OUT" | jq -r '(.languages | keys | join(",")) + " " + ([.languages.javascript.declared[].tool] | join(","))')" \
+    "javascript ESLint"
+
+OUT=$(detect_json pyproject.toml)
+assert_rows "a catches text holding commas comes back whole" \
+    "$(echo "$OUT" | jq -r '.security.python[] | select(.tool == "bandit") | .catches')" \
+    "eval/exec, subprocess shell, weak crypto"
+
+# Pinned rows, as the base tables held them, in their order.
+# pinned <marker> <content> <jq filter over one language, $lang>
+pinned() {
+    detect_json "$1" "$2" | jq -r --arg lang "$LANG_ID" "$3"
+}
+SUGGESTED='.suggestions[$lang][] | .tool + "|" + .install'
+SECURITY='.security[$lang][] | .tool + "|" + .command + "|" + .catches'
+DECLARED='.languages[$lang].declared[] | .tool + "|" + .report_command'
+
+# check_pinned <marker> <every needle> <declared> <suggested> <security>
+check_pinned() {
+    assert_rows "$LANG_ID: suggestions pinned" "$(pinned "$1" "" "$SUGGESTED")" "$4"
+    assert_rows "$LANG_ID: security rows pinned" "$(pinned "$1" "" "$SECURITY")" "$5"
+    assert_rows "$LANG_ID: declared tools pinned" "$(pinned "$1" "$2" "$DECLARED")" "$3"
+}
+
+LANG_ID=php check_pinned composer.json 'phpstan psalm phpmetrics deptrac phpunit roave/security-advisories' \
+'PHPStan|vendor/bin/phpstan analyse --error-format=json
+Psalm|vendor/bin/psalm --output-format=json
+PhpMetrics|vendor/bin/phpmetrics --report-json=phpmetrics.json .
+Deptrac|vendor/bin/deptrac analyse --formatter=json
+PHPUnit|vendor/bin/phpunit --coverage-text
+Roave Security Advisories|composer audit --format=json' \
+'PHPStan|composer require --dev phpstan/phpstan
+PhpMetrics (complexity for hotspots)|composer require --dev phpmetrics/phpmetrics' \
+'composer audit|composer audit|known CVEs in declared dependencies, ships with Composer 2.4+
+gitleaks|brew install gitleaks|committed secrets, history included
+Psalm taint analysis|composer require --dev vimeo/psalm|injection paths from input to sink, run with --taint-analysis'
+
+LANG_ID=javascript check_pinned package.json 'eslint dependency-cruiser vitest jest typescript' \
+'ESLint|npx eslint . --format json
+dependency-cruiser|npx depcruise src --output-type json
+Vitest|npx vitest run --coverage
+Jest|npx jest --coverage --json
+tsc|npx tsc --noEmit' \
+'ESLint|npm install --save-dev eslint
+dependency-cruiser (layer boundaries)|npm install --save-dev dependency-cruiser' \
+'npm audit|npm audit|known CVEs in the dependency tree, ships with npm
+gitleaks|brew install gitleaks|committed secrets, history included
+semgrep|brew install semgrep|SAST rules for injection, eval, unsafe sinks'
+
+LANG_ID=python check_pinned pyproject.toml 'ruff radon mypy pytest' \
+'Ruff|ruff check --output-format json .
+Radon|radon cc -j .
+mypy|mypy --json-report mypy-report .
+pytest|pytest --cov' \
+'Ruff|pip install ruff
+Radon (complexity)|pip install radon' \
+'pip-audit|pip install pip-audit|known CVEs in installed packages
+bandit|pip install bandit|eval/exec, subprocess shell, weak crypto
+gitleaks|brew install gitleaks|committed secrets, history included'
+
+LANG_ID=rust check_pinned Cargo.toml 'clippy tarpaulin' \
+'Clippy|cargo clippy --message-format json
+Tarpaulin|cargo tarpaulin --out Json' \
+'Clippy|rustup component add clippy' \
+'cargo-audit|cargo install cargo-audit|RustSec advisories for the lockfile
+gitleaks|brew install gitleaks|committed secrets, history included'
+
+LANG_ID=go check_pinned go.mod 'golangci-lint' \
+'golangci-lint|golangci-lint run --out-format json' \
+'golangci-lint|https://golangci-lint.run/usage/install/' \
+'govulncheck|go install golang.org/x/vuln/cmd/govulncheck@latest|vulnerabilities reachable from your call graph
+gitleaks|brew install gitleaks|committed secrets, history included'
+
 rm -rf "$FIXTURE"
 
 test_summary

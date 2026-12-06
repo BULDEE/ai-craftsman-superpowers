@@ -9,84 +9,26 @@ instead of computing a worse second opinion. When nothing is declared, the
 report suggests the community-standard tool for the detected stack so the
 user can opt in (never installed automatically).
 """
+import itertools
 import json
+import os
 import sys
 from pathlib import Path
 
-# language -> (manifest, [(dependency substring, tool label, report command)])
-DECLARED = {
-    "php": ("composer.json", [
-        ("phpstan", "PHPStan", "vendor/bin/phpstan analyse --error-format=json"),
-        ("psalm", "Psalm", "vendor/bin/psalm --output-format=json"),
-        ("phpmetrics", "PhpMetrics", "vendor/bin/phpmetrics --report-json=phpmetrics.json ."),
-        ("deptrac", "Deptrac", "vendor/bin/deptrac analyse --formatter=json"),
-        ("phpunit", "PHPUnit", "vendor/bin/phpunit --coverage-text"),
-        ("roave/security-advisories", "Roave Security Advisories", "composer audit --format=json"),
-    ]),
-    "javascript": ("package.json", [
-        ("eslint", "ESLint", "npx eslint . --format json"),
-        ("dependency-cruiser", "dependency-cruiser", "npx depcruise src --output-type json"),
-        ("vitest", "Vitest", "npx vitest run --coverage"),
-        ("jest", "Jest", "npx jest --coverage --json"),
-        ("typescript", "tsc", "npx tsc --noEmit"),
-    ]),
-    "python": ("pyproject.toml", [
-        ("ruff", "Ruff", "ruff check --output-format json ."),
-        ("radon", "Radon", "radon cc -j ."),
-        ("mypy", "mypy", "mypy --json-report mypy-report ."),
-        ("pytest", "pytest", "pytest --cov"),
-    ]),
-    "rust": ("Cargo.toml", [
-        ("clippy", "Clippy", "cargo clippy --message-format json"),
-        ("tarpaulin", "Tarpaulin", "cargo tarpaulin --out Json"),
-    ]),
-    "go": ("go.mod", [
-        ("golangci-lint", "golangci-lint", "golangci-lint run --out-format json"),
-    ]),
-}
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-# Suggestions when a language is present but declares no quality tool.
-SUGGEST = {
-    "php": [("PHPStan", "composer require --dev phpstan/phpstan"),
-            ("PhpMetrics (complexity for hotspots)", "composer require --dev phpmetrics/phpmetrics")],
-    "javascript": [("ESLint", "npm install --save-dev eslint"),
-                   ("dependency-cruiser (layer boundaries)", "npm install --save-dev dependency-cruiser")],
-    "python": [("Ruff", "pip install ruff"), ("Radon (complexity)", "pip install radon")],
-    "rust": [("Clippy", "rustup component add clippy")],
-    "go": [("golangci-lint", "https://golangci-lint.run/usage/install/")],
-}
+import lang_registry_read  # noqa: E402
 
-# Security is never "already covered": these are suggested for every detected
-# language, declared or not, as (tool, command, what it catches). ADR-0019: the
-# detector suggests, the human decides, nothing is ever installed.
-SECURITY_SUGGEST = {
-    "php": [
-        ("composer audit", "composer audit",
-         "known CVEs in declared dependencies, ships with Composer 2.4+"),
-        ("gitleaks", "brew install gitleaks", "committed secrets, history included"),
-        ("Psalm taint analysis", "composer require --dev vimeo/psalm",
-         "injection paths from input to sink, run with --taint-analysis"),
-    ],
-    "javascript": [
-        ("npm audit", "npm audit", "known CVEs in the dependency tree, ships with npm"),
-        ("gitleaks", "brew install gitleaks", "committed secrets, history included"),
-        ("semgrep", "brew install semgrep", "SAST rules for injection, eval, unsafe sinks"),
-    ],
-    "python": [
-        ("pip-audit", "pip install pip-audit", "known CVEs in installed packages"),
-        ("bandit", "pip install bandit", "eval/exec, subprocess shell, weak crypto"),
-        ("gitleaks", "brew install gitleaks", "committed secrets, history included"),
-    ],
-    "rust": [
-        ("cargo-audit", "cargo install cargo-audit", "RustSec advisories for the lockfile"),
-        ("gitleaks", "brew install gitleaks", "committed secrets, history included"),
-    ],
-    "go": [
-        ("govulncheck", "go install golang.org/x/vuln/cmd/govulncheck@latest",
-         "vulnerabilities reachable from your call graph"),
-        ("gitleaks", "brew install gitleaks", "committed secrets, history included"),
-    ],
-}
+# The pack-declared capabilities this detector reads (hooks/lib/lang_registry.py).
+# A language declaring none of them is never reported. Security is never
+# "already covered": its rows are suggested for every detected language,
+# declared or not. ADR-0019: the detector suggests, the human decides, nothing
+# is ever installed.
+TOOLING_CAPABILITIES = ("quality_tooling", "quality_suggestions", "security_tooling")
+
+# How many directory entries the walk examines before it gives up, for a
+# language found by its files rather than by a manifest.
+WALK_LIMIT = 500
 
 CHURN_TOOLS = [
     ("code-maat", "Churn/coupling analysis (Adam Tornhill): https://github.com/adamtornhill/code-maat"),
@@ -104,33 +46,89 @@ def _manifest_text(root: Path, manifest: str) -> str:
         return ""
 
 
-def _security_for(languages: dict) -> dict:
-    security: dict = {}
-    for lang in languages:
-        entries = SECURITY_SUGGEST.get(lang, [])
-        security[lang] = [
-            {"tool": tool, "command": command, "catches": catches}
-            for tool, command, catches in entries
-        ]
-    return security
+def _tooled_languages() -> list[str]:
+    return [
+        language for language in lang_registry_read.languages()
+        if any(lang_registry_read.values(language, name) for name in TOOLING_CAPABILITIES)
+    ]
+
+
+def _first_present(root: Path, names: list[str]) -> str:
+    return next((name for name in names if (root / name).is_file()), "")
+
+
+def _listing(folder: Path) -> list[Path]:
+    try:
+        return sorted(folder.iterdir())
+    except OSError:
+        return []
+
+
+def _shallow_entries(root: Path):
+    """The entries directly in root, then those directly in each visible subdirectory."""
+    top = _listing(root)
+    yield from top
+    for folder in top:
+        if folder.is_dir() and not folder.name.startswith("."):
+            yield from _listing(folder)
+
+
+def _walk_for(root: Path, suffixes: set[str]) -> str:
+    for entry in itertools.islice(_shallow_entries(root), WALK_LIMIT):
+        if entry.is_file() and entry.suffix.lstrip(".") in suffixes:
+            return entry.relative_to(root).as_posix()
+    return ""
+
+
+def _presence(root: Path, language: str) -> tuple[str, str]:
+    """The manifest to report, empty when absent, and the text to search for needles.
+
+    A language with entry markers is present by the first one at the root. One
+    without is present by a protected config at the root or by one of its files
+    in a bounded walk, and has no manifest to search."""
+    markers = lang_registry_read.values(language, "entry_markers")
+    if markers:
+        marker = _first_present(root, markers)
+        return marker, _manifest_text(root, marker) if marker else ""
+    config = _first_present(root, lang_registry_read.values(language, "protected_configs"))
+    if config:
+        return config, ""
+    return _walk_for(root, set(lang_registry_read.extensions(language))), ""
+
+
+def _declared(language: str, text: str) -> list[dict]:
+    return [
+        {"tool": label, "report_command": command}
+        for needle, label, command in lang_registry_read.tooling(language, "quality_tooling")
+        if needle.lower() in text
+    ]
+
+
+def _suggestions(language: str) -> list[dict]:
+    return [
+        {"tool": label, "install": how}
+        for label, how in lang_registry_read.tooling(language, "quality_suggestions")
+    ]
+
+
+def _security(language: str) -> list[dict]:
+    return [
+        {"tool": tool, "command": command, "catches": catches}
+        for tool, command, catches in lang_registry_read.tooling(language, "security_tooling")
+    ]
 
 
 def detect(root: Path) -> dict:
     result: dict = {"languages": {}, "churn": [], "suggestions": {}, "security": {}}
-    for lang, (manifest, tools) in DECLARED.items():
-        text = _manifest_text(root, manifest)
-        if not text:
+    for language in _tooled_languages():
+        manifest, text = _presence(root, language)
+        if not manifest:
             continue
-        found = [
-            {"tool": label, "report_command": command}
-            for needle, label, command in tools if needle in text
-        ]
-        result["languages"][lang] = {"manifest": manifest, "declared": found}
-        if not found:
-            result["suggestions"][lang] = [
-                {"tool": label, "install": how} for label, how in SUGGEST.get(lang, [])
-            ]
-    result["security"] = _security_for(result["languages"])
+        declared = _declared(language, text)
+        result["languages"][language] = {"manifest": manifest, "declared": declared}
+        if not declared:
+            result["suggestions"][language] = _suggestions(language)
+        result["security"][language] = _security(language)
     result["churn"] = [
         {"tool": label, "how": how} for label, how in CHURN_TOOLS
     ]
