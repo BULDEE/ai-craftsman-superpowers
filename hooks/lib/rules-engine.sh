@@ -223,15 +223,15 @@ _rules_apply_strictness() {
     fi
 }
 
-# The parser's JSON for one config file, kept while neither the file nor the
-# parser is newer than the copy: every hook re-parsed the same unchanged YAML,
-# one python3 start (CR-381). A failed parse is never kept, and with no cache
-# directory resolved without a process the parser simply runs.
 _rules_config_cache() { # <file>: the path of its parsed copy, nothing without a cache directory
     [[ -n "${_CRAFTSMAN_CACHE_DIR:-}" && -d "$_CRAFTSMAN_CACHE_DIR" ]] || return 0
     printf '%s' "$_CRAFTSMAN_CACHE_DIR/config-$(printf '%s' "$1" | cksum | tr -d ' \t').json"
 }
 
+# The parser's JSON for one config file, kept while neither the file nor the
+# parser is newer than the copy: every hook re-parsed the same unchanged YAML,
+# one python3 start (CR-381). A failed parse is never kept, and with no cache
+# directory resolved without a process the parser simply runs.
 _rules_parsed_config() { # <parser> <file>
     local parser="$1" file="$2" cache out
     cache=$(_rules_config_cache "$file")

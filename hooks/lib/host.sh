@@ -70,6 +70,15 @@ _host_from_payload() {
         else "" end' 2>/dev/null
 }
 
+_host_named_by() { # <host> <variable>...: prints the host when any variable is set
+    local host="$1" name
+    shift
+    for name in "$@"; do
+        [[ -n "${!name:-}" ]] && { echo "$host"; return 0; }
+    done
+    return 1
+}
+
 # What the process was told, when the payload said nothing. Grok exports
 # GROK_SESSION_ID and GROK_HOOK_EVENT to every hook (its hooks guide) and, as
 # a Claude-compatible host, may inherit CLAUDECODE from a parent shell: its
@@ -82,15 +91,6 @@ _host_from_payload() {
 # CLAUDECODE and CLAUDE_CODE_SESSION_ID while carrying its own CODEX ones.
 # Without this, `craftsman-healthcheck` in a Codex session reported "unknown
 # host" about Codex (measured 2026-09-20).
-_host_named_by() { # <host> <variable>...: prints the host when any variable is set
-    local host="$1" name
-    shift
-    for name in "$@"; do
-        [[ -n "${!name:-}" ]] && { echo "$host"; return 0; }
-    done
-    return 1
-}
-
 _host_from_environment() {
     # Kimi's daemon spawns plugin hooks with KIMI_PLUGIN_ROOT and
     # KIMI_CODE_HOME in their environment (kernel externalHooksRunnerService,
