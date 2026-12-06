@@ -115,6 +115,7 @@ whose names start with `agent-` are shell scripts that shell out to a headless
 | `CRAFTSMAN_METRICS_SOURCE` | The `source` column written with each metric |
 | `CRAFTSMAN_NO_SQLITE_CLI` | Forces the Python SQLite path instead of the `sqlite3` binary |
 | `CRAFTSMAN_PRINT_PROJECT_HASH` | Prints the project hash and exits, for support |
+| `CRAFTSMAN_RECORDING_GAPS` | Path to the recording gap list the acceptance report reads, instead of the shipped `hooks/lib/recording-gaps.json` |
 | `CRAFTSMAN_REVIEW_BACKEND` | Which CLI answers a semantic review: `claude-cli`, `codex-cli`, `none`, or `auto` (the default: claude-cli when `claude` is on PATH, else codex-cli when `codex` is, else none) |
 | `CRAFTSMAN_PROJECT_ROOT` | The project root, when it is not the working directory |
 | `CRAFTSMAN_RULE_REGISTRY` | Path to the compiled rule registry |
