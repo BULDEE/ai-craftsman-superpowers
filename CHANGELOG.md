@@ -40,8 +40,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   against a Go `main` either. The compiler refuses, by name, an entry Python
   does not compile. On this repository, the declarations a new write would
   report fall from 535 to 476, the `main` ones from 59 to 0.
+- A pack declares the fixer of a rule (CR-114). `fixers:` under a language
+  holds one `<RULE>=<script>` entry per rule, the script inside the pack:
+  `lang_registry.py` refuses, by name, an entry with no rule, no script, an
+  absolute path or a `..` component. When a write has one blocking finding and
+  its rule has a fixer for the file's language, `hooks/pre-write-check.sh`
+  runs the fixer on the content, re-judges what it returns and hands it back
+  through `updatedInput`, with the fixer's own sentence as context. A fixer
+  that is missing, declines, prints nothing, or leaves any finding refuses the
+  write with the original finding. Write only: an Edit carries no whole
+  content. The PHP001 auto-fix is now the symfony pack's fixer,
+  `packs/symfony/hooks/fix-php001.sh`, with the same `<?php` guard and the
+  same handling of code on the opening line, and `hooks/pre-write-check.sh`
+  leaves the allowlist of `tests/core/test-no-language-literals.sh`. The Hermes
+  write gate does not apply fixers: a separate issue.
 
 ### Changed
+- The Copilot adapter's reason for an auto-fixed write is the fixer's own
+  sentence, no longer a fixed text naming PHP001 (CR-114).
 - `/craftsman:team` and `/craftsman:metrics` are read whole in under 10 KB,
   the remainder of CR-357 (CR-395). `team`: 18,783 bytes before, 10,005 after.
   `metrics`: 18,733 before, 9,785 after. The rare paths moved verbatim to
