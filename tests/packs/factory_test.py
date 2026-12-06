@@ -9,6 +9,7 @@ builder would commit. Everything else is the real code path, including
 Run through tests/packs/test-factory.sh, which puts the factory's package on
 PYTHONPATH.
 """
+import itertools
 import json
 import os
 import shlex
@@ -731,13 +732,17 @@ class MarkerReaderTest(unittest.TestCase):
         self.assertIn('word', str(refused.exception))
 
     def test_what_python_and_grep_read_differently_is_refused_without_a_warning(self) -> None:
-        from factorylib import markers
         for marker in ('[[=a=]]', '[[.a.]]', '[\\s]', '^[abc', '(', '[a&&b]'):
-            with self.subTest(marker=marker), warnings.catch_warnings(record=True) as caught:
-                warnings.simplefilter('always')
-                with self.assertRaises(markers.UnreadableMarker):
-                    self.read(marker)
-                self.assertEqual([str(warning.message) for warning in caught], [])
+            with self.subTest(marker=marker):
+                self.assert_refused_silently(marker)
+
+    def assert_refused_silently(self, marker: str) -> None:
+        from factorylib import markers
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter('always')
+            with self.assertRaises(markers.UnreadableMarker):
+                self.read(marker)
+        self.assertEqual([str(warning.message) for warning in caught], [])
 
     def test_a_closing_bracket_that_comes_first_is_a_literal(self) -> None:
         member, excluded = self.read('[]a]'), self.read('[^]a]')
@@ -749,33 +754,42 @@ class MarkerReaderTest(unittest.TestCase):
 class MarkerParityTest(unittest.TestCase):
     """The gate and the hooks (`grep -E -f`) agree on every recorded runner output."""
 
+    VERDICT = {True: 'match', False: 'no match'}
+
+    def setUp(self) -> None:
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.temp = Path(temp.name)
+
     def test_the_gate_reads_every_empty_run_marker_as_grep_does(self) -> None:
         from factorylib import registry
-        declared = [value for _, name, value, _ in registry._rows() if name == 'empty_run_markers']
+        declared = registry.capability('empty_run_markers')
         self.assertTrue(declared)
-        with tempfile.TemporaryDirectory() as temp:
-            measured = Path(temp) / 'measured-in-issue'
-            measured.write_text('\n'.join(MEASURED_IN_ISSUE) + '\n')
-            outputs = [*sorted(path for path in TEST_RUNS.iterdir() if path.name != 'PROVENANCE.md'), measured]
-            disagreements = [line for marker in dict.fromkeys(declared)
-                             for line in self.disagreements(marker, outputs, Path(temp) / 'marker')]
+        disagreements = [line for marker, output in itertools.product(declared, self.recorded_outputs())
+                         for line in self.disagreements(marker, output)]
         self.assertEqual(disagreements, [], f'{len(disagreements)} line(s) disagree:\n' + '\n'.join(disagreements))
 
-    def disagreements(self, marker: str, outputs: list, marker_file: Path) -> list[str]:
-        from factorylib import gate, registry
-        marker_file.write_text(marker + '\n')
-        found = []
-        with mock.patch.object(registry, '_rows', return_value=(('typescript', 'empty_run_markers', marker, '/packs/react'),)):
-            for output in outputs:
-                lines = output.read_text().split('\n')
-                by_gate = {number for number, line in enumerate(lines, 1) if gate._empty_run(line)}
-                by_grep = self.grep_matches(marker_file, output)
-                found += [f'{marker} | {output.name}:{number} {lines[number - 1]!r} | grep: '
-                          f'{"match" if number in by_grep else "no match"}, gate: {"match" if number in by_gate else "no match"}'
-                          for number in sorted(by_gate ^ by_grep)]
-        return found
+    def recorded_outputs(self) -> list[Path]:
+        measured = self.temp / 'measured-in-issue'
+        measured.write_text('\n'.join(MEASURED_IN_ISSUE) + '\n')
+        return [*sorted(path for path in TEST_RUNS.iterdir() if path.name != 'PROVENANCE.md'), measured]
 
-    def grep_matches(self, marker_file: Path, output: Path) -> set:
+    def disagreements(self, marker: str, output: Path) -> list[str]:
+        lines = output.read_text().split('\n')
+        by_gate, by_grep = self.gate_matches(marker, lines), self.grep_matches(marker, output)
+        return [f'{marker} | {output.name}:{number} {lines[number - 1]!r} | '
+                f'grep: {self.VERDICT[number in by_grep]}, gate: {self.VERDICT[number in by_gate]}'
+                for number in sorted(by_gate ^ by_grep)]
+
+    def gate_matches(self, marker: str, lines: list[str]) -> set:
+        from factorylib import gate, registry
+        row = ('typescript', 'empty_run_markers', marker, '/packs/react')
+        with mock.patch.object(registry, '_rows', return_value=(row,)):
+            return {number for number, line in enumerate(lines, 1) if gate._empty_run(line)}
+
+    def grep_matches(self, marker: str, output: Path) -> set:
+        marker_file = self.temp / 'marker'
+        marker_file.write_text(marker + '\n')
         result = subprocess.run(['grep', '-n', '-E', '-f', str(marker_file), str(output)], capture_output=True,
                                 text=True, env={**os.environ, 'LC_ALL': 'C'})
         self.assertIn(result.returncode, (0, 1), result.stderr)
