@@ -1,11 +1,11 @@
 ## Strategy Is Chosen by the Tools the Host Exposes
 
-The flag above is Claude Code's. On another host it means nothing, and a
+The flag named in SKILL.md (the IMPORTANT note near the top) is Claude Code's. On another host it means nothing, and a
 strategy chosen on it would announce a degradation that is not one. Choose
 from what the session actually offers, in this order:
 
 1. `TaskCreate`, `SendMessage` and named teammates are available: Claude Code
-   native teams (the section above).
+   native teams (SKILL.md, Step 4: Spawn the Team).
 2. `SendMessage` and named teammates, without the Task tools: Claude Code
    offers TaskCreate/TaskUpdate/TaskList only on older models (Opus 4.8,
    Sonnet 5, Fable 5 and newer need `CLAUDE_CODE_ENABLE_TODO_TOOLS=1`). The

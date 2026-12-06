@@ -73,6 +73,17 @@ else
     log_fail "pattern discovery" "no !\`...\` pattern found under skills/, the extractor is broken"
 fi
 
+# Only SKILL.md is expanded. A reference file is read with the Read tool, so an
+# injection moved into one is plain text that nothing runs (CR-395): the
+# reference must tell the model to run the command instead.
+DEAD_INJECTIONS=$(grep -nE '^[[:space:]]*!`' "$ROOT_DIR"/skills/*/references/*.md 2>/dev/null \
+    | sed "s|$ROOT_DIR/||" || true)
+if [[ -z "$DEAD_INJECTIONS" ]]; then
+    log_pass "no reference file carries a !\`...\` injection, which only SKILL.md expands"
+else
+    log_fail "injection in a reference file" "nothing runs it: $(printf '%s' "$DEAD_INJECTIONS" | tr '\n' ' ')"
+fi
+
 cd "$PREV_PWD"
 # =============================================================================
 # craftsman-context: the explicit collector, for hosts that do not expand

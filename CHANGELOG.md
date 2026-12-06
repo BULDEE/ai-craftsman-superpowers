@@ -60,8 +60,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   when a moved section is put back. The check that no skill reads `packs/` or
   `teams/templates/` relative to the project, and the check that no
   `instincts` command names a host's skills directory, now read the
-  references too. The team list's active-teams line is no longer run at skill
-  load: it moved with `list` and runs when that path is read.
+  references too. The team list's active-teams command is no longer an
+  injection run at every skill load: `list.md` tells the model to run it with
+  the Bash tool, since only SKILL.md expands `!` injections, and
+  `tests/core/test-dynamic-context.sh` fails on an injection left in a
+  reference file. Three phrases in the moved text that pointed at a section
+  "above" now name it in SKILL.md.
 - `/craftsman:challenge` is read whole in under 10 KB (12,786 bytes before,
   9,680 after, CR-357). Its two rare paths moved verbatim to
   `skills/challenge/references/`, read on demand like setup's walkthrough:

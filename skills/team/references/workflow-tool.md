@@ -1,6 +1,6 @@
 ## Workflow Tool Variant (explicit opt-in)
 
-Native teams above are imperative: this skill spawns and steers each
+Native teams (SKILL.md, Step 4) are imperative: this skill spawns and steers each
 teammate. When the user explicitly asks for scripted orchestration ("use a
 workflow", "fan out agents", "ultracode"), offer the native Workflow tool
 instead: a deterministic pipeline script (find then verify stages, resume

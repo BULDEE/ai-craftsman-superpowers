@@ -21,7 +21,11 @@ For each custom team found, display:
 
 ### Step 3: List Active Teams
 
-!`ls ~/.claude/teams/*.json 2>/dev/null | xargs -I{} basename {} .json | grep . || echo "No active teams running."`
+Run this with the **Bash** tool:
+
+```bash
+ls ~/.claude/teams/*.json 2>/dev/null | xargs -I{} basename {} .json | grep . || echo "No active teams running."
+```
 
 For each active team:
 - Read the config to show member count and status
