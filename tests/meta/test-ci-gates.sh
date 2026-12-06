@@ -73,4 +73,61 @@ else
     log_fail "ratchet writes" "the committed baseline gained a row, or the second run passed"
 fi
 
+echo ""
+echo "=== The ratchet gate judges the repository's own mark (CR-410) ==="
+
+# The gate used to judge a copy of the baseline in TMPDIR, so the anchor sat
+# beside the copy: a repository anywhere else had every changed file outside
+# it, and a marked file that grew passed in silence. Each case below runs with
+# TMPDIR beside the repository, never above it.
+
+_commit() { # <dir> <message>: commits everything the seeded repository holds
+    ( cd "$1" && git add -A && git -c user.name=t -c user.email=t@t commit -qm "$2" ) >/dev/null 2>&1
+}
+
+_seed_marked() { # <dir>: a seeded repository whose committed baseline marks scripts/grown.sh
+    _seed_repo "$1" && mkdir -p "$1/scripts"
+    printf '#!/usr/bin/env bash\nsmall() {\n    if [[ -n "$1" ]]; then echo "$1"; fi\n}\n' > "$1/scripts/grown.sh"
+    ( cd "$1" && python3 "$ROOT_DIR/hooks/lib/ratchet.py" init scripts >/dev/null )
+    _commit "$1" marked
+}
+
+_gate_away() { # <dir>: the ratchet gate, run from <dir> with TMPDIR beside it
+    mkdir -p "$WORK/tmp"
+    ( cd "$1" && TMPDIR="$WORK/tmp" bash "$GATES" ratchet HEAD )
+}
+
+_seed_marked "$WORK/grown"
+printf 'big() {\n    if [[ -n "$1" ]] && [[ -n "$2" ]]; then\n        echo a\n    elif [[ -z "$3" ]] || [[ -z "$4" ]]; then\n        echo b\n    fi\n    echo c\n}\n' >> "$WORK/grown/scripts/grown.sh"
+GATE_CODE=0
+OUT=$(_gate_away "$WORK/grown") || GATE_CODE=$?
+if [[ $GATE_CODE -eq 1 ]] && grep -A3 '✗ scripts/grown.sh' <<< "$OUT" | grep -q RATCHET001; then
+    log_pass "a marked file that grew fails, wherever TMPDIR points"
+else
+    log_fail "ratchet grown" "exit=$GATE_CODE $(tr '\n' ' ' <<< "$OUT" | head -c 300)"
+fi
+
+_seed_marked "$WORK/slack"
+printf '#!/usr/bin/env bash\nsmall() { echo "$1"; }\n' > "$WORK/slack/scripts/grown.sh"
+GATE_CODE=0
+OUT=$(_gate_away "$WORK/slack") || GATE_CODE=$?
+if [[ $GATE_CODE -eq 1 ]] && grep -A3 '✗ scripts/grown.sh' <<< "$OUT" | grep -q 'slack '; then
+    log_pass "a mark looser than its file fails: --tight reaches the repository's own mark"
+else
+    log_fail "ratchet slack" "exit=$GATE_CODE $(tr '\n' ' ' <<< "$OUT" | head -c 300)"
+fi
+
+_seed_repo "$WORK/nomark"
+( cd "$WORK/nomark" && git rm -q .craftsman-baseline.json ) >/dev/null 2>&1
+_commit "$WORK/nomark" "no mark"
+mkdir -p "$WORK/nomark/scripts"
+printf '#!/usr/bin/env bash\necho new\n' > "$WORK/nomark/scripts/new.sh"
+GATE_CODE=0
+OUT=$(_gate_away "$WORK/nomark") || GATE_CODE=$?
+if [[ $GATE_CODE -eq 1 ]] && grep -q '\.craftsman-baseline\.json' <<< "$OUT" && ! grep -q '✗' <<< "$OUT"; then
+    log_pass "a repository with no baseline is refused before any file is judged"
+else
+    log_fail "ratchet no baseline" "exit=$GATE_CODE $(tr '\n' ' ' <<< "$OUT" | head -c 300)"
+fi
+
 test_summary

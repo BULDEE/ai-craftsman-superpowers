@@ -72,28 +72,29 @@ _changed_since() {
     { git diff --name-only --diff-filter=d "$1"; git ls-files --others --exclude-standard; } | sort -u
 }
 
-# `check` writes a row for a file it has never seen, even while refusing it:
-# run on the committed baseline, a second local run would pass on the rows the
-# first one wrote. The gate judges a copy, and the committed file stays as git
-# has it.
-_ratchet_file() { # <file> <baseline copy>: names the file and its lines when it fails
+# The repository's own mark, named: it pins the anchor to the repository root,
+# so neither CRAFTSMAN_PROJECT_ROOT nor a nested baseline redirects the verdict,
+# and a file the mark cannot place fails instead of passing. --read-only keeps
+# the committed file as git has it: the gate used to judge a copy in the temp
+# directory, where the anchor sat beside the copy and every changed file
+# passed (CR-410).
+_ratchet_file() { # <file> <baseline>: names the file and its lines when it fails
     local file="$1" out
     [[ -f "$file" ]] || return 0
     out=$(python3 "$PLUGIN_ROOT/hooks/lib/ratchet.py" check "$file" --tight \
-        --baseline "$2" 2>/dev/null) && return 0
+        --read-only --baseline "$2" 2>/dev/null) && return 0
     echo "✗ $file"
     echo "$out" | sed 's/^/    /'
     return 1
 }
 
+# No mark is no verdict: with a missing baseline, check would pass every file.
 ratchet() {
-    local base="$1" file failed=0 copy
-    copy=$(mktemp "${TMPDIR:-/tmp}/craftsman-baseline.XXXXXX")
-    cp .craftsman-baseline.json "$copy" 2>/dev/null || echo '[]' > "$copy"
+    local base="$1" file failed=0 mark="$PWD/.craftsman-baseline.json"
+    [[ -f "$mark" ]] || { echo "no $mark: the ratchet has no mark to judge changed files against"; return 1; }
     while IFS= read -r file; do
-        _ratchet_file "$file" "$copy" || failed=1
+        _ratchet_file "$file" "$mark" || failed=1
     done < <(_changed_since "$base")
-    rm -f "$copy"
     [[ $failed -eq 0 ]] && { echo "SUCCESS: no structural regression on changed files."; return 0; }
     _ratchet_help
     return 1
