@@ -3,7 +3,7 @@
 
 Usage:
   ratchet.py measure <file>
-  ratchet.py check <file>... [--baseline FILE] [--tight]
+  ratchet.py check <file>... [--baseline FILE] [--tight] [--read-only]
   ratchet.py update <file> [--baseline FILE]
   ratchet.py init [paths...] [--baseline FILE]
 
@@ -12,6 +12,9 @@ touched file regresses against its committed high-water mark, and `update`
 only ever writes lower values. `check --tight` also exits 1 when the mark is
 looser than the file, so a pipeline can require the tightened mark to be
 committed rather than trust a hook that only runs after a Write or Edit.
+`check` writes the row of a new file (born clean) and moves the row of a
+renamed one; `check --read-only` judges the same way and writes nothing, which
+is how a pipeline runs it on a checkout's tracked mark.
 
 `complexity` counts decision points (branch keywords, boolean operators,
 ternaries) inside the WORST function span of the file, so extracting a method
@@ -527,9 +530,13 @@ def _current_mark_for(entries: dict, path: str):
 # in, which is the one loosening the ratchet is built to refuse. The rename is
 # read from the index, where `git mv` puts it, so the old row moves to the new
 # path and the comparison is made against it. A plain `mv` with no `git add`
-# is not visible here and the file is born clean, as before.
-def _renamed_from(path: str):
-    repository = _repository_of(Path(path))
+# is not visible here and the file is born clean, as before. The repository is
+# the file's own, and git's repository-relative paths are mapped back to the
+# mark's keys: resolved from the row's key against the shell's directory, the
+# rename was found only from the repository root (CR-403).
+def _renamed_from(file_path: Path):
+    resolved = file_path.resolve()
+    repository = _repository_of(resolved.parent)
     if repository is None:
         return None
     try:
@@ -539,10 +546,11 @@ def _renamed_from(path: str):
         ).stdout
     except (OSError, subprocess.SubprocessError):
         return None
+    target = resolved.relative_to(repository).as_posix()
     for line in listing.splitlines():
         fields = line.split("\t")
-        if len(fields) == 3 and fields[0].startswith("R") and fields[2] == path:
-            return fields[1]
+        if len(fields) == 3 and fields[0].startswith("R") and fields[2] == target:
+            return _relative(repository / fields[1], _anchor_of(file_path))
     return None
 
 
@@ -565,8 +573,8 @@ def _ignored(file_path: Path) -> bool:
     return verdict.returncode == 0
 
 
-def _mark_moved_from_rename(entries: dict, path: str):
-    old_path = _renamed_from(path)
+def _mark_moved_from_rename(entries: dict, path: str, file_path: Path):
+    old_path = _renamed_from(file_path)
     if old_path is None or old_path not in entries:
         return None
     moved = dict(entries.pop(old_path))
@@ -584,18 +592,14 @@ def _no_mark(baseline_file: Path) -> bool:
     return not baseline_file.is_file()
 
 
-# The mark a check compares against: the row for the path, else the row of
-# the path it was renamed from (moved, and saved as moved), else none, in
-# which case the file is born clean and its current measure becomes the row.
-def _mark_to_check_against(entries: dict, current: dict, baseline_file: Path):
-    known = _current_mark_for(entries, current["path"])
-    if known is None:
-        known = _mark_moved_from_rename(entries, current["path"])
-        if known is not None:
-            save_baseline(baseline_file, entries)
+# The mark a check compares against when the path has no current row: the
+# row of the path it was renamed from (moved), else none, in which case the
+# file is born clean and its current measure becomes the row. Either way the
+# entries changed, and the caller decides whether they are saved.
+def _mark_moved_or_born(entries: dict, current: dict, file_path: Path):
+    known = _mark_moved_from_rename(entries, current["path"], file_path)
     if known is None:
         entries[current["path"]] = _retaken(entries.get(current["path"]), current)
-        save_baseline(baseline_file, entries)
     return known
 
 
@@ -639,10 +643,21 @@ def _check_file(file_path: Path, args, label: str) -> int:
         return 0
     if current["path"] not in entries and _ignored(file_path):
         return 0
-    known = _mark_to_check_against(entries, current, baseline_file)
+    known = _current_mark_for(entries, current["path"])
+    if known is None:
+        known = _mark_moved_or_born(entries, current, file_path)
+        _save_unless_read_only(baseline_file, entries, args)
     if known is None:
         return _unmarked(current["path"]) if "--tight" in args else 0
     return _report_check(known, current, args, label)
+
+
+# The hook writes what a check learned: that is how a session marks a new file
+# and moves a renamed one. A pipeline reads a checkout, and a row it writes
+# there is a row nobody reviewed, in a tracked file (CR-403).
+def _save_unless_read_only(baseline_file: Path, entries: dict, args) -> None:
+    if "--read-only" not in args:
+        save_baseline(baseline_file, entries)
 
 
 def _report_check(known: dict, current: dict, args, label: str) -> int:

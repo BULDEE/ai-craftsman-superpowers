@@ -1177,4 +1177,95 @@ else
 fi
 rm -rf "$NESTED"
 
+echo ""
+echo "=== CR-403: a renamed file is held to its old row from any directory ==="
+# The rename was looked up from the row's key, a path relative to the
+# repository, resolved against the shell's directory. From anywhere but the
+# root no `.git` was found, the rename went unread, and the regressed file was
+# born clean: its current state became its row.
+RENAMED=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-ratchet-renamed.XXXXXX")
+RENAMED=$(cd "$RENAMED" && pwd -P)
+mkdir -p "$RENAMED/repo/sub"
+printf 'f() {\n  if a; then b; fi\n}\n' > "$RENAMED/repo/sub/a.sh"
+( cd "$RENAMED/repo" && git init -q && python3 "$RATCHET" init >/dev/null 2>&1 \
+    && git add -A && git -c user.email=t@t -c user.name=t commit -qm init && git mv sub/a.sh sub/c.sh )
+printf 'f() {\n  if a; then\n    if b; then\n      if c; then d; fi\n    fi\n  fi\n}\n' > "$RENAMED/repo/sub/c.sh"
+cp "$RENAMED/repo/.craftsman-baseline.json" "$RENAMED/mark.before"
+
+renamed_check_from() { # <directory> <path as given>
+    cp "$RENAMED/mark.before" "$RENAMED/repo/.craftsman-baseline.json"
+    local code=0 out
+    out=$( cd "$1" && python3 "$RATCHET" check "$2" 2>/dev/null ) || code=$?
+    printf '%s|%s' "$code" "$(printf '%s' "$out" | grep -c RATCHET001)"
+}
+
+for place in "root:$RENAMED/repo:sub/c.sh" "subdirectory:$RENAMED/repo/sub:c.sh" "outside:$RENAMED:$RENAMED/repo/sub/c.sh"; do
+    label="${place%%:*}" rest="${place#*:}"
+    verdict=$(renamed_check_from "${rest%%:*}" "${rest#*:}")
+    if [[ "$verdict" == 1\|* && "${verdict#*|}" -gt 0 ]]; then
+        log_pass "from the $label, the renamed file is held to its old row"
+    else
+        log_fail "from the $label, the renamed file was born clean" "exit|lines=$verdict"
+    fi
+done
+rm -rf "$RENAMED"
+
+echo ""
+echo "=== CR-403: check --read-only judges and writes nothing ==="
+READONLY=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-ratchet-ro.XXXXXX")
+mkdir -p "$READONLY/src"
+printf 'old() {\n  if a; then b; fi\n}\n' > "$READONLY/src/old.sh"
+( cd "$READONLY" && git init -q && python3 "$RATCHET" init >/dev/null 2>&1 \
+    && git add -A && git -c user.email=t@t -c user.name=t commit -qm init && git mv src/old.sh src/moved.sh )
+printf 'fresh() {\n  if a; then b; fi\n}\n' > "$READONLY/src/fresh.sh"
+cp "$READONLY/.craftsman-baseline.json" "$READONLY/mark.before"
+for flags in "--read-only" "--read-only --tight"; do
+    cp "$READONLY/mark.before" "$READONLY/.craftsman-baseline.json"
+    # shellcheck disable=SC2086
+    ( cd "$READONLY" && python3 "$RATCHET" check src/fresh.sh src/moved.sh $flags >/dev/null 2>&1 )
+    if cmp -s "$READONLY/mark.before" "$READONLY/.craftsman-baseline.json"; then
+        log_pass "check $flags on a new and a renamed file leaves the mark byte-identical"
+    else
+        log_fail "check $flags wrote the mark" "$(diff "$READONLY/mark.before" "$READONLY/.craftsman-baseline.json" | grep '^[<>]' | cut -c1-120)"
+    fi
+done
+printf 'old() {\n  if a; then\n    if b; then\n      if c; then d; fi\n    fi\n  fi\n}\n' > "$READONLY/src/moved.sh"
+readonly_code=0
+( cd "$READONLY" && python3 "$RATCHET" check src/moved.sh --read-only >/dev/null 2>&1 ) || readonly_code=$?
+assert_exit_code "check --read-only still holds a renamed file to its old row" 1 "$readonly_code"
+readonly_code=0
+( cd "$READONLY" && python3 "$RATCHET" check src/fresh.sh --read-only --tight >/dev/null 2>&1 ) || readonly_code=$?
+assert_exit_code "check --read-only --tight still reports a new file as unmarked" 1 "$readonly_code"
+rm -rf "$READONLY"
+
+echo ""
+echo "=== CR-403: the hook still writes the mark ==="
+# A session tightens its mark through the hook: born clean on a new file, the
+# lower value after a green pass. The pipeline's read-only check must not take
+# that away.
+HOOKED=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-ratchet-hooked.XXXXXX")
+HOOKED=$(cd "$HOOKED" && pwd -P)
+mkdir -p "$HOOKED/src"
+printf 'v: 4\nstrictness: strict\n' > "$HOOKED/.craft-config.yml"
+printf 'old() {\n  if a; then\n    if b; then c; fi\n  fi\n}\n' > "$HOOKED/src/old.sh"
+( cd "$HOOKED" && git init -q && python3 "$RATCHET" init >/dev/null 2>&1 )
+printf 'fresh() {\n  if a; then b; fi\n}\n' > "$HOOKED/src/fresh.sh"
+printf 'old() {\n  if a; then c; fi\n}\n' > "$HOOKED/src/old.sh"
+for file in fresh old; do
+    echo "{\"tool_input\":{\"file_path\":\"$HOOKED/src/$file.sh\"}}" \
+        | CLAUDE_PLUGIN_ROOT="$ROOT_DIR" bash "$ROOT_DIR/hooks/post-write-check.sh" >/dev/null 2>&1
+done
+if jq -e 'any(.[]; .path == "src/fresh.sh")' "$HOOKED/.craftsman-baseline.json" >/dev/null 2>&1; then
+    log_pass "the hook writes a born-clean row for a new file"
+else
+    log_fail "the hook wrote no row for src/fresh.sh" "$(cut -c1-160 "$HOOKED/.craftsman-baseline.json")"
+fi
+hooked_complexity=$(jq -r '.[] | select(.path == "src/old.sh") | .complexity' "$HOOKED/.craftsman-baseline.json")
+if [[ "$hooked_complexity" == "1" ]]; then
+    log_pass "the hook tightens the row of a file whose measure fell"
+else
+    log_fail "the hook left the fallen file's row loose" "complexity=$hooked_complexity"
+fi
+rm -rf "$HOOKED"
+
 test_summary
