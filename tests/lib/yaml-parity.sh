@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# =============================================================================
+# The gate of the manifest reader parity comparison (PyYAML against the
+# fallback in hooks/lib/lang_registry.py). Sourced after test-helpers.sh,
+# defines functions only.
+#
+# The comparison needs both readers. Where PyYAML is absent it cannot run, and
+# that is reported as not run, or as a failure under CRAFTSMAN_REQUIRE_PYYAML=1,
+# the release run's ubuntu-latest leg, which pins PyYAML so it does run there.
+# =============================================================================
+
+YAML_PARITY_WHAT="manifest reader parity (PyYAML against the fallback)"
+
+# yaml_parity_blocker <dir> - a sitecustomize.py that makes PyYAML unimportable
+# for any python3 run with PYTHONPATH=<dir>.
+yaml_parity_blocker() {
+    cat > "$1/sitecustomize.py" <<'PY'
+import sys
+
+
+class _BlockYaml:
+    def find_spec(self, name, path=None, target=None):
+        if name == "yaml" or name.startswith("yaml."):
+            raise ImportError("PyYAML made unavailable for this test")
+        return None
+
+
+sys.meta_path.insert(0, _BlockYaml())
+PY
+}
+
+# yaml_parity_gate <noyaml_dir> - 0 when both readers are reachable, else 1
+# after exactly one report.
+yaml_parity_gate() {
+    if PYTHONPATH="$1" python3 -c "import yaml" 2>/dev/null; then
+        log_fail "control: PyYAML was not blocked" \
+            "the fallback reader never ran, so the parity assertions are undetermined, not green"
+        return 1
+    fi
+    if python3 -c "import yaml" 2>/dev/null; then
+        log_pass "control: PyYAML is present and can be blocked (both readers are reachable)"
+        return 0
+    fi
+    if [[ "${CRAFTSMAN_REQUIRE_PYYAML:-}" == "1" ]]; then
+        log_fail "$YAML_PARITY_WHAT" \
+            "PyYAML is absent and CRAFTSMAN_REQUIRE_PYYAML=1 requires the comparison to run"
+        return 1
+    fi
+    log_not_run "$YAML_PARITY_WHAT" \
+        "PyYAML is absent, so both readers are the fallback and the comparisons did not execute"
+    return 1
+}

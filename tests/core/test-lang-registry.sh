@@ -16,6 +16,7 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(dirname "$(dirname "$SCRIPT_DIR")")"
 source "$SCRIPT_DIR/../lib/test-helpers.sh"
+source "$SCRIPT_DIR/../lib/yaml-parity.sh"
 
 export CLAUDE_PLUGIN_ROOT="$ROOT_DIR"
 setup_test_env
@@ -395,10 +396,16 @@ fi
 # The manifest reader without PyYAML must agree with the one with it.
 #
 # lang_registry.py carries a hand-rolled fallback, so the manifest format has
-# two implementations and only one of them runs on a developer machine: PyYAML
-# is installed here and absent from the CI runner. The divergence is silent by
-# construction, because a wrong registry does not raise, it routes files to the
-# wrong language or to none, and the validators simply stop running.
+# two implementations, and the divergence is silent by construction: a wrong
+# registry does not raise, it routes files to the wrong language or to none,
+# and the validators simply stop running.
+#
+# Where the comparison runs, as measured: the ubuntu-latest leg of the release
+# run (.github/workflows/ci.yml pins PyYAML there and sets
+# CRAFTSMAN_REQUIRE_PYYAML=1, so its absence fails), and any machine that has
+# PyYAML. The macos-latest leg and a machine without PyYAML run the fallback
+# only, and report the comparison as not run (tests/lib/yaml-parity.sh), which
+# the runner counts as skipped and names in its summary.
 #
 # A trailing block sequence followed by another entry is the case that broke:
 # both real packs and fixtures are compared, so the next manifest to use the
@@ -409,19 +416,7 @@ echo "=== The fallback manifest reader agrees with PyYAML ==="
 
 NOYAML_DIR="$TMPDIR_BASE/noyaml"
 mkdir -p "$NOYAML_DIR"
-cat > "$NOYAML_DIR/sitecustomize.py" <<'PY'
-import sys
-
-
-class _BlockYaml:
-    def find_spec(self, name, path=None, target=None):
-        if name == "yaml" or name.startswith("yaml."):
-            raise ImportError("PyYAML made unavailable for this test")
-        return None
-
-
-sys.meta_path.insert(0, _BlockYaml())
-PY
+yaml_parity_blocker "$NOYAML_DIR"
 
 registry_of() {
     python3 "$ROOT_DIR/hooks/lib/lang_registry.py" "$1" 2>/dev/null
@@ -433,21 +428,13 @@ registry_without_pyyaml() {
     PYTHONPATH="$NOYAML_DIR" python3 "$ROOT_DIR/hooks/lib/lang_registry.py" "$1" 2>/dev/null
 }
 
-# Control. Every assertion below compares two readers, and if PyYAML is not
-# actually blocked they are the same reader and the comparison proves nothing.
-if PYTHONPATH="$NOYAML_DIR" python3 -c "import yaml" 2>/dev/null; then
-    log_fail "control: PyYAML was not blocked" \
-        "the fallback reader never ran, so the parity assertions below are undetermined, not green"
-elif ! python3 -c "import yaml" 2>/dev/null; then
-    # Not a failure and not a pass: with one reader installed there is nothing
-    # to compare. This is the CI runner's situation, which is also the only
-    # environment that runs the fallback for real, so the comparison lives on
-    # the machines that have both and has to be loud where it cannot run.
-    echo "  NOT RUN: PyYAML is absent, so both readers here are the fallback."
-    echo "           The manifest parity assertion did not execute."
-else
-    log_pass "control: PyYAML is present and can be blocked (both readers are reachable)"
+# Control, decided once. Every comparison below needs two readers: when PyYAML
+# is not blocked they are the same reader, and when it is absent there is only
+# one. The gate reports either case once, and each comparison reads its verdict.
+PARITY_GATE=closed
+yaml_parity_gate "$NOYAML_DIR" && PARITY_GATE=open
 
+if [[ "$PARITY_GATE" == open ]]; then
     MULTI_MANIFEST="$TMPDIR_BASE/multi-pack.yml"
     cat > "$MULTI_MANIFEST" <<'YAML'
 name: multi
@@ -732,8 +719,7 @@ YAML
 
 # The fallback reader compiles the refusal manifest as PyYAML does, where both run.
 symbol_patterns_parity() { # <scratch directory holding pack.yml>
-    python3 -c "import yaml" 2>/dev/null || return 0
-    PYTHONPATH="$NOYAML_DIR" python3 -c "import yaml" 2>/dev/null && return 0
+    [[ "$PARITY_GATE" == open ]] || return 0
     if [[ "$(registry_of "$1/pack.yml")" == "$(registry_without_pyyaml "$1/pack.yml")" ]]; then
         log_pass "the refused patterns compile identically without PyYAML"
     else
@@ -829,8 +815,7 @@ YAML
 
 # The fallback reader compiles the refusal manifest as PyYAML does, where both run.
 conventional_names_parity() { # <scratch directory holding refused.yml>
-    python3 -c "import yaml" 2>/dev/null || return 0
-    PYTHONPATH="$NOYAML_DIR" python3 -c "import yaml" 2>/dev/null && return 0
+    [[ "$PARITY_GATE" == open ]] || return 0
     if [[ "$(registry_of "$1/refused.yml")" == "$(registry_without_pyyaml "$1/refused.yml")" ]]; then
         log_pass "the refused conventional names compile identically without PyYAML"
     else
@@ -910,8 +895,7 @@ fixers_lookup() { # <scratch directory holding the accepted pack.yml>
 }
 
 fixers_parity() { # <scratch directory holding pack.yml>
-    python3 -c "import yaml" 2>/dev/null || return 0
-    PYTHONPATH="$NOYAML_DIR" python3 -c "import yaml" 2>/dev/null && return 0
+    [[ "$PARITY_GATE" == open ]] || return 0
     fixers_manifest "$1" "${FIXERS_REFUSED[@]}" 'ZED001=hooks/fix.sh'
     if [[ "$(registry_of "$1/pack.yml")" == "$(registry_without_pyyaml "$1/pack.yml")" ]]; then
         log_pass "the fixers manifest compiles identically without PyYAML"
