@@ -8,6 +8,7 @@
 #
 # Provides:
 #   - log_pass / log_fail - colored assertion logging with counters
+#   - log_not_run - a part that did not execute, counted as skipped by the runner
 #   - assert_exit_code - check exit code of last piped result
 #   - assert_json_valid - validate JSON output
 #   - assert_json_field - check specific JSON field value
@@ -107,6 +108,17 @@ log_pass() {
 log_fail() {
     echo -e "  ${_RED}✗${_NC} $1: ${2:-}"
     TESTS_FAILED=$((TESTS_FAILED + 1))
+}
+
+# log_not_run "<what>" "<why>" - a part of this script that did not execute.
+# Neither a pass nor a failure. Under run-tests.sh, CRAFTSMAN_NOT_RUN_FILE names
+# a file the runner reads after the subtest: each line counts as skipped and is
+# named in the summary, where a printed line alone would be discarded.
+log_not_run() {
+    echo "  NOT RUN: $1: $2"
+    if [[ -n "${CRAFTSMAN_NOT_RUN_FILE:-}" ]]; then
+        printf '%s: %s\n' "$1" "$2" >> "$CRAFTSMAN_NOT_RUN_FILE"
+    fi
 }
 
 # assert_exit_code "description" "expected" "actual"

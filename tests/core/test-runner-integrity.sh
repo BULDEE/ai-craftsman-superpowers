@@ -83,4 +83,55 @@ else
         "found ${PACK_COUNT} file(s) and the runner's glob did not match"
 fi
 
+echo ""
+echo "=== A part a subtest did not run reaches the summary ==="
+
+# A subtest that skips part of itself used to print NOT RUN into an output the
+# runner discards on success, and the suite read Skipped: 0. Each case drives
+# the real runner, sourced in its own process, on a scratch subtest.
+NOT_RUN_DIR=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-not-run.XXXXXX")
+
+scratch_subtest() { # <path> <true when it reports a part not run>
+    {
+        echo "source \"$ROOT_DIR/tests/lib/test-helpers.sh\""
+        echo 'log_pass "the scratch assertion"'
+        [[ "$2" == true ]] && echo 'log_not_run "the scratch comparison" "its reader is absent"'
+        echo 'test_summary'
+    } > "$1"
+}
+
+# The counters are printed with colours between the label and the number.
+drive_runner() { # <script to source after the runner>
+    bash -c "source \"$RUNNER\"; $1" 2>&1 | sed $'s/\x1b\\[[0-9;]*m//g'
+}
+
+after_summary() { # <runner output>
+    printf '%s\n' "$1" | sed -n '/Test Summary/,$p' | sed 1d
+}
+
+scratch_subtest "$NOT_RUN_DIR/reports.sh" true
+REPORTED=$(drive_runner "run_subtest Scratch '$NOT_RUN_DIR/reports.sh'; print_summary")
+if [[ "$REPORTED" == *"Skipped: 1"* ]] \
+    && after_summary "$REPORTED" | grep "Scratch" | grep -q "the scratch comparison"; then
+    log_pass "a part not run counts as skipped and is named, with its subtest, in the summary"
+else
+    log_fail "a part not run is lost" "output: $REPORTED"
+fi
+
+scratch_subtest "$NOT_RUN_DIR/silent.sh" false
+SILENT=$(drive_runner "run_subtest Scratch '$NOT_RUN_DIR/silent.sh'; print_summary")
+if [[ "$SILENT" == *"Skipped: 0"* ]] && ! after_summary "$SILENT" | grep -q "the scratch comparison"; then
+    log_pass "control: a subtest that ran whole adds no skip and no summary line"
+else
+    log_fail "control: a whole subtest reads as not run" "output: $SILENT"
+fi
+
+SOURCED=$(drive_runner ":")
+if [[ "$SOURCED" != *"Test Summary"* ]]; then
+    log_pass "sourcing the runner runs no suite"
+else
+    log_fail "sourcing the runner ran the suite" "$(printf '%s' "$SOURCED" | tail -5)"
+fi
+rm -rf "$NOT_RUN_DIR"
+
 test_summary
