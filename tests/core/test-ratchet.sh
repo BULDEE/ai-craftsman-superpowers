@@ -337,6 +337,29 @@ else
     log_fail "absolute path" "$(grep -oE '"path":"[^"]*"' .craftsman-baseline.json | head -2)"
 fi
 
+# A caller that names the mark asks for a verdict against it: a file that mark
+# cannot place is said, never passed in silence (CR-410). The release gate
+# judged every changed file that way for as long as its copy sat in TMPDIR.
+MARK_BEFORE=$(cat .craftsman-baseline.json)
+EXIT_CODE=0
+OUT=$(python3 "$RATCHET" check "$OUTSIDE/Out.php" --baseline .craftsman-baseline.json 2>/dev/null) || EXIT_CODE=$?
+if [[ $EXIT_CODE -eq 1 ]] && grep -q "$OUTSIDE/Out.php" <<< "$OUT" \
+    && [[ "$(cat .craftsman-baseline.json)" == "$MARK_BEFORE" ]]; then
+    log_pass "check --baseline refuses a file its mark cannot place, and names it"
+else
+    log_fail "outside the given mark" "exit=$EXIT_CODE out=$OUT"
+fi
+
+# The hook names no mark: a write outside any project stays silent.
+EXIT_CODE=0
+OUT=$(python3 "$RATCHET" check "$OUTSIDE/Out.php" 2>/dev/null) || EXIT_CODE=$?
+if [[ $EXIT_CODE -eq 0 && -z "$OUT" && ! -e "$OUTSIDE/.craftsman-baseline.json" ]] \
+    && [[ "$(cat .craftsman-baseline.json)" == "$MARK_BEFORE" ]]; then
+    log_pass "check without --baseline stays silent on a file outside any project"
+else
+    log_fail "outside any project" "exit=$EXIT_CODE out=$OUT"
+fi
+
 cd "$PREV_PWD"
 rm -rf "$WORK6" "$OUTSIDE"
 

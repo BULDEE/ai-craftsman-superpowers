@@ -640,7 +640,7 @@ def _check_file(file_path: Path, args, label: str) -> int:
     entries = load_baseline(baseline_file)
     current = _current_entry(file_path, _anchor_of(file_path))
     if current is None:
-        return 0
+        return _unplaced(file_path, args, label)
     if current["path"] not in entries and _ignored(file_path):
         return 0
     known = _current_mark_for(entries, current["path"])
@@ -650,6 +650,18 @@ def _check_file(file_path: Path, args, label: str) -> int:
     if known is None:
         return _unmarked(current["path"]) if "--tight" in args else 0
     return _report_check(known, current, args, label)
+
+
+# A file the anchor cannot place. The hook names no mark, and a write outside
+# any project is none of its business. A caller that names the mark asks for a
+# verdict against it, and a silent 0 there is how the release gate passed every
+# file while it judged a copy of the mark in TMPDIR (CR-410).
+def _unplaced(file_path: Path, args, label: str) -> int:
+    if "--baseline" not in args:
+        return 0
+    baseline_file = Path(_flag_value(args, "--baseline"))
+    print(f"{label}outside {file_path}: not under {project_root()}, the anchor of {baseline_file}")
+    return 1
 
 
 # The hook writes what a check learned: that is how a session marks a new file
