@@ -72,7 +72,7 @@ rows corrections 5   RECOUNT001 fixed
 rows corrections 25  RECOUNT001 ignored
 rows violations  10  RECOUNT001 critical
 # No verdict, four shapes: a blocking rule never answered; an advisory rule
-# (unobservable by construction); a rule answered only by `overridden` (the
+# (no correction ever recorded); a rule answered only by `overridden` (the
 # deptrac precedence path, not a verdict); a rule whose one fix is 400 days old.
 rows violations  60  PHPSTAN001 critical
 rows violations  20  LOC001 warning
@@ -131,8 +131,18 @@ assert_contains "blocking findings with no verdict are counted as a share of the
 assert_contains "and the biggest silent blocking rule is named first" "$out" "  PHPSTAN001: 60 blocked, never fixed nor ignored in the window"
 assert_contains "a rule answered only by overridden rows is silent, not answered" "$out" "  LAYER001: 30 blocked"
 assert_contains "a fix outside the window does not answer this window's findings" "$out" "  OLD001: 5 blocked"
-assert_contains "advisory findings are reported apart, as unobservable by construction" "$out" \
-    "advisory findings with no verdict: 1 rule(s), 20 finding(s), 3.4% of the volume; unobservable by construction"
+assert_contains "advisory findings with no outcome are reported apart" "$out" \
+    "advisory findings with no outcome in the window: 1 rule(s), 20 finding(s), 3.4% of the volume"
+if echo "$out" | grep -q "unobservable by construction"; then
+    log_fail "the report no longer calls advisory findings unobservable" "$(echo "$out" | grep 'unobservable')"
+else
+    log_pass "the report no longer calls advisory findings unobservable (the hook records them now)"
+fi
+if echo "$out" | grep -q "not acted on"; then
+    log_fail "with no open row in the window, no line speaks of findings not acted on" "$(echo "$out" | grep 'not acted on')"
+else
+    log_pass "with no open row in the window, the header and the rule lines keep their text"
+fi
 
 # --- The thresholds are arguments, so a team can tighten them -------------------
 strict_out="$(python3 "$REPORT" "$DB" "$HASH" 30 --threshold 60 --min-occurrences 5)"
@@ -208,6 +218,44 @@ if [[ -f "$WORK/absent.db" ]]; then
     log_fail "a missing database is not created by the report" "absent.db appeared"
 else
     log_pass "a missing database is not created by the report"
+fi
+
+# --- An advisory finding left in place counts against its rule (#151) ---------
+#
+# SessionEnd records `open` for an advisory finding still showing, so a rule
+# whose warnings stayed no longer reads 100%. A project of its own, so the
+# ranking and the volume shares asserted above are untouched.
+HASH="open-fixture"
+rows corrections 3  PHP005    fixed
+rows corrections 1  PHP005    open
+rows corrections 25 PHP006    open
+rows corrections 4  HAIKU_DDD open      # a Haiku finding still waiting, never a rules-engine verdict
+rows violations  4  PHP005    warning
+rows violations  25 PHP006    warning
+rows violations  2  LOC001    warning   # warned, never answered
+open_out="$(python3 "$REPORT" "$DB" "$HASH" 30 --min-occurrences 20)"
+assert_contains "a finding left in place lowers the rule's acceptance, and is named" "$open_out" \
+    "rule PHP005: acceptance 75.0% (3 fixed, 0 ignored, 1 not acted on)"
+assert_contains "a rule whose findings all stayed reads 0%, not 100%" "$open_out" \
+    "rule PHP006: acceptance 0.0% (0 fixed, 0 ignored, 25 not acted on)"
+assert_contains "the header counts them as outcomes" "$open_out" \
+    "acceptance window: 30 days, 29 outcome(s) recorded (3 fixed, 0 ignored, 26 not acted on)"
+assert_contains "and the overall acceptance includes them" "$open_out" "overall acceptance: 10.3%"
+if echo "$open_out" | grep -q "^    PHP006: warn\|PHP006: 25 outcomes"; then
+    log_fail "an advisory rule is never proposed for relaxation on its open rows" "$(echo "$open_out" | grep 'PHP006: ')"
+else
+    log_pass "an advisory rule is never proposed for relaxation on its open rows"
+fi
+if echo "$open_out" | grep -q "HAIKU"; then
+    log_fail "HAIKU open rows stay out of the report" "$(echo "$open_out" | grep HAIKU)"
+else
+    log_pass "HAIKU open rows stay out of the report"
+fi
+assert_contains "an advisory rule with no correction at all is listed as having no outcome" "$open_out" "  LOC001: 2 advisory"
+if echo "$open_out" | grep -q "^  PHP00[56]: [0-9]* advisory"; then
+    log_fail "an open row is an outcome: its rule is not listed as silent" "$(echo "$open_out" | grep 'advisory$')"
+else
+    log_pass "an open row is an outcome: its rule is not listed as silent"
 fi
 
 test_summary

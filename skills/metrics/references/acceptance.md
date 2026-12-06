@@ -1,14 +1,19 @@
-It prints, in order: acceptance per rule (`fixed / (fixed + ignored)`, lowest
-first); the rules the loop RECOUNTS (more outcomes than blocking findings,
-because the hook records an outcome per write under a directory glob rather
-than once per finding), which get no proposal; the proposals, already under
+It prints, in order: acceptance per rule (`fixed / (fixed + ignored + open)`,
+lowest first, where `open` is an advisory finding the session ended with still
+showing, printed as "not acted on"); the rules the loop RECOUNTS (more
+outcomes than blocking findings, because the hook records an outcome per write
+under a directory glob rather than once per finding), which get no proposal;
+the proposals, already under
 the `rules:` key a `.craft-rules.yml` needs, under 30% acceptance over 20 or
 more outcomes (`--threshold` and `--min-occurrences` to move the bar, the day
 count optional before them), each with a note when one directory holds most of
 the rejections, since that is a scope and not a relaxation; then the blocking
 findings with no verdict in the window, and apart from them the advisory
-findings, which the loop cannot observe at all (only a blocking finding enters
-the session state the hook reads).
+findings with no outcome. An advisory finding gets `fixed`, `ignored` or
+`scoped` on the next write of its file that drops it, and `open` when the
+session ends with it still showing, so the ones left come from `no_outcome` or
+unregistered rules, sessions not ended yet, or findings recorded before that.
+An `open` row never feeds a proposal: its rule is already advisory.
 
 **Report the proposals; do not apply them.** A relaxation is a decision the
 user records as a `decision:` line in the owning manifest (see

@@ -7,11 +7,11 @@ database over five months: PHP002 fixed 2 times and ignored 153, a 98.7%
 rejection, while still blocking every write it fired on. A rule that is
 always suppressed enforces nothing and still costs a round trip.
 
-The other half is stated too, split the way the instrument sees it: an
-advisory finding never enters the correction loop (only blocking findings
-reach the session state the hook reads), so its silence is by construction;
-a blocking finding with no verdict in the window is the one a user can act on.
-On the database above, 99.5% of the silent volume was advisory.
+The other half is stated too: findings no outcome answered, split by
+severity. An advisory finding gets `fixed`, `ignored` or `scoped` on the next
+write of its file that drops it, and `open` (not acted on) when the session
+ends with it still showing. A blocking finding with no verdict in the window is
+the one a user can act on.
 
 Written as a script rather than as rows for a model to add up, for the same
 reason haiku_report.py is: this proposes a severity change, and a proposal that
@@ -20,7 +20,7 @@ relaxes a gate cannot depend on arithmetic done in prose.
 Usage: acceptance_report.py <metrics.db> <project_hash> <days>
                             [--threshold PCT] [--min-occurrences N]
 
-  acceptance = fixed / (fixed + ignored), per rule, over the window.
+  acceptance = fixed / (fixed + ignored + open), per rule, over the window.
   A rule under --threshold (default 30) with at least --min-occurrences
   (default 20) outcomes is proposed for relaxation, with the line to write.
 
@@ -46,6 +46,7 @@ import sys
 
 DEFAULT_THRESHOLD = 30.0
 DEFAULT_MIN_OCCURRENCES = 20
+_ACTIONS = ("fixed", "ignored", "open")
 
 
 _OPTIONS = {
@@ -105,26 +106,24 @@ def _rows(db, query, args):
 
 
 def acceptance_by_rule(db: sqlite3.Connection, project_hash: str, window: str) -> dict:
-    """rule -> (fixed, ignored), only outcomes that are a verdict on the rule.
+    """rule -> (fixed, ignored, open), the outcomes that say what the developer did.
 
-    `overridden` and `scoped` are decisions about the rule's scope, not about
-    one finding, and `open` is a Haiku finding still waiting; none of the three
-    says whether the developer agreed with the finding. HAIKU_* rows are left
-    out: the semantic layer closes its own loop with `fixed` only, so they sit
-    at a structural 100% and haiku_report.py already reports that layer.
+    `open` is an advisory finding the session ended with still showing: not
+    acted on, so it counts against acceptance. `overridden` and `scoped` are
+    decisions about the rule's scope, not about one finding, and say nothing
+    of whether the developer agreed with it. HAIKU_* rows are left out: the
+    semantic layer closes its own loop, its `open` is a finding still waiting,
+    and haiku_report.py already reports that layer.
     """
     counts = {}
     for rule, action, hits in _rows(db, """
         SELECT rule, action, COUNT(*) FROM corrections
         WHERE project_hash = ? AND timestamp > datetime('now', ?)
-          AND action IN ('fixed', 'ignored') AND rule NOT LIKE 'HAIKU%'
+          AND action IN ('fixed', 'ignored', 'open') AND rule NOT LIKE 'HAIKU%'
         GROUP BY rule, action""", (project_hash, window)):
-        fixed, ignored = counts.get(rule, (0, 0))
-        if action == "fixed":
-            fixed += hits
-        else:
-            ignored += hits
-        counts[rule] = (fixed, ignored)
+        tally = dict(zip(_ACTIONS, counts.get(rule, (0, 0, 0))))
+        tally[action] += hits
+        counts[rule] = tuple(tally[name] for name in _ACTIONS)
     return counts
 
 
@@ -173,16 +172,16 @@ def top_pattern_share(db: sqlite3.Connection, project_hash: str, window: str, ru
     return rows[0][0], 100.0 * rows[0][1] / total
 
 
-# The two halves of this report use one definition of a verdict: a `fixed` or
-# `ignored` row for the rule, in the window. An `overridden` row or a fix from
-# a year ago used to satisfy the old NOT EXISTS and hide a rule from both
-# halves at once.
+# The two halves of this report use one definition of an outcome: a `fixed`,
+# `ignored` or `open` row for the rule, in the window. An `overridden` row or a
+# fix from a year ago used to satisfy the old NOT EXISTS and hide a rule from
+# both halves at once.
 #
-# Split by severity because the instrument cannot see an advisory finding:
-# only blocking findings enter the session state the correction loop reads
-# (post-write-check.sh, _blocked_rules_json), so an advisory rule with no
-# verdict is silent by construction, not by anyone's choice. The blocking
-# bucket is the one a user can act on.
+# Split by severity. An advisory finding gets an outcome on the next write of
+# its file that drops it, or `open` when the session ends with it still
+# showing, so an advisory rule left here is a no_outcome or unregistered rule,
+# a session not ended yet, or findings older than that instrument. The
+# blocking bucket is the one a user can act on.
 def no_verdict(db: sqlite3.Connection, project_hash: str, window: str) -> tuple:
     """Findings in the window that no verdict answered: (blocking rows, advisory rows, volume)."""
     rows = _rows(db, """
@@ -191,7 +190,7 @@ def no_verdict(db: sqlite3.Connection, project_hash: str, window: str) -> tuple:
           AND NOT EXISTS (
               SELECT 1 FROM corrections c
               WHERE c.project_hash = v.project_hash AND c.rule = v.rule
-                AND c.action IN ('fixed', 'ignored')
+                AND c.action IN ('fixed', 'ignored', 'open')
                 AND c.timestamp > datetime('now', ?))
         GROUP BY v.rule, v.severity ORDER BY COUNT(*) DESC""", (project_hash, window, window))
     blocking = [(rule, hits) for rule, severity, hits in rows if severity == "critical"]
@@ -211,6 +210,12 @@ def fmt_pct(value) -> str:
     return "n/a" if value is None else "%.1f%%" % value
 
 
+def _outcome_counts(fixed: int, ignored: int, left: int) -> str:
+    """The counts in words, naming `open` only when there is one."""
+    words = "%d fixed, %d ignored" % (fixed, ignored)
+    return words if not left else words + ", %d not acted on" % left
+
+
 def _print_ranked(counts: dict, verdicts: dict) -> list:
     """Lowest acceptance first, so the rule to look at is the first line.
 
@@ -220,9 +225,9 @@ def _print_ranked(counts: dict, verdicts: dict) -> list:
     """
     ranked = sorted(counts.items(),
                     key=lambda item: (pct(item[1][0], sum(item[1])) or 0.0, -sum(item[1])))
-    for rule, (fixed, ignored) in ranked:
-        line = ("rule %s: acceptance %s (%d fixed, %d ignored)"
-                % (rule, fmt_pct(pct(fixed, fixed + ignored)), fixed, ignored))
+    for rule, (fixed, ignored, left) in ranked:
+        line = ("rule %s: acceptance %s (%s)"
+                % (rule, fmt_pct(pct(fixed, fixed + ignored + left)), _outcome_counts(fixed, ignored, left)))
         right, wrong = verdicts.get(rule, (0, 0))
         if right + wrong:
             line += (", judged wrong %s (%d of %d verdicts)"
@@ -244,7 +249,7 @@ def _proposals(ranked: list, options: dict, blocked: dict) -> tuple:
     discrepancy printed, until the loop counts once per finding.
     """
     proposals, recounted = [], []
-    for rule, (fixed, ignored) in ranked:
+    for rule, (fixed, ignored, _left) in ranked:
         if fixed + ignored < options["min"] or (pct(fixed, fixed + ignored) or 0.0) >= options["threshold"]:
             continue
         if fixed + ignored > blocked.get(rule, 0):
@@ -306,8 +311,10 @@ def _print_no_verdict(db: sqlite3.Connection, project_hash: str, window: str) ->
           % (len(blocking), blocking_volume, fmt_pct(pct(blocking_volume, volume))))
     for rule, hits in blocking[:6]:
         print("  %s: %d blocked, never fixed nor ignored in the window" % (rule, hits))
-    print("advisory findings with no verdict: %d rule(s), %d finding(s), %s of the volume; unobservable by "
-          "construction, only a blocking finding enters the correction loop"
+    print("advisory findings with no outcome in the window: %d rule(s), %d finding(s), %s of the volume. "
+          "A warning gets one on the next write of its file or when the session ends with it still "
+          "showing, so these come from no_outcome or unregistered rules, sessions not ended yet, or "
+          "findings recorded before that."
           % (len(advisory), advisory_volume, fmt_pct(pct(advisory_volume, volume))))
     for rule, hits in advisory[:3]:
         print("  %s: %d advisory" % (rule, hits))
@@ -319,12 +326,10 @@ def main() -> int:
     window = "-%d days" % days
     counts = acceptance_by_rule(db, project_hash, window)
 
-    fixed_total = sum(fixed for fixed, _ in counts.values())
-    ignored_total = sum(ignored for _, ignored in counts.values())
-    outcomes = fixed_total + ignored_total
-    print("acceptance window: %d days, %d outcome(s) recorded (%d fixed, %d ignored)"
-          % (days, outcomes, fixed_total, ignored_total))
-    print("overall acceptance: %s" % fmt_pct(pct(fixed_total, outcomes)))
+    fixed, ignored, left = (sum(column) for column in zip((0, 0, 0), *counts.values()))
+    print("acceptance window: %d days, %d outcome(s) recorded (%s)"
+          % (days, fixed + ignored + left, _outcome_counts(fixed, ignored, left)))
+    print("overall acceptance: %s" % fmt_pct(pct(fixed, fixed + ignored + left)))
     verdicts = verdicts_by_rule(db, project_hash, window)
     ranked = _print_ranked(counts, verdicts)
     _print_judged(verdicts)
