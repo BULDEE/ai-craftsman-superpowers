@@ -843,4 +843,96 @@ LEFT_ROW=$(python3 "$ROOT_DIR/hooks/lib/metrics-query.py" --raw "$CLAUDE_PLUGIN_
     && log_pass "a warning still showing at session end is recorded open once, with its context and pattern" \
     || log_fail "AdvLeft open row" "got '$LEFT_ROW'"
 
+# =============================================================================
+# One host session, three verdicts (CR-405)
+#
+# The live database stopped receiving `ignored` rows while every unit above
+# stayed green, each of them feeding post-write alone. These two sessions run
+# pre-write, the landing of the file, post-write and the session end in the
+# order Claude Code calls them, once on a blocking rule (refused before it
+# lands, CR-300) and once on an advisory one (lands with a warning, #151), and
+# read every row the session left: one fixed, one ignored, one scoped, nothing
+# else. The corrections table has no session column, so each session owns a
+# directory and the file_path prefix is what isolates its rows.
+# =============================================================================
+echo ""
+echo "--- One host session, three verdicts ---"
+E2E_DIR="/tmp/craftsman-correction-e2e-$$"
+mkdir -p "$E2E_DIR"; ( cd "$E2E_DIR" && git init -q ) >/dev/null 2>&1
+
+_e2e_payload() { # <session> <event> <file> <content>
+    jq -n --arg s "$1" --arg e "$2" --arg f "$3" --arg c "$4" \
+        '{session_id:$s, hook_event_name:$e, tool_name:"Write", tool_input:{file_path:$f, content:$c}}'
+}
+_e2e_hook() { # <hook script> <payload>; prints the hook's stdout, returns its exit code
+    ( cd "$E2E_DIR" && printf '%s' "$2" | bash "$ROOT_DIR/hooks/$1" 2>/dev/null )
+}
+_e2e_write() { # <session> <file> <content>; prints "<pre-write exit>|<post-write output>"
+    local pre post
+    _e2e_hook pre-write-check.sh "$(_e2e_payload "$1" PreToolUse "$2" "$3")" >/dev/null
+    pre=$?
+    [[ "$pre" == "0" ]] || { echo "$pre|"; return; }
+    printf '%s' "$3" > "$2"
+    post=$(_e2e_hook post-write-check.sh "$(_e2e_payload "$1" PostToolUse "$2" "$3")")
+    echo "$pre|$post"
+}
+_e2e_marked() { # <rule> <content>; the content with a craftsman-ignore marker after declare
+    printf '%s\n' "$2" | awk -v rule="$1" '{ print } /^declare\(strict_types=1\);$/ { print ""; print "// craftsman-ignore: " rule }'
+}
+_e2e_end() { # <session>
+    _e2e_hook session-metrics.sh "$(jq -n --arg s "$1" '{session_id:$s, hook_event_name:"SessionEnd", reason:"exit"}')" >/dev/null
+}
+_e2e_actions() { # <relative directory prefix>
+    python3 "$ROOT_DIR/hooks/lib/metrics-query.py" --raw "$CLAUDE_PLUGIN_DATA/metrics.db" \
+        "SELECT action, COUNT(*) FROM corrections WHERE file_path LIKE '$1%' GROUP BY action ORDER BY action" 2>/dev/null
+}
+_e2e_assert_actions() { # <session label> <relative directory prefix>
+    local got
+    got=$(_e2e_actions "$2")
+    [[ "$got" == $'fixed|1\nignored|1\nscoped|1' ]] \
+        && log_pass "$1 session through the real hooks records 1 fixed, 1 ignored, 1 scoped" \
+        || log_fail "$1 session through the real hooks records 1 fixed, 1 ignored, 1 scoped" \
+            "rows: $(printf '%s' "$got" | tr '\n' ';')"
+}
+_e2e_scope() { # <directory> <rule>; a human's change on disk, not a tool write
+    printf 'rules:\n  %s: ignore\n' "$2" > "$1/.craft-rules.yml"
+}
+
+# Blocking: PHP002 refuses each first write before it lands.
+E2E_BLOCKING="$E2E_DIR/src/Domain/E2eBlocking"
+mkdir -p "$E2E_BLOCKING/Scoped"
+E2E_REFUSALS=""
+for e2e_class in FixedItem IgnoredItem Scoped/ScopedItem; do
+    e2e_result=$(_e2e_write e2e-blocking "$E2E_BLOCKING/$e2e_class.php" "$(_php_class "${e2e_class#Scoped/}" '')")
+    E2E_REFUSALS="$E2E_REFUSALS${e2e_result%%|*} "
+done
+_e2e_write e2e-blocking "$E2E_BLOCKING/FixedItem.php" "$(_php_class FixedItem 'final ')" >/dev/null
+_e2e_write e2e-blocking "$E2E_BLOCKING/IgnoredItem.php" "$(_e2e_marked PHP002 "$(_php_class IgnoredItem '')")" >/dev/null
+_e2e_scope "$E2E_BLOCKING/Scoped" PHP002
+_e2e_write e2e-blocking "$E2E_BLOCKING/Scoped/ScopedItem.php" "$(_php_class ScopedItem '')" >/dev/null
+_e2e_end e2e-blocking
+[[ "$E2E_REFUSALS" == "2 2 2 " ]] \
+    && log_pass "control: pre-write refuses each first write of the blocking session" \
+    || log_fail "control: pre-write refuses each first write of the blocking session" "exits: $E2E_REFUSALS"
+_e2e_assert_actions "a blocking" "src/Domain/E2eBlocking/"
+
+# Advisory: PHP005 lets every write land with a warning.
+E2E_ADVISORY="$E2E_DIR/src/Domain/E2eAdvisory"
+mkdir -p "$E2E_ADVISORY/Scoped"
+E2E_WARNED=""
+for e2e_class in FixedItem IgnoredItem Scoped/ScopedItem; do
+    e2e_result=$(_e2e_write e2e-advisory "$E2E_ADVISORY/$e2e_class.php" "$(_empty_catch "${e2e_class#Scoped/}" '')")
+    [[ "$e2e_result" == 0\|*PHP005* ]] && E2E_WARNED="${E2E_WARNED}warned " || E2E_WARNED="${E2E_WARNED}quiet "
+done
+_e2e_write e2e-advisory "$E2E_ADVISORY/FixedItem.php" "$(_empty_catch FixedItem ' throw $e; ')" >/dev/null
+_e2e_write e2e-advisory "$E2E_ADVISORY/IgnoredItem.php" "$(_e2e_marked PHP005 "$(_empty_catch IgnoredItem '')")" >/dev/null
+_e2e_scope "$E2E_ADVISORY/Scoped" PHP005
+_e2e_write e2e-advisory "$E2E_ADVISORY/Scoped/ScopedItem.php" "$(_empty_catch ScopedItem '')" >/dev/null
+_e2e_end e2e-advisory
+[[ "$E2E_WARNED" == "warned warned warned " ]] \
+    && log_pass "control: each first write of the advisory session lands and post-write names PHP005" \
+    || log_fail "control: each first write of the advisory session lands and post-write names PHP005" "got: $E2E_WARNED"
+_e2e_assert_actions "an advisory" "src/Domain/E2eAdvisory/"
+rm -rf "$E2E_DIR"
+
 test_summary
