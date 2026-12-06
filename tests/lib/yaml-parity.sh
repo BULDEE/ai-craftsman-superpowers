@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # =============================================================================
-# The gate of the manifest reader parity comparison (PyYAML against the
-# fallback in hooks/lib/lang_registry.py). Sourced after test-helpers.sh,
-# defines functions only.
+# The gate of the checks that need PyYAML: the manifest reader parity
+# (hooks/lib/lang_registry.py), the rule registry reader parity
+# (hooks/lib/rule_registry.py) and the plugin.yaml validation. Sourced after
+# test-helpers.sh, defines functions only.
 #
-# The comparison needs both readers. Where PyYAML is absent it cannot run, and
-# that is reported as not run, or as a failure under CRAFTSMAN_REQUIRE_PYYAML=1,
-# the release run's ubuntu-latest leg, which pins PyYAML so it does run there.
+# Each of them needs PyYAML. Where it is absent the check cannot run, and that
+# is reported as not run, or as a failure under CRAFTSMAN_REQUIRE_PYYAML=1, the
+# release run's ubuntu-latest leg, which pins PyYAML so it does run there.
 # =============================================================================
 
 YAML_PARITY_WHAT="manifest reader parity (PyYAML against the fallback)"
@@ -29,9 +30,21 @@ sys.meta_path.insert(0, _BlockYaml())
 PY
 }
 
-# yaml_parity_gate <noyaml_dir> - 0 when both readers are reachable, else 1
-# after exactly one report.
+# yaml_absent_report "<what>" "<why>" - reports once that <what> did not run
+# because PyYAML is absent: a failure under CRAFTSMAN_REQUIRE_PYYAML=1, else
+# a not-run line.
+yaml_absent_report() {
+    if [[ "${CRAFTSMAN_REQUIRE_PYYAML:-}" == "1" ]]; then
+        log_fail "$1" "PyYAML is absent and CRAFTSMAN_REQUIRE_PYYAML=1 requires it to run"
+        return
+    fi
+    log_not_run "$1" "$2"
+}
+
+# yaml_parity_gate <noyaml_dir> [<what>] - 0 when both readers are reachable,
+# else 1 after exactly one report naming <what> (default $YAML_PARITY_WHAT).
 yaml_parity_gate() {
+    local what="${2:-$YAML_PARITY_WHAT}"
     if PYTHONPATH="$1" python3 -c "import yaml" 2>/dev/null; then
         log_fail "control: PyYAML was not blocked" \
             "the fallback reader never ran, so the parity assertions are undetermined, not green"
@@ -41,12 +54,7 @@ yaml_parity_gate() {
         log_pass "control: PyYAML is present and can be blocked (both readers are reachable)"
         return 0
     fi
-    if [[ "${CRAFTSMAN_REQUIRE_PYYAML:-}" == "1" ]]; then
-        log_fail "$YAML_PARITY_WHAT" \
-            "PyYAML is absent and CRAFTSMAN_REQUIRE_PYYAML=1 requires the comparison to run"
-        return 1
-    fi
-    log_not_run "$YAML_PARITY_WHAT" \
+    yaml_absent_report "$what" \
         "PyYAML is absent, so both readers are the fallback and the comparisons did not execute"
     return 1
 }

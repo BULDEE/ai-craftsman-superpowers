@@ -20,15 +20,26 @@ BLOCKER_DIR="$GATE_DIR/blocker"
 mkdir -p "$BLOCKER_DIR" "$GATE_DIR/empty"
 yaml_parity_blocker "$BLOCKER_DIR"
 
-# run_gate <outer PYTHONPATH> <noyaml dir> <CRAFTSMAN_REQUIRE_PYYAML> <not-run file>
+# run_gate <outer PYTHONPATH> <noyaml dir> <CRAFTSMAN_REQUIRE_PYYAML> <not-run file> [<label>]
 # Prints the gate's output, then `rc=<status> failed=<TESTS_FAILED>`.
 run_gate() {
     env PYTHONPATH="$1" CRAFTSMAN_REQUIRE_PYYAML="$3" CRAFTSMAN_NOT_RUN_FILE="$4" bash -c '
         source "$1/tests/lib/test-helpers.sh"
         source "$1/tests/lib/yaml-parity.sh"
-        yaml_parity_gate "$2"
+        yaml_parity_gate "${@:2}"
         echo "rc=$? failed=$TESTS_FAILED"
-    ' _ "$ROOT_DIR" "$2" 2>&1
+    ' _ "$ROOT_DIR" "$2" ${5:+"$5"} 2>&1
+}
+
+# run_absent_report <CRAFTSMAN_REQUIRE_PYYAML> <not-run file>
+# Prints the report's output, then `failed=<TESTS_FAILED>`.
+run_absent_report() {
+    env CRAFTSMAN_REQUIRE_PYYAML="$1" CRAFTSMAN_NOT_RUN_FILE="$2" bash -c '
+        source "$1/tests/lib/test-helpers.sh"
+        source "$1/tests/lib/yaml-parity.sh"
+        yaml_absent_report "the reported part" "PyYAML is absent in this case"
+        echo "failed=$TESTS_FAILED"
+    ' _ "$ROOT_DIR" 2>&1
 }
 
 echo ""
@@ -74,6 +85,42 @@ if [[ "$REQUIRED_OUT" == *"rc=1 failed=1"* && "$REQUIRED_OUT" == *"CRAFTSMAN_REQ
     log_pass "CRAFTSMAN_REQUIRE_PYYAML=1 turns the absence into one failure and nothing not run"
 else
     log_fail "PyYAML required" "output: $REQUIRED_OUT not-run file: $(cat "$REQUIRED_FILE")"
+fi
+
+echo ""
+echo "=== A labelled gate names what it gates ==="
+
+LABEL_FILE="$GATE_DIR/label.not-run"
+: > "$LABEL_FILE"
+LABEL_OUT=$(run_gate "$BLOCKER_DIR" "$BLOCKER_DIR" "" "$LABEL_FILE" "the labelled comparison")
+if [[ "$LABEL_OUT" == *"rc=1 failed=0"* && "$(wc -l < "$LABEL_FILE" | tr -d ' ')" == "1" \
+    && "$(cat "$LABEL_FILE")" == *"the labelled comparison"* \
+    && "$(cat "$LABEL_FILE")" != *"manifest reader parity"* ]]; then
+    log_pass "a label given as second argument replaces the manifest reader parity in the not-run line"
+else
+    log_fail "labelled gate" "output: $LABEL_OUT not-run file: $(cat "$LABEL_FILE")"
+fi
+
+echo ""
+echo "=== yaml_absent_report reports the absence once ==="
+
+REPORT_FILE="$GATE_DIR/report.not-run"
+: > "$REPORT_FILE"
+REPORT_OUT=$(run_absent_report "" "$REPORT_FILE")
+if [[ "$REPORT_OUT" == *"failed=0"* && "$(wc -l < "$REPORT_FILE" | tr -d ' ')" == "1" \
+    && "$(cat "$REPORT_FILE")" == *"the reported part"* ]]; then
+    log_pass "without the strict switch the absence is one not-run line and no failure"
+else
+    log_fail "absent report, not required" "output: $REPORT_OUT not-run file: $(cat "$REPORT_FILE")"
+fi
+
+STRICT_FILE="$GATE_DIR/report-strict.not-run"
+: > "$STRICT_FILE"
+STRICT_OUT=$(run_absent_report 1 "$STRICT_FILE")
+if [[ "$STRICT_OUT" == *"failed=1"* && "$STRICT_OUT" == *"CRAFTSMAN_REQUIRE_PYYAML=1"* && ! -s "$STRICT_FILE" ]]; then
+    log_pass "under CRAFTSMAN_REQUIRE_PYYAML=1 the absence is one failure and nothing not run"
+else
+    log_fail "absent report, required" "output: $STRICT_OUT not-run file: $(cat "$STRICT_FILE")"
 fi
 
 echo ""
