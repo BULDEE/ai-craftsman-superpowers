@@ -24,9 +24,10 @@ _seed_repo() { # <dir>: one committed entry point, mode 644, and an empty ratche
     ( cd "$1" && git init -q && git add -A && git -c user.name=t -c user.email=t@t commit -qm seed ) >/dev/null 2>&1
 }
 
-# What the next push would be judged against: where this branch left main.
-_base() {
-    git -C "$ROOT_DIR" merge-base HEAD origin/main 2>/dev/null || git -C "$ROOT_DIR" merge-base HEAD main 2>/dev/null
+# What the release run judges against, asked of the script the workflow asks:
+# the last v<x.y.z> tag reachable from HEAD, or the one before HEAD's own tag.
+_base() { # <dir>: the base the ratchet judges <dir> against
+    ( cd "$1" && bash "$GATES" previous-release )
 }
 
 echo ""
@@ -38,11 +39,11 @@ else
     log_fail "exec bits" "$(grep '✗' <<< "$OUT" | head -5 | tr '\n' ' ')"
 fi
 
-BASE=$(_base)
+BASE=$(_base "$ROOT_DIR")
 if [[ -z "$BASE" ]]; then
-    echo "  (ratchet not judged: no main branch to compare with, the CI job judges it)"
+    echo "  (ratchet not judged: no v<x.y.z> tag reachable from HEAD, the release run judges it)"
 elif OUT=$(cd "$ROOT_DIR" && bash "$GATES" ratchet "$BASE"); then
-    log_pass "every file changed since main matches its committed mark"
+    log_pass "every file changed since $BASE matches its committed mark"
 else
     log_fail "ratchet" "$(grep -A2 '✗' <<< "$OUT" | head -9 | tr '\n' ' ')"
 fi
@@ -128,6 +129,57 @@ if [[ $GATE_CODE -eq 1 ]] && grep -q '\.craftsman-baseline\.json' <<< "$OUT" && 
     log_pass "a repository with no baseline is refused before any file is judged"
 else
     log_fail "ratchet no baseline" "exit=$GATE_CODE $(tr '\n' ' ' <<< "$OUT" | head -c 300)"
+fi
+
+echo ""
+echo "=== The local suite judges the base the release run judges (CR-411) ==="
+
+# The suite judged from where the branch left main, the release run from the
+# last tag: on main after a merge that base was HEAD itself, so every file
+# changed since the tag passed here and failed the release.
+
+_tagged() { # <dir> <tag>: a seeded repository whose HEAD carries <tag>
+    _seed_repo "$1" && git -C "$1" tag "$2"
+}
+
+_release_of() { # <dir>: what previous-release prints in <dir>
+    ( cd "$1" && bash "$GATES" previous-release )
+}
+
+_tagged "$WORK/after" v1.0.0
+echo after >> "$WORK/after/ci/run.sh" && _commit "$WORK/after" after
+if [[ "$(_release_of "$WORK/after")" == v1.0.0 ]]; then
+    log_pass "between releases, the base is the last tag reachable from HEAD"
+else
+    log_fail "previous-release untagged" "got '$(_release_of "$WORK/after")', expected v1.0.0"
+fi
+
+_tagged "$WORK/release" v1.0.0
+echo next >> "$WORK/release/ci/run.sh" && _commit "$WORK/release" next && git -C "$WORK/release" tag v1.1.0
+if [[ "$(_release_of "$WORK/release")" == v1.0.0 ]]; then
+    log_pass "on a release tag, the base is the release before it"
+else
+    log_fail "previous-release tagged" "got '$(_release_of "$WORK/release")', expected v1.0.0"
+fi
+
+_seed_repo "$WORK/untagged"
+if OUT=$(_release_of "$WORK/untagged") && [[ -z "$OUT" ]]; then
+    log_pass "with no release tag, previous-release prints nothing and exits 0"
+else
+    log_fail "previous-release no tag" "exit=$? out='$OUT'"
+fi
+
+_tagged "$WORK/since" v1.0.0
+mkdir -p "$WORK/since/scripts"
+printf '#!/usr/bin/env bash\nif true; then echo new; fi\n' > "$WORK/since/scripts/new.sh"
+_commit "$WORK/since" "new file" && git -C "$WORK/since" checkout -qB main 2>/dev/null
+SINCE_BASE=$(_base "$WORK/since")
+GATE_CODE=0
+OUT=$( cd "$WORK/since" && bash "$GATES" ratchet "$SINCE_BASE" ) || GATE_CODE=$?
+if [[ "$SINCE_BASE" == v1.0.0 && $GATE_CODE -eq 1 ]] && grep -q '✗ scripts/new.sh' <<< "$OUT"; then
+    log_pass "a file changed since the tag, unchanged since main, with no row fails here as it fails the release"
+else
+    log_fail "ratchet base" "base='$SINCE_BASE' exit=$GATE_CODE $(tr '\n' ' ' <<< "$OUT" | head -c 300)"
 fi
 
 test_summary

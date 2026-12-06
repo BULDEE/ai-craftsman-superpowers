@@ -8,7 +8,7 @@
 #   ci-gates.sh list-scripts       every shell script the CI validates
 #   ci-gates.sh exec-bits          entry points carry the exec bit
 #   ci-gates.sh ratchet <base>     files changed since <base> match their mark
-#   ci-gates.sh previous-release   the last v<x.y.z> tag before HEAD, or nothing
+#   ci-gates.sh previous-release   the release HEAD is judged against, or nothing
 #
 # Run from the repository root.
 # =============================================================================
@@ -100,10 +100,14 @@ ratchet() {
     return 1
 }
 
-# CI runs on a release tag, so the tag on HEAD is the release being judged:
-# the base is the one before it, reached from HEAD's parent.
+# The release this tree is judged against, for the release run and the local
+# suite alike (CR-411). On a release tag, the tag on HEAD is the release being
+# judged: the base is the one before it, reached from HEAD's parent. Between
+# releases, the base is the last tag reachable from HEAD itself.
 previous_release() {
-    git describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' HEAD^ 2>/dev/null || true
+    local release='v[0-9]*.[0-9]*.[0-9]*' from=HEAD
+    git describe --tags --exact-match --match "$release" HEAD >/dev/null 2>&1 && from=HEAD^
+    git describe --tags --abbrev=0 --match "$release" "$from" 2>/dev/null || true
 }
 
 case "${1:-}" in
