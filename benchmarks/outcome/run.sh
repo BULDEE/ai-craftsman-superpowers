@@ -56,15 +56,19 @@ _seed() { # <task dir> <work dir>
         && git -c user.name=bench -c user.email=bench@example.invalid commit -qm seed ) >/dev/null 2>&1
 }
 
+# BENCH_TASK reaches the stand-in only: it names the task directory, which
+# holds the hidden checks and the reference solution, and a real agent
+# given it could read its own oracle (CR-378).
+_agent_env() { # <task dir> <run dir>
+    printf '%s\n' "CRAFTSMAN_VERIFY_COST_LOG=$2/verify-cost.log"
+    [[ -n "${BENCH_CLAUDE:-}" ]] && printf '%s\n' "BENCH_TASK=$1"
+}
+
 _agent() { # <task dir> <run dir>
-    local args=()
+    local args=() task_env=() arg
     while IFS= read -r arg; do args+=("$arg"); done < <(_arm_args)
-    # BENCH_TASK reaches the stand-in only: it names the task directory, which
-    # holds the hidden checks and the reference solution, and a real agent
-    # given it could read its own oracle (CR-378).
-    local task_env=()
-    [[ -n "${BENCH_CLAUDE:-}" ]] && task_env=(BENCH_TASK="$1")
-    ( cd "$2/work" && env CRAFTSMAN_VERIFY_COST_LOG="$2/verify-cost.log" ${task_env[@]+"${task_env[@]}"} "$CLAUDE_BIN" -p "$(cat "$1/prompt.md")" \
+    while IFS= read -r arg; do task_env+=("$arg"); done < <(_agent_env "$1" "$2")
+    ( cd "$2/work" && env "${task_env[@]}" "$CLAUDE_BIN" -p "$(cat "$1/prompt.md")" \
         --model "$MODEL" --permission-mode bypassPermissions --output-format json --max-turns 40 \
         "${args[@]}" > "$2/claude.json" 2> "$2/claude.err" )
 }
@@ -78,7 +82,7 @@ _run_task() { # <task dir>
     bash "$BENCH_DIR/score.sh" "$task_dir" "$run_dir" > "$run_dir/result.json"
 }
 
-export -f _run_task _seed _agent _arm_args
+export -f _run_task _seed _agent _agent_env _arm_args
 export BENCH_DIR ROOT_DIR ARM MODEL OUT CLAUDE_BIN BENCH_CLAUDE
 
 mkdir -p "$OUT/$ARM"

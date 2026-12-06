@@ -204,14 +204,17 @@ _check_corrections() {
 
     [[ -z "$prev_rules" ]] && return
     PENDING_BEFORE="$prev_rules"
+    _check_blocking_outcomes "$file" "$file_pattern" "$prev_rules"
+}
 
-    local outcome
-    for prev_rule in $prev_rules; do
+_check_blocking_outcomes() { # <file> <pattern> <rules>
+    local prev_rule outcome
+    for prev_rule in $3; do
         if echo -e "$CRITICAL_VIOLATIONS" | grep -q "^${prev_rule}:"; then
             continue # Still violated, no verdict yet
         fi
-        outcome=$(_correction_outcome "$file" "$prev_rule")
-        metrics_record_correction "$prev_rule" "$file_pattern" "${outcome%%|*}" "${outcome#*|}" "$file" 2>/dev/null || true
+        outcome=$(_correction_outcome "$1" "$prev_rule")
+        metrics_record_correction "$prev_rule" "$2" "${outcome%%|*}" "${outcome#*|}" "$1" 2>/dev/null || true
     done
 }
 
