@@ -12,7 +12,7 @@
 
 METRICS_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # The violations queue flushes itself when the shell that opened it exits.
-[[ -n "${_EXIT_ACTIONS_LOADED:-}" ]] || source "${METRICS_LIB_DIR}/exit-actions.sh"
+declare -F exit_actions_add >/dev/null || source "${METRICS_LIB_DIR}/exit-actions.sh"
 if [[ "${_CRAFTSMAN_SESSION_DATA_DIR+x}" == x ]]; then
     METRICS_DB_DIR="$_CRAFTSMAN_SESSION_DATA_DIR"
 else

@@ -168,6 +168,20 @@ else
     log_fail "a planted baseline cache" "expected '1|intact' (not pre-existing, untouched), got '$verdict'"
 fi
 
+# _rules_reset removes the store, so the cache path inside it goes too: a name
+# in a removed directory is a name another process could make (review, round 1).
+fresh_tmpdir
+after_reset=$(cd "$MARKED" && TMPDIR="$FRESH" bash -c '
+    source "$CLAUDE_PLUGIN_ROOT/hooks/lib/rules-engine.sh"
+    rules_init "$PWD" >/dev/null 2>&1
+    _rules_reset
+    printf "%s" "${_RULE_BASELINE_CACHE:-none}"')
+if [[ "$after_reset" == none ]]; then
+    log_pass "_rules_reset forgets the baseline cache path with the store"
+else
+    log_fail "_rules_reset keeps a cache path inside the removed store" "$after_reset"
+fi
+
 fresh_tmpdir
 queue_verdict=$(TMPDIR="$FRESH" bash -c '
     source "$CLAUDE_PLUGIN_ROOT/hooks/lib/metrics-db.sh"
@@ -206,6 +220,23 @@ held=$(TMPDIR="$FRESH" _CRAFTSMAN_CACHE_DIR="$RO_CACHE" bash -c '
     esac' 2>&1)
 chmod 755 "$RO_CACHE"
 assert_clean "lang_registry_init with an unwritable cache ($held)" 0 "$([[ "$held" == private ]] && echo 0 || echo 1)" "$held"
+
+# A subshell that compiles its own copy removes that one only, never the copy
+# its parent still reads. A deletion list from the environment is ignored.
+chmod 555 "$RO_CACHE"
+touch "$WORK/bystander"
+kept=$(TMPDIR="$FRESH" _CRAFTSMAN_CACHE_DIR="$RO_CACHE" _LANG_REGISTRY_PRIVATE="$WORK/bystander"$'\n'"0"$'\t'"$WORK/bystander"$'\n' bash -c '
+    source "$CLAUDE_PLUGIN_ROOT/hooks/lib/lang-registry.sh"
+    lang_registry_init "$CLAUDE_PLUGIN_ROOT"/packs/*/pack.yml
+    parent="$_LANG_REGISTRY_FILE"
+    ( lang_registry_init "$CLAUDE_PLUGIN_ROOT"/packs/*/pack.yml )
+    [[ -s "$parent" ]] && echo parent-kept || echo parent-removed' 2>&1)
+chmod 755 "$RO_CACHE"
+if [[ "$kept" == parent-kept && -z "$(leftovers "$FRESH")" && -f "$WORK/bystander" ]]; then
+    log_pass "a subshell's private registry copy goes with the subshell, the parent's stays until the parent exits"
+else
+    log_fail "a subshell's private registry copy" "expected parent-kept and nothing left, got '$kept', left: $(leftovers "$FRESH"), bystander: $([[ -f "$WORK/bystander" ]] && echo kept || echo removed)"
+fi
 
 # `ci` mode writes its report, and the adapter the run's stderr beside it as
 # <report>.log (Requirement 8), on a clean scan and on a refusal alike.

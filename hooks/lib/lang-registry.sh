@@ -18,10 +18,10 @@
 # =============================================================================
 
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/session-files.sh"
-[[ -n "${_EXIT_ACTIONS_LOADED:-}" ]] || source "${BASH_SOURCE[0]%/*}/exit-actions.sh"
+declare -F exit_actions_add >/dev/null || source "${BASH_SOURCE[0]%/*}/exit-actions.sh"
 
 _LANG_REGISTRY_FILE=""
-_LANG_REGISTRY_PRIVATE="${_LANG_REGISTRY_PRIVATE:-}"
+_LANG_REGISTRY_PRIVATE=""
 _LANG_REGISTRY_KNOWN_FILE=""
 _LANG_REGISTRY_BUILDER=""
 
@@ -80,17 +80,19 @@ _lang_registry_private_copy() {
 }
 
 # A private copy is made inside `$(...)`, so the shell that holds its path is
-# the one that removes it when it exits (CR-414).
+# the one that removes it when it exits (CR-414). Each line is
+# "<$BASH_SUBSHELL><TAB><path>": a subshell inherits the list, and removes only
+# the copies it made, never one its parent still reads.
 _lang_registry_hold() { # <registry path>
     [[ "$1" == "${TMPDIR:-/tmp}/craftsman-registry."* ]] || return 0
-    _LANG_REGISTRY_PRIVATE="${_LANG_REGISTRY_PRIVATE}${1}"$'\n'
+    _LANG_REGISTRY_PRIVATE="${_LANG_REGISTRY_PRIVATE}${BASH_SUBSHELL}"$'\t'"${1}"$'\n'
     exit_actions_add _lang_registry_drop_private
 }
 
 _lang_registry_drop_private() {
-    local held
-    while IFS= read -r held; do
-        [[ -n "$held" ]] && rm -f "$held"
+    local level held
+    while IFS=$'\t' read -r level held; do
+        [[ "$level" == "$BASH_SUBSHELL" && -n "$held" ]] && rm -f "$held"
     done <<< "$_LANG_REGISTRY_PRIVATE"
     return 0
 }

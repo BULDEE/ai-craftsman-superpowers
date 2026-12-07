@@ -138,4 +138,17 @@ else
     log_fail "traps add up" "expected 'subshell_trap,own_trap,lib_action|0', got '$got'"
 fi
 
+echo ""
+echo "=== the environment cannot switch the library off ==="
+
+# A guard on an inherited variable skipped the initialisation, and under set -u
+# the first registration died with status 127: a non-blocking exit, so the
+# pre-write gate failed open (security review, round 1).
+got=$(_EXIT_ACTIONS_LOADED=1 _EXIT_ACTIONS_TRAP_LEVEL=0 run_case "set -u; exit_actions_add first; exit 2")
+if [[ "$got" == "2|first" ]]; then
+    log_pass "an inherited _EXIT_ACTIONS_LOADED changes nothing: the action ran and exit 2 stays 2"
+else
+    log_fail "an inherited _EXIT_ACTIONS_LOADED" "expected '2|first', got '$got'"
+fi
+
 test_summary

@@ -46,7 +46,7 @@ source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/rule-registry.sh"
 # in each front-end is what stopped the hook and CI disagreeing on a file.
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/rule-baseline.sh"
 # The store is removed when the shell that made it exits (CR-414).
-[[ -n "${_EXIT_ACTIONS_LOADED:-}" ]] || source "${BASH_SOURCE[0]%/*}/exit-actions.sh"
+declare -F exit_actions_add >/dev/null || source "${BASH_SOURCE[0]%/*}/exit-actions.sh"
 
 _rules_store_dir() {
     local namespace="$1"
@@ -115,6 +115,7 @@ _rules_reset() {
         rm -rf "$_RULES_STORE"
     fi
     _RULES_STORE=""
+    _RULE_BASELINE_CACHE=""
     _RULES_PROJECT_DIR=""
     _RULES_STRICTNESS="strict"
     _RULES_STRICTNESS_IS_DEFAULT=true

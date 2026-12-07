@@ -19,8 +19,11 @@
 # same, but bash 3.2 does not have it.
 # =============================================================================
 
-if [[ -z "${_EXIT_ACTIONS_LOADED:-}" ]]; then
-    _EXIT_ACTIONS_LOADED=1
+# Keyed on the function, never on a variable: the environment can carry a
+# variable into a hook, and a guard on one skipped this initialisation, so the
+# first registration either died under set -u (status 127, a pre-write gate
+# failing open) or never installed its trap.
+if ! declare -F exit_actions_add >/dev/null; then
     _EXIT_ACTIONS=()
     _EXIT_ACTIONS_TRAP_LEVEL=""
 fi
