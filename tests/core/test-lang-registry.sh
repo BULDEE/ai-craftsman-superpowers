@@ -982,8 +982,7 @@ quality_configs_reach_the_detector() { # <scratch directory>
 # An entry with the wrong field count or an empty field is refused by name,
 # and the language's other rows still compile. A quality_configs file that is
 # not a bare file name is refused too.
-tooling_refused() { # <scratch directory>
-    local refused rows
+tooling_refused_manifest() { # <scratch directory>: writes refused.yml
     cat > "$1/refused.yml" <<'YAML'
 name: fake
 version: "1"
@@ -1001,6 +1000,11 @@ languages:
       - '..|D|d --json'
       - '.good|Good|good --json'
 YAML
+}
+
+tooling_refused() { # <scratch directory>
+    local refused rows
+    tooling_refused_manifest "$1"
     refused=$(python3 "$ROOT_DIR/hooks/lib/lang_registry.py" "$1/refused.yml" 2>&1 >/dev/null)
     rows=$(registry_of "$1/refused.yml")
     if [[ "$refused" == *"quality_tooling 'a|b'"* && "$refused" == *"quality_tooling 'a||c'"* \
