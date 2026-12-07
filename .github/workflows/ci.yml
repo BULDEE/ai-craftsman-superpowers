@@ -254,30 +254,16 @@ jobs:
         run: sudo apt-get install -y shellcheck
 
       - name: Run ShellCheck (blocking on real errors)
-        run: |
-          # error severity = actual bugs (undefined behavior, broken quoting
-          # that changes semantics, etc.) - these fail the build.
-          # warning/info/style severities are informational: this codebase
-          # deliberately shares globals across `source`d scripts (adapter.sh
-          # -> provider adapters, craftsman-ci.sh -> pack validators), which
-          # ShellCheck's -x cannot always trace across dynamic source calls
-          # and flags as SC2034 "unused". Blocking on those would fail the
-          # build on false positives, not real issues.
-          echo "Running ShellCheck (error severity, blocking)..."
-          ERRORS=0
-          while IFS= read -r script; do
-            [ -z "$script" ] && continue
-            if ! shellcheck -x -S error "$script"; then
-              echo "✗ $script has ShellCheck ERROR-level issues"
-              ERRORS=1
-            fi
-          done < /tmp/shell-scripts.txt
-
-          if [ $ERRORS -eq 1 ]; then
-            echo "::error::ShellCheck found error-severity issues - see log above"
-            exit 1
-          fi
-          echo "✓ No error-severity ShellCheck issues"
+        # error severity = actual bugs (undefined behavior, broken quoting
+        # that changes semantics, etc.) - these fail the build.
+        # warning/info/style severities are informational: this codebase
+        # deliberately shares globals across `source`d scripts (adapter.sh
+        # -> provider adapters, craftsman-ci.sh -> pack validators), which
+        # ShellCheck's -x cannot always trace across dynamic source calls
+        # and flags as SC2034 "unused". Blocking on those would fail the
+        # build on false positives, not real issues. One definition, run by
+        # the local suite too (CR-417).
+        run: bash scripts/ci-gates.sh shellcheck-errors
 
       - name: Run ShellCheck (informational, warning+)
         run: |
@@ -493,15 +479,15 @@ jobs:
           python-version: '3.12'
 
       - name: Install ruff
-        run: pip install ruff
+        run: pip install 'ruff==0.16.4'
 
       - name: Run ruff (bugs only - unused imports, undefined names, syntax)
-        run: |
-          # --select F,E9: pyflakes correctness checks + syntax errors.
-          # Deliberately excludes style rules (E7xx etc) - some of these
-          # scripts use a compact style (semicolon-joined statements) on
-          # purpose; style is a taste call for the maintainer, not a CI gate.
-          ruff check --select F,E9 hooks/lib/*.py packs/*/hooks/*.py
+        # --select F,E9: pyflakes correctness checks + syntax errors.
+        # Deliberately excludes style rules (E7xx etc) - some of these
+        # scripts use a compact style (semicolon-joined statements) on
+        # purpose; style is a taste call for the maintainer, not a CI gate.
+        # One definition, run by the local suite too (CR-417).
+        run: bash scripts/ci-gates.sh ruff-bugs
 
       - name: Run ruff (style, informational)
         run: ruff check hooks/lib/*.py packs/*/hooks/*.py || echo "::warning::ruff found style issues (non-blocking) - see log above"
