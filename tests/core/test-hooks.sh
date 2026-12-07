@@ -13,7 +13,8 @@ FIXTURES_DIR="$SCRIPT_DIR/fixtures"
 source "$SCRIPT_DIR/../lib/test-helpers.sh"
 
 # Use temp dir for metrics to avoid polluting real DB
-export CLAUDE_PLUGIN_DATA="/tmp/craftsman-hook-tests-$$"
+CLAUDE_PLUGIN_DATA=$(mktemp -d "/tmp/craftsman-hook-tests.XXXXXX")
+export CLAUDE_PLUGIN_DATA
 export CLAUDE_PLUGIN_ROOT="$ROOT_DIR"
 
 # These fixtures assert what a RULE does, so they pin the strictness instead of
@@ -58,7 +59,9 @@ run_pre_hook() {
 echo ""
 echo "=== Pre-Write Hook Tests (real blocking) ==="
 
-result=$(run_pre_hook "/tmp/craftsman-prewrite-$$/src/Domain/Order.php" \
+PREWRITE_DIR=$(mktemp -d "/tmp/craftsman-prewrite.XXXXXX")
+
+result=$(run_pre_hook "$PREWRITE_DIR/src/Domain/Order.php" \
     '<?php
 namespace App\Domain;
 use App\Infrastructure\Doctrine\OrderRepository;
@@ -71,7 +74,7 @@ fi
 
 # Counter-test: the gate must not refuse clean content, or the assertion above
 # would also pass with the validator crashed or matching everything.
-result=$(run_pre_hook "/tmp/craftsman-prewrite-$$/src/Domain/Money.php" \
+result=$(run_pre_hook "$PREWRITE_DIR/src/Domain/Money.php" \
     '<?php
 declare(strict_types=1);
 namespace App\Domain;
@@ -87,7 +90,7 @@ fi
 # untouched as an old_string/new_string pair (guardrail review, E2 against E1).
 # README.md promises "refused before the write lands"; that has to hold for
 # both tools that land a write.
-EDIT_DIR="/tmp/craftsman-prewrite-$$/src/Domain"
+EDIT_DIR="$PREWRITE_DIR/src/Domain"
 mkdir -p "$EDIT_DIR"
 printf '<?php\ndeclare(strict_types=1);\nnamespace App\\Domain;\nfinal class Order {}\n' > "$EDIT_DIR/Edited.php"
 run_pre_edit() {
@@ -126,7 +129,7 @@ fi
 # Acme\ project passed pre-write and was refused post-write on the same
 # file. The gate now judges the would-be file through the packs themselves,
 # on a mirror of the workspace, so there is one set of detectors.
-ACME="/tmp/craftsman-prewrite-$$/acme"
+ACME="$PREWRITE_DIR/acme"
 mkdir -p "$ACME/src/Domain"
 ( cd "$ACME" && git init -q ) >/dev/null 2>&1
 printf '{"autoload":{"psr-4":{"Acme\\\\":"src/"}}}' > "$ACME/composer.json"
@@ -495,7 +498,7 @@ run_session_start() {
 }
 
 ORIGINAL_PWD="$PWD"
-SESSION_TEST_DIR="/tmp/craftsman-session-tests-$$"
+SESSION_TEST_DIR=$(mktemp -d "/tmp/craftsman-session-tests.XXXXXX")
 mkdir -p "$SESSION_TEST_DIR"
 cd "$SESSION_TEST_DIR"
 
@@ -1642,5 +1645,6 @@ fi
 # =============================================================================
 # Cleanup & Summary
 # =============================================================================
+rm -rf "$PREWRITE_DIR"
 cleanup_test_env
 test_summary

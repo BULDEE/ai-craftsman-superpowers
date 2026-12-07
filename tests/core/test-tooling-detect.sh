@@ -10,7 +10,7 @@ ROOT_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 source "$SCRIPT_DIR/../lib/test-helpers.sh"
 
 DETECT="$ROOT_DIR/hooks/lib/tooling_detect.py"
-FIXTURE="/tmp/craftsman-tooling-test-$$"
+FIXTURE=$(mktemp -d "/tmp/craftsman-tooling-test.XXXXXX")
 mkdir -p "$FIXTURE/php" "$FIXTURE/js-bare" "$FIXTURE/empty"
 
 cat > "$FIXTURE/php/composer.json" <<'JSON'

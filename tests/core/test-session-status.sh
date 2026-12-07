@@ -10,7 +10,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 source "$SCRIPT_DIR/../lib/test-helpers.sh"
 
-STATUS_HOME="/tmp/craftsman-status-tests-$$"
+STATUS_HOME=$(mktemp -d "/tmp/craftsman-status-tests.XXXXXX")
 export CLAUDE_PLUGIN_DATA="$STATUS_HOME/data"
 export CLAUDE_PLUGIN_ROOT="$ROOT_DIR"
 export CLAUDE_PLUGIN_OPTION_strictness="strict"
@@ -60,5 +60,5 @@ assert_contains "the same run green is evidence" "$(jq -r '.tests.verdict' <<< "
 usage=$(bash "$ROOT_DIR/bin/craftsman-helper" session 2>&1); usage_code=$?
 assert_contains "session without status names its usage" "$usage_code:$usage" "^2:Usage: craftsman-helper session status"
 
-rm -rf "/tmp/craftsman-status-tests-$$"
+rm -rf "$STATUS_HOME"
 test_summary

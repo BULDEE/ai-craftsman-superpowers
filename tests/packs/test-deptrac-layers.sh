@@ -31,7 +31,7 @@ export CLAUDE_PLUGIN_ROOT="$ROOT_DIR"
 setup_test_env
 backup_home_bridges
 
-TMPDIR_BASE="/tmp/craftsman-deptrac-$$"
+TMPDIR_BASE=$(mktemp -d "/tmp/craftsman-deptrac.XXXXXX")
 PROJECT_DIR="$TMPDIR_BASE/project"
 mkdir -p "$PROJECT_DIR"
 # deptrac reports symlink-resolved absolute paths, and on macOS /tmp is a

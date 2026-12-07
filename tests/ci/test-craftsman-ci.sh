@@ -294,7 +294,7 @@ export CLAUDE_PLUGIN_OPTION_strictness
 echo "=== --config Flag Tests ==="
 
 # Create temp config file
-TEMP_DIR="/tmp/craftsman-ci-tests-$$"
+TEMP_DIR=$(mktemp -d "/tmp/craftsman-ci-tests.XXXXXX")
 mkdir -p "$TEMP_DIR"
 
 # The declared stack does not silence a language pack (#35). These asserted

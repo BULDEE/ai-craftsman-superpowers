@@ -78,6 +78,67 @@ else
         "got '$GROK_LEAK'; unknown-host assertions then ask instead of deny"
 fi
 
+# CR-413: a data directory named after the process id is shared by every test
+# that runs under the same id. test-lang-registry.sh reassigned
+# CLAUDE_PLUGIN_DATA, so its trap removed the second directory and left the
+# first one holding session-state.json, and a later test with the same id read
+# those findings as its own. Two test bodies are forced under one process id
+# here: subshells keep their parent's id, and each unsets the double-source
+# guard so the helpers run their setup again.
+COLLISION_PROBE=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-collision.XXXXXX") || exit 1
+COLLISION_READ=$(
+    env -u CLAUDE_PLUGIN_DATA -u _TEST_HELPERS_LOADED bash -c '
+        ( unset _TEST_HELPERS_LOADED; source "$1" >/dev/null 2>&1
+          echo "marker-from-a" > "$CLAUDE_PLUGIN_DATA/session-state.json"
+          printf "%s" "$CLAUDE_PLUGIN_DATA" > "$2/first-dir"
+          export CLAUDE_PLUGIN_DATA="$(mktemp -d "${TMPDIR:-/tmp}/craftsman-reassigned.XXXXXX")"
+          exit 0 )
+        [[ -e "$(cat "$2/first-dir")" ]] && echo "first-dir-survived"
+        ( unset _TEST_HELPERS_LOADED; source "$1" >/dev/null 2>&1
+          cat "$CLAUDE_PLUGIN_DATA/session-state.json" 2>/dev/null )
+    ' _ "$ROOT_DIR/tests/lib/test-helpers.sh" "$COLLISION_PROBE"
+)
+if [[ "$COLLISION_READ" == *"marker-from-a"* ]]; then
+    log_fail "a second test under the same process id reads the first test's session state" \
+        "B read '$COLLISION_READ' from the data directory A left behind"
+else
+    log_pass "a second test under the same process id starts from an empty data directory"
+fi
+if [[ -s "$COLLISION_PROBE/first-dir" && "$COLLISION_READ" != *"first-dir-survived"* ]]; then
+    log_pass "cleanup_test_env removes the helpers' directory after a test reassigned CLAUDE_PLUGIN_DATA"
+else
+    log_fail "the helpers' data directory survives a test that reassigned CLAUDE_PLUGIN_DATA" \
+        "'$(cat "$COLLISION_PROBE/first-dir" 2>/dev/null)' still existed once A exited"
+fi
+rm -rf "$COLLISION_PROBE"
+
+# A directory named after the process id is the collision above waiting to
+# happen, so a new one is refused. The scan takes its root so it can be seen
+# red on a planted tree before it is trusted green on the real one. Fixtures
+# are excluded: a PHP fixture may hold a variable variable legitimately.
+scan_pid_names() {
+    grep -rnE '[-_]\$\$' "$1" --include='*.sh' --exclude-dir=fixtures 2>/dev/null
+}
+
+PLANTED_TREE=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-pid-scan.XXXXXX") || exit 1
+mkdir -p "$PLANTED_TREE/core"
+printf '#!/usr/bin/env bash\nWORK="/tmp/craftsman-x-%s"\n' '$$' > "$PLANTED_TREE/core/test-planted.sh"
+PLANTED_HITS=$(scan_pid_names "$PLANTED_TREE")
+if [[ "$PLANTED_HITS" == *"core/test-planted.sh:2:"* ]]; then
+    log_pass "the process-id name scan reports a planted name with its file and line"
+else
+    log_fail "the process-id name scan misses a planted name" "got '${PLANTED_HITS}'"
+fi
+rm -rf "$PLANTED_TREE"
+
+REAL_HITS=$(scan_pid_names "$ROOT_DIR/tests")
+if [[ -z "$REAL_HITS" ]]; then
+    log_pass "no test names a directory or a file after its process id"
+else
+    log_fail "tests name directories or files after their process id, use mktemp" \
+        "$(printf '%s' "$REAL_HITS" | head -5 | tr '\n' ' ')"
+fi
+
 # CR-204 F10: a test whose cd fails stops, and no test commits in the
 # repository it lives in. Witnessed on a throwaway repository that carries a
 # copy of the helpers, so a guard that fails costs nothing real.

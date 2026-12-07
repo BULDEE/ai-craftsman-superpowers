@@ -29,7 +29,7 @@ export CLAUDE_PLUGIN_ROOT="$ROOT_DIR"
 setup_test_env
 backup_home_bridges
 
-TMPDIR_BASE="/tmp/craftsman-php-verdict-$$"
+TMPDIR_BASE=$(mktemp -d "/tmp/craftsman-php-verdict.XXXXXX")
 mkdir -p "$TMPDIR_BASE/project"
 PROJECT_DIR=$(cd "$TMPDIR_BASE/project" && pwd -P)
 SRC_DIR="$PROJECT_DIR/src"

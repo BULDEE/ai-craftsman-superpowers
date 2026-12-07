@@ -15,7 +15,8 @@ ROOT_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 source "$SCRIPT_DIR/../lib/test-helpers.sh"
 
 export CLAUDE_PLUGIN_ROOT="$ROOT_DIR"
-export CLAUDE_PLUGIN_DATA="${TMPDIR:-/tmp}/craftsman-js-coverage-$$"
+CLAUDE_PLUGIN_DATA=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-js-coverage.XXXXXX")
+export CLAUDE_PLUGIN_DATA
 export CLAUDE_PLUGIN_OPTION_stack="fullstack"
 export CLAUDE_PLUGIN_OPTION_strictness="strict"
 unset CRAFTSMAN_DISABLED_HOOKS CRAFTSMAN_HOOK_PROFILE
@@ -23,7 +24,7 @@ mkdir -p "$CLAUDE_PLUGIN_DATA"
 
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-js-coverage.XXXXXX")
 WORK=$(cd "$WORK" && pwd -P)
-trap 'rm -rf "$WORK" "$CLAUDE_PLUGIN_DATA"' EXIT
+trap 'rm -rf "$WORK" "$CLAUDE_PLUGIN_DATA"; cleanup_test_env' EXIT
 mkdir -p "$WORK/src/domain" "$WORK/src/ui" "$WORK/src/infrastructure"
 cd "$WORK" && git init -q . && printf '{"name":"fixture"}\n' > package.json
 

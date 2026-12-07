@@ -17,10 +17,11 @@ ROOT_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 source "$SCRIPT_DIR/../lib/test-helpers.sh"
 
 export CLAUDE_PLUGIN_ROOT="$ROOT_DIR"
-export CLAUDE_PLUGIN_DATA="${TMPDIR:-/tmp}/craftsman-git-bypass-$$"
+CLAUDE_PLUGIN_DATA=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-git-bypass.XXXXXX")
+export CLAUDE_PLUGIN_DATA
 unset CRAFTSMAN_DISABLED_HOOKS CRAFTSMAN_HOOK_PROFILE
 mkdir -p "$CLAUDE_PLUGIN_DATA"
-trap 'rm -rf "$CLAUDE_PLUGIN_DATA"' EXIT
+trap 'rm -rf "$CLAUDE_PLUGIN_DATA"; cleanup_test_env' EXIT
 
 GUARD="$ROOT_DIR/hooks/git-bypass-guard.sh"
 _run() {

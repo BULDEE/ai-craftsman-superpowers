@@ -10,7 +10,7 @@ ROOT_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 source "$SCRIPT_DIR/../lib/test-helpers.sh"
 
 CLI="$ROOT_DIR/ci/craftsman-ci.sh"
-WORK="/tmp/craftsman-export-test-$$"
+WORK=$(mktemp -d "/tmp/craftsman-export-test.XXXXXX")
 mkdir -p "$WORK"
 PREV_PWD="$PWD"
 cd "$WORK"

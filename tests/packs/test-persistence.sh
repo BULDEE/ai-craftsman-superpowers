@@ -8,7 +8,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 source "$SCRIPT_DIR/../lib/test-helpers.sh"
 
-TEST_DIR="/tmp/craftsman-persistence-test-$$"
+TEST_DIR=$(mktemp -d "/tmp/craftsman-persistence-test.XXXXXX")
 mkdir -p "$TEST_DIR/src/Domain" "$TEST_DIR/src/Infrastructure" "$TEST_DIR/migrations" "$TEST_DIR/src/domain"
 
 VIOLATIONS=()

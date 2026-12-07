@@ -12,7 +12,7 @@ ROOT_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 source "$SCRIPT_DIR/../lib/test-helpers.sh"
 
 PANEL="$ROOT_DIR/hooks/design-panel.sh"
-DESIGN="/tmp/craftsman-panel-design-$$.md"
+DESIGN="$(mktemp -d "/tmp/craftsman-panel-design.XXXXXX")/design.md"
 echo "# Design: User aggregate with email VO" > "$DESIGN"
 
 echo "=== Adversarial design panel (gates) ==="
@@ -64,5 +64,5 @@ else
     log_fail "lenses" "missing one of the three lenses"
 fi
 
-rm -f "$DESIGN"
+rm -rf "$(dirname "$DESIGN")"
 test_summary

@@ -87,7 +87,7 @@ echo "=== Agent Hook Non-Blocking Tests ==="
 
 # Run from a non-git tmp dir so agent-final-review's git diff is empty and
 # no headless Haiku subprocess is ever spawned from the test suite.
-NONGIT_DIR="/tmp/craftsman-agent-nongit-$$"
+NONGIT_DIR=$(mktemp -d "/tmp/craftsman-agent-nongit.XXXXXX")
 mkdir -p "$NONGIT_DIR"
 
 for script in agent-ddd-verifier.sh agent-sentry-context.sh agent-final-review.sh; do
@@ -110,7 +110,8 @@ echo ""
 echo "=== Headless Verification Guard Tests ==="
 
 # Recursion guard: a verification subprocess must never verify again
-TMP_PHP="/tmp/craftsman-agent-test-$$.php"
+TMP_PHP_DIR=$(mktemp -d "/tmp/craftsman-agent-test.XXXXXX")
+TMP_PHP="$TMP_PHP_DIR/Foo.php"
 printf '<?php\nclass Foo {}\n' > "$TMP_PHP"
 EXIT_CODE=0
 OUTPUT=$(echo "{\"tool_input\":{\"file_path\":\"$TMP_PHP\"}}" | \
@@ -143,7 +144,7 @@ else
 fi
 
 # Cleanup
-rm -rf "/tmp/craftsman-agent-test-$$" "$NONGIT_DIR"
+rm -rf "$TMP_PHP_DIR" "$NONGIT_DIR"
 
 echo ""
 echo "=== Verdict shape parsing (indirect prompt injection) ==="

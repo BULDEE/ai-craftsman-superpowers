@@ -13,7 +13,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 source "$SCRIPT_DIR/../lib/test-helpers.sh"
 
-TEST_DIR="/tmp/craftsman-calibration-$$"
+TEST_DIR=$(mktemp -d "/tmp/craftsman-calibration.XXXXXX")
 mkdir -p "$TEST_DIR"
 
 VIOLATIONS=()

@@ -9,7 +9,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 source "$SCRIPT_DIR/../lib/test-helpers.sh"
 
-WORK="/tmp/craftsman-ratchet-ci-$$"
+WORK=$(mktemp -d "/tmp/craftsman-ratchet-ci.XXXXXX")
 mkdir -p "$WORK/src"
 PREV_PWD="$PWD"
 cd "$WORK"

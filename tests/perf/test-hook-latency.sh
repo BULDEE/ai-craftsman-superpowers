@@ -146,12 +146,20 @@ CALIBRATION_FORKS=50
 CALIBRATION_PYTHON_STARTS=3
 CALIBRATION_WORKLOAD="for _ in \$(seq 1 $CALIBRATION_FORKS); do /bin/echo x >/dev/null; done; for _ in \$(seq 1 $CALIBRATION_PYTHON_STARTS); do python3 -c pass; done; cat '$PROJECT/src/A.php' >/dev/null"
 
-FLOOR_MS="$(_median_ms "$CALIBRATION_WORKLOAD" 7)"
+# _calibrate -> the calibration's fastest run in ms, never 0: a ratio divides
+# by it. The first measure and the second one both start here.
+_calibrate() {
+    local floor
+    floor="$(_median_ms "$CALIBRATION_WORKLOAD" 7)"
+    [[ "$floor" == "0.0" ]] && floor="1.0"
+    printf '%s' "$floor"
+}
+
+FLOOR_MS="$(_calibrate)"
 if ! _is_measurement "$FLOOR_MS"; then
     log_fail "the calibration produced a number" "got '$FLOOR_MS'"
     test_summary
 fi
-[[ "$FLOOR_MS" == "0.0" ]] && FLOOR_MS="1.0"
 
 echo "=== Hook latency ==="
 echo "calibration: ${FLOOR_MS}ms (${CALIBRATION_FORKS} forks + ${CALIBRATION_PYTHON_STARTS} python3 starts + one read, fastest of 7)"
@@ -178,6 +186,9 @@ printf '%-26s %11s %12s %10s %9s\n' "hook" "fastest" "median" "x baseline" "ceil
 # still fail.
 
 RESULTS=""
+# The command behind each RESULTS row, by position: the commands hold `|`, the
+# separator of a row, so they cannot ride in it.
+ROW_COMMANDS=()
 
 # A ratio AND a wall-clock backstop. The ratio survives a slow machine; the
 # backstop is what stops a ratio from absolving two seconds of real latency
@@ -252,10 +263,63 @@ measure_hook() {
         return 0
     fi
     ratio="$(python3 -c "print('%.2f' % ($fastest / $FLOOR_MS))")"
-    # Both, because the gap between the fastest run and the median is the
-    # signal that the machine was busy while measuring.
+    # Both: the gap between the fastest run and the median says the machine was busy.
     printf '%-26s %9sms %10sms %9sx %8sx\n' "$label" "$fastest" "$median" "$ratio" "$ceiling_factor"
     RESULTS="${RESULTS}${label}|${fastest}|${ratio}|${ceiling_factor}"$'\n'
+    ROW_COMMANDS+=("$command")
+}
+
+# A crossing is measured a second time before it fails the suite, from
+# scratch: a fresh calibration and a fresh timing, back to back. One loaded run
+# read 3.63x against a 3.55x ceiling on unchanged code because its baseline was
+# taken once, at the start, before the load (CR-413). A real regression crosses
+# both times, so no ceiling moves and none loses sensitivity: only a crossing
+# pays for the extra measure.
+# second_measure <command> <runs> -> "<ratio> <calibration ms>"
+second_measure() {
+    local floor pair ratio
+    floor="$(_calibrate)"
+    pair="$(_min_ms "$1" "$2")"
+    if ! _is_measurement "$floor" || ! _is_measurement "${pair%% *}"; then
+        printf 'unmeasured %s' "${floor:-none}"
+        return 0
+    fi
+    ratio="$(python3 -c "print('%.2f' % (${pair%% *} / $floor))")"
+    printf '%s %s' "$ratio" "$floor"
+}
+
+# _at_most <ratio> <ceiling> - decimals, so python compares them. Anything
+# that is not a number fails the comparison.
+_at_most() {
+    python3 -c "import sys; sys.exit(0 if $1 <= $2 else 1)" 2>/dev/null
+}
+
+# judge_ratio <first ratio> <ceiling> <command> <runs>
+# Prints `under`, or `pass|confirmed <second ratio> <second calibration ms>`.
+# No second number is no verdict, and no verdict is a confirmed crossing.
+judge_ratio() {
+    local second verdict="confirmed"
+    if _at_most "$1" "$2"; then
+        printf 'under'
+        return 0
+    fi
+    second="$(second_measure "$3" "$4")"
+    _at_most "${second%% *}" "$2" && verdict="pass"
+    printf '%s %s' "$verdict" "$second"
+}
+
+# report_row <label> <fastest ms> <first ratio> <ceiling> <verdict>
+report_row() {
+    local label="$1" fastest="$2" first="$3" ceiling="$4" verdict second floor
+    read -r verdict second floor <<< "$5"
+    if [[ "$verdict" == "under" ]]; then
+        log_pass "$label stays under ${ceiling}x the baseline (${fastest}ms, ${first}x)"
+    elif [[ "$verdict" == "pass" ]]; then
+        log_pass "$label stays under ${ceiling}x on a second measure (first ${first}x, second ${second}x, ceiling ${ceiling}x)"
+    else
+        log_fail "$label crossed its ceiling" \
+            "${first}x then ${second}x on a fresh measure, calibrations ${FLOOR_MS}ms then ${floor}ms, ceiling is ${ceiling}x"
+    fi
 }
 
 POST_PAYLOAD="$(printf '{"tool_name":"Write","tool_input":{"file_path":"%s"},"cwd":"%s"}' \
@@ -391,8 +455,11 @@ if [[ "$REPORT_ONLY" == true ]]; then
     exit 0
 fi
 
+row=0
 while IFS='|' read -r label median ratio ceiling; do
     [[ -z "$label" ]] && continue
+    command="${ROW_COMMANDS[$row]}"
+    row=$((row + 1))
     over_backstop=0
     if [[ "$MACHINE_IS_QUIET" -eq 1 ]]; then
         over_backstop=$(python3 -c "print(1 if $median > $CEILING_MS_BACKSTOP else 0)" 2>/dev/null || echo 1)
@@ -400,16 +467,12 @@ while IFS='|' read -r label median ratio ceiling; do
     # Decimal, so bash cannot compare it. The ratios are single digits now that
     # the baseline has the hooks' shape, and rounding them to whole numbers
     # threw away most of the resolution the ceiling needs.
-    under_ceiling=$(python3 -c "print(1 if $ratio <= $ceiling else 0)" 2>/dev/null || echo 0)
-    if [[ "$under_ceiling" -eq 1 && "$over_backstop" -eq 0 ]]; then
-        log_pass "$label stays under ${ceiling}x the baseline (${median}ms, ${ratio}x)"
-    elif [[ "$over_backstop" -eq 1 ]]; then
+    if [[ "$over_backstop" -eq 1 ]]; then
         log_fail "$label crossed the wall-clock backstop" \
             "${median}ms, backstop is ${CEILING_MS_BACKSTOP}ms, whatever the ratio says"
-    else
-        log_fail "$label crossed its ceiling" \
-            "${median}ms is ${ratio}x the ${FLOOR_MS}ms baseline, ceiling is ${ceiling}x"
+        continue
     fi
+    report_row "$label" "$median" "$ratio" "$ceiling" "$(judge_ratio "$ratio" "$ceiling" "$command" "$RUNS")"
 done <<< "$RESULTS"
 
 # The instrument, seen red on purpose, in the same run that trusts it. A
@@ -428,6 +491,22 @@ done <<< "$RESULTS"
 # under fr_FR it parses as 1, and the smallest ceiling came out as 1x on a
 # French machine while CI, running under C, saw 1.8x. A number that changes
 # with the operator's locale is not a measurement.
+# check_synthetic_row <label> <command> <expected verdict>
+# A row the suite does not ship, judged against the tightest ceiling. Only the
+# wrong outcome counts as a failure.
+check_synthetic_row() {
+    local label="$1" command="$2" expected="$3" first verdict second floor outcome="a pass"
+    [[ "$expected" == "confirmed" ]] && outcome="a confirmed crossing"
+    first="$(python3 -c "print('%.2f' % ($(_median_ms "$command" 3) / $FLOOR_MS))" 2>/dev/null || echo 0)"
+    read -r verdict second floor <<< "$(judge_ratio "$first" "$SMALLEST_CEILING" "$command" 3)"
+    if [[ "$verdict" == "$expected" ]]; then
+        log_pass "self-check '$label' ends as ${outcome} after its second measure (first ${first}x, second ${second}x at a ${floor}ms calibration, ceiling ${SMALLEST_CEILING}x)"
+    else
+        log_fail "self-check '$label' should end as ${outcome}" \
+            "got '${verdict} ${second:-} ${floor:-}' (first ${first}x, ceiling ${SMALLEST_CEILING}x)"
+    fi
+}
+
 SMALLEST_CEILING="$(printf '%s' "$RESULTS" | LC_ALL=C awk -F'|' '
     NF >= 4 && $4 + 0 > 0 { if (smallest == "" || $4 + 0 < smallest) smallest = $4 + 0 }
     END { printf "%s", (smallest == "" ? 0 : smallest) }')"
@@ -455,6 +534,14 @@ if _is_measurement "$FLOOR_MS" && [[ "$FLOOR_MS" != "0" ]] && [[ "$SMALLEST_CEIL
         log_fail "the tightest ceiling is wired in both directions" \
             "over=${OVER_MS}ms ${OVER_RATIO}x, under=${UNDER_MS}ms ${UNDER_RATIO}x, ceiling ${SMALLEST_CEILING}x"
     fi
+
+    # The confirmation, seen on both sides with the real rows' own code: a run
+    # slow once must end as a pass, a run slow every time as a crossing. The
+    # counter makes "once" mean the whole first measure, all three runs of it.
+    NOISY_COUNTER="$WORK/noisy-invocations"
+    NOISY_COMMAND="n=\$((\$(cat '$NOISY_COUNTER' 2>/dev/null || echo 0) + 1)); echo \$n > '$NOISY_COUNTER'; if [ \$n -le 3 ]; then sleep $OVER_SECONDS; else $UNDER_WORKLOAD; fi"
+    check_synthetic_row "noisy once" "$NOISY_COMMAND" pass
+    check_synthetic_row "regressed" "sleep $OVER_SECONDS" confirmed
 else
     log_fail "the instrument could be checked against itself" \
         "no measurement to derive a synthetic regression from"

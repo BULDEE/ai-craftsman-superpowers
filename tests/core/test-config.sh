@@ -12,7 +12,7 @@ source "$SCRIPT_DIR/../lib/test-helpers.sh"
 source "$ROOT_DIR/hooks/lib/config.sh"
 
 # Use temp dir for isolation
-TEST_DIR="/tmp/craftsman-config-tests-$$"
+TEST_DIR=$(mktemp -d "/tmp/craftsman-config-tests.XXXXXX")
 mkdir -p "$TEST_DIR"
 ORIGINAL_PWD="$PWD"
 cd "$TEST_DIR"

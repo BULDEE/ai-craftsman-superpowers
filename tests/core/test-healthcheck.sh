@@ -7,10 +7,13 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 
+source "$SCRIPT_DIR/../lib/test-helpers.sh"
+
 export CLAUDE_PLUGIN_ROOT="$ROOT_DIR"
-export CLAUDE_PLUGIN_DATA="/tmp/craftsman-test-hc-$$"
-mkdir -p "$CLAUDE_PLUGIN_DATA"
-trap 'rm -rf "$CLAUDE_PLUGIN_DATA"' EXIT
+CLAUDE_PLUGIN_DATA=$(mktemp -d "/tmp/craftsman-test-hc.XXXXXX")
+export CLAUDE_PLUGIN_DATA
+BRIDGE_HOME=$(mktemp -d "/tmp/craftsman-test-bridge.XXXXXX")
+trap 'rm -rf "$CLAUDE_PLUGIN_DATA" "$BRIDGE_HOME"; cleanup_test_env' EXIT
 # A Grok Bash tool exports GROK_SESSION_ID (1.0.34). host_detect reads it
 # before Codex/Claude marks, so in-process checks that expect the Claude
 # bridge or a Codex home named grok and went green on the wrong row.
@@ -18,8 +21,6 @@ unset GROK_SESSION_ID GROK_HOOK_EVENT GROK_AGENT
 
 source "$ROOT_DIR/hooks/lib/config.sh"
 source "$ROOT_DIR/hooks/lib/pack-loader.sh"
-
-source "$SCRIPT_DIR/../lib/test-helpers.sh"
 
 echo "=== Healthcheck Library Tests ==="
 
@@ -71,7 +72,7 @@ fi
 # Test: hc_check_session_bridge warns when bridge file is missing
 _HC_NAMES=(); _HC_STATUSES=(); _HC_MESSAGES=(); _HC_PASS=0; _HC_TOTAL=0
 _ORIG_HOME="$HOME"
-export HOME="/tmp/craftsman-test-bridge-$$"
+export HOME="$BRIDGE_HOME"
 mkdir -p "$HOME/.claude"
 hc_check_session_bridge
 if [[ "${_HC_STATUSES[0]}" == "warn" ]]; then

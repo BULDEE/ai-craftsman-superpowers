@@ -19,9 +19,13 @@ ROOT_DIR="$(dirname "$(dirname "$SCRIPT_DIR")")"
 
 source "$SCRIPT_DIR/../lib/test-helpers.sh"
 
-export CLAUDE_PLUGIN_DATA="/tmp/craftsman-gate-independence-$$"
+CLAUDE_PLUGIN_DATA=$(mktemp -d "/tmp/craftsman-gate-independence.XXXXXX")
+export CLAUDE_PLUGIN_DATA
 export CLAUDE_PLUGIN_ROOT="$ROOT_DIR"
-mkdir -p "$CLAUDE_PLUGIN_DATA"
+# The project the payloads name: a path that does not exist, inside a
+# directory of this run's own.
+GATE_ROOT=$(mktemp -d "/tmp/craftsman-gate.XXXXXX")
+export GATE_PROJECT="$GATE_ROOT/project"
 unset CRAFTSMAN_DISABLED_HOOKS CRAFTSMAN_HOOK_PROFILE CLAUDE_EFFORT
 
 VIOLATION_CONTENT='<?php
@@ -39,11 +43,11 @@ pre_hook_exit() {
     local content="$1" mode="${2:-}"
     local input
     if [[ -n "$mode" ]]; then
-        input=$(jq -n --arg fp "/tmp/craftsman-gate-$$/src/Domain/Order.php" \
+        input=$(jq -n --arg fp "$GATE_PROJECT/src/Domain/Order.php" \
             --arg c "$content" --arg pm "$mode" \
             '{"tool_input":{"file_path":$fp,"content":$c},"permission_mode":$pm}')
     else
-        input=$(jq -n --arg fp "/tmp/craftsman-gate-$$/src/Domain/Order.php" \
+        input=$(jq -n --arg fp "$GATE_PROJECT/src/Domain/Order.php" \
             --arg c "$content" \
             '{"tool_input":{"file_path":$fp,"content":$c}}')
     fi
@@ -129,7 +133,7 @@ fi
 # config_verdict <file> <mode> -> "<exit>:<decision>"
 config_verdict() {
     local out exit_code
-    out=$(jq -n --arg fp "/tmp/craftsman-gate-$$/$1" --arg pm "$2" \
+    out=$(jq -n --arg fp "$GATE_PROJECT/$1" --arg pm "$2" \
         '{"prompt_id":"p1","tool_name":"Write","tool_input":{"file_path":$fp},"permission_mode":$pm}' \
         | bash "$ROOT_DIR/hooks/config-protection.sh" 2>/dev/null)
     exit_code=$?
@@ -155,7 +159,7 @@ echo "=== Gate Independence Tests (effort) ==="
 
 # Level 1 ignores the effort dial entirely.
 code=$(CLAUDE_EFFORT=low bash -c '
-    jq -n --arg fp "/tmp/craftsman-gate-$$/src/Domain/Order.php" --arg c "$1" \
+    jq -n --arg fp "$GATE_PROJECT/src/Domain/Order.php" --arg c "$1" \
         "{\"tool_input\":{\"file_path\":\$fp,\"content\":\$c}}" \
     | bash "$0/hooks/pre-write-check.sh" >/dev/null 2>&1
     echo $?' "$ROOT_DIR" "$VIOLATION_CONTENT")
@@ -203,6 +207,6 @@ else
     log_fail "haiku_verify default path" "out=$out_default marker=$([[ -f "$MARKER" ]] && echo present || echo absent)"
 fi
 
-rm -rf "$CLAUDE_PLUGIN_DATA"
+rm -rf "$CLAUDE_PLUGIN_DATA" "$GATE_ROOT"
 
 test_summary

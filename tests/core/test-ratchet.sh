@@ -10,7 +10,7 @@ source "$SCRIPT_DIR/../lib/test-helpers.sh"
 
 RATCHET="$ROOT_DIR/hooks/lib/ratchet.py"
 INSTRUMENT=$(grep -oE '^RATCHET_INSTRUMENT = [0-9]+' "$RATCHET" | grep -oE '[0-9]+$')
-WORK="/tmp/craftsman-ratchet-test-$$"
+WORK=$(mktemp -d "/tmp/craftsman-ratchet-test.XXXXXX")
 mkdir -p "$WORK"
 
 echo "=== Metric core (measure) ==="
@@ -78,7 +78,7 @@ rm -rf "$WORK"
 echo ""
 echo "=== Baseline lifecycle ==="
 
-WORK2="/tmp/craftsman-ratchet-base-$$"
+WORK2=$(mktemp -d "/tmp/craftsman-ratchet-base.XXXXXX")
 mkdir -p "$WORK2/src"
 BASE="$WORK2/.craftsman-baseline.json"
 cd "$WORK2"
@@ -209,7 +209,7 @@ rm -rf "$WORK2"
 echo ""
 echo "=== Gate integration (post-write-check) ==="
 
-WORK3="/tmp/craftsman-ratchet-gate-$$"
+WORK3=$(mktemp -d "/tmp/craftsman-ratchet-gate.XXXXXX")
 mkdir -p "$WORK3/src"
 PREV_PWD="$PWD"
 cd "$WORK3"
@@ -306,8 +306,8 @@ rm -rf "$WORK3"
 echo ""
 echo "=== Project boundary ==="
 
-WORK6="/tmp/craftsman-ratchet-boundary-$$"
-OUTSIDE="/tmp/craftsman-ratchet-outside-$$"
+WORK6=$(mktemp -d "/tmp/craftsman-ratchet-boundary.XXXXXX")
+OUTSIDE=$(mktemp -d "/tmp/craftsman-ratchet-outside.XXXXXX")
 mkdir -p "$WORK6/src" "$OUTSIDE"
 PREV_PWD="$PWD"
 cd "$WORK6"
@@ -373,7 +373,7 @@ echo "=== Function spans stop at the body ==="
 # charged to the earlier one. In a sequential test script that is the whole
 # file: a 7-line helper measured 600 lines and 119 decision points, which reads
 # as debt and invites a refactor that fixes nothing.
-SPAN_DIR="/tmp/craftsman-ratchet-span-$$"
+SPAN_DIR=$(mktemp -d "/tmp/craftsman-ratchet-span.XXXXXX")
 mkdir -p "$SPAN_DIR"
 cat > "$SPAN_DIR/sequential.sh" <<'SEQ'
 #!/usr/bin/env bash
@@ -414,7 +414,7 @@ rm -rf "$SPAN_DIR"
 echo ""
 echo "=== init --reason ==="
 
-WORK7="/tmp/craftsman-ratchet-reason-$$"
+WORK7=$(mktemp -d "/tmp/craftsman-ratchet-reason.XXXXXX")
 mkdir -p "$WORK7/src"
 PREV_PWD="$PWD"
 cd "$WORK7"
@@ -469,7 +469,7 @@ rm -rf "$WORK7"
 # The same shape had already cost `reason` once. So the assertion is not "keep
 # rules", it is "keep whatever you did not measure".
 KEEP_WORK="$(mktemp -d "${TMPDIR:-/tmp}/craftsman-ratchet-keep.XXXXXX")"
-trap 'rm -rf "$KEEP_WORK"' EXIT
+trap 'rm -rf "$KEEP_WORK"; cleanup_test_env' EXIT
 
 cat > "$KEEP_WORK/sample.sh" <<'SRC'
 #!/usr/bin/env bash

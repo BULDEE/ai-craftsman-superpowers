@@ -16,14 +16,15 @@ source "$SCRIPT_DIR/../lib/test-helpers.sh"
 source "$SCRIPT_DIR/../lib/host-fixtures.sh"
 
 export CLAUDE_PLUGIN_ROOT="$ROOT_DIR"
-export CLAUDE_PLUGIN_DATA="${TMPDIR:-/tmp}/craftsman-copilot-$$"
+CLAUDE_PLUGIN_DATA=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-copilot.XXXXXX")
+export CLAUDE_PLUGIN_DATA
 export CLAUDE_PLUGIN_OPTION_stack="fullstack"
 export CLAUDE_PLUGIN_OPTION_strictness="strict"
 unset CRAFTSMAN_DISABLED_HOOKS CRAFTSMAN_HOOK_PROFILE CLAUDECODE COPILOT_AGENT_PROMPT
 mkdir -p "$CLAUDE_PLUGIN_DATA"
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-copilot.XXXXXX"); WORK=$(cd "$WORK" && pwd -P)
 PREV_PWD="$PWD"
-trap 'cd "$PREV_PWD"; rm -rf "$WORK" "$CLAUDE_PLUGIN_DATA"' EXIT
+trap 'cd "$PREV_PWD"; rm -rf "$WORK" "$CLAUDE_PLUGIN_DATA"; cleanup_test_env' EXIT
 mkdir -p "$WORK/src/Domain"; cd "$WORK" && git init -q .
 printf '{"autoload":{"psr-4":{"App\\\\":"src/"}}}\n' > composer.json
 printf '<?php\ndeclare(strict_types=1);\nnamespace App\\Domain;\nfinal class Existing\n{\n}\n' > src/Domain/Existing.php

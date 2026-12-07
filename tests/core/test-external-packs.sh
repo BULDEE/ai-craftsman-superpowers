@@ -10,7 +10,7 @@ source "$ROOT_DIR/hooks/lib/pack-loader.sh"
 
 echo "=== External Pack Loading Tests ==="
 
-TMPDIR_BASE="/tmp/craftsman-external-packs-$$"
+TMPDIR_BASE=$(mktemp -d "/tmp/craftsman-external-packs.XXXXXX")
 
 # Test 1: External pack loaded from path
 echo ""

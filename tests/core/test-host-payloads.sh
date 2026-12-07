@@ -18,7 +18,8 @@ source "$SCRIPT_DIR/../lib/test-helpers.sh"
 source "$SCRIPT_DIR/../lib/host-fixtures.sh"
 
 export CLAUDE_PLUGIN_ROOT="$ROOT_DIR"
-export CLAUDE_PLUGIN_DATA="${TMPDIR:-/tmp}/craftsman-host-payloads-$$"
+CLAUDE_PLUGIN_DATA=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-host-payloads.XXXXXX")
+export CLAUDE_PLUGIN_DATA
 export CLAUDE_PLUGIN_OPTION_stack="fullstack"
 export CLAUDE_PLUGIN_OPTION_strictness="strict"
 unset CRAFTSMAN_DISABLED_HOOKS CRAFTSMAN_HOOK_PROFILE CLAUDECODE GROK_SESSION_ID GROK_HOOK_EVENT GROK_AGENT
@@ -28,7 +29,7 @@ WORK=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-host-payloads.XXXXXX")
 WORK=$(cd "$WORK" && pwd -P)   # TMPDIR may end in a slash; the helper prints normalised paths
 export CRAFTSMAN_RUNTIME_HOME="$WORK/runtime-home"
 PREV_PWD="$PWD"
-cleanup() { cd "$PREV_PWD"; rm -rf "$WORK" "$CLAUDE_PLUGIN_DATA"; }
+cleanup() { cd "$PREV_PWD"; rm -rf "$WORK" "$CLAUDE_PLUGIN_DATA"; cleanup_test_env; }
 trap cleanup EXIT
 
 mkdir -p "$WORK/src/Domain" "$WORK/src/Infrastructure"

@@ -368,7 +368,7 @@
 {"complexity":1,"ignores":0,"instrument":3,"max_fn_lines":7,"path":"tests/core/test-session-metrics.sh","reason":"CR-342: skills_used asserted from usage events, typed and invoked"},
 {"complexity":7,"ignores":0,"instrument":3,"max_fn_lines":26,"path":"tests/core/test-session-start.sh","reason":"CR-407: check_wrapper_approves_with_wording (complexity 0 to 7, 26 lines) gained the cases that the write ladder and the folded commands reach the session (CR-353) and that the instincts bridge builds the rule registry before it runs (#178). Each branch checks one wording the wrapper must approve."},
 {"complexity":4,"ignores":0,"instrument":3,"max_fn_lines":8,"path":"tests/core/test-session-state-keys.sh"},
-{"complexity":24,"ignores":0,"instrument":3,"max_fn_lines":267,"path":"tests/core/test-session-state-lib.sh","reason":"state files named after the session, one resolver (review CR-3)"},
+{"complexity":24,"ignores":0,"instrument":3,"max_fn_lines":265,"path":"tests/core/test-session-state-lib.sh","reason":"state files named after the session, one resolver (review CR-3)"},
 {"complexity":0,"ignores":0,"instrument":3,"max_fn_lines":5,"path":"tests/core/test-session-status.sh"},
 {"complexity":1,"ignores":0,"instrument":3,"max_fn_lines":8,"path":"tests/core/test-source-reader.sh","reason":"CR-411: the guarded source reader's tests, marked when the repaired gate first judged it (#218)"},
 {"complexity":1,"ignores":0,"instrument":3,"max_fn_lines":4,"path":"tests/core/test-subagent-start.sh","reason":"new in ponytail gap CG-3: SubagentStart rule digest"},

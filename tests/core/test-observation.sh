@@ -10,7 +10,7 @@ source "$SCRIPT_DIR/../lib/test-helpers.sh"
 
 CONVENTIONS="$ROOT_DIR/hooks/lib/conventions.py"
 CODEMAP="$ROOT_DIR/hooks/lib/codemap.py"
-FIXTURE="/tmp/craftsman-observation-test-$$"
+FIXTURE=$(mktemp -d "/tmp/craftsman-observation-test.XXXXXX")
 
 mkdir -p "$FIXTURE/src/Domain" "$FIXTURE/src/Infrastructure" "$FIXTURE/tests"
 echo '<?php' > "$FIXTURE/src/Domain/User.php"
@@ -95,7 +95,7 @@ else
     log_fail "signals" "$SIGNALS"
 fi
 
-NOGIT="/tmp/craftsman-signals-$$"
+NOGIT=$(mktemp -d "/tmp/craftsman-signals.XXXXXX")
 mkdir -p "$NOGIT/src"
 git -C "$NOGIT" init -q 2>/dev/null
 for index in $(seq 1 25); do

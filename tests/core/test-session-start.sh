@@ -8,12 +8,12 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(dirname "$(dirname "$SCRIPT_DIR")")"
 
-export CLAUDE_PLUGIN_DATA="/tmp/craftsman-session-tests-$$"
-export CLAUDE_PLUGIN_ROOT="$ROOT_DIR"
-
-mkdir -p "$CLAUDE_PLUGIN_DATA"
-
 source "$SCRIPT_DIR/../lib/test-helpers.sh"
+
+CLAUDE_PLUGIN_DATA=$(mktemp -d "/tmp/craftsman-session-tests.XXXXXX")
+export CLAUDE_PLUGIN_DATA
+export CLAUDE_PLUGIN_ROOT="$ROOT_DIR"
+FAKE_HOME=$(mktemp -d "/tmp/craftsman-fake-home.XXXXXX")
 
 # Backup bridge files - session-start.sh overwrites them with test paths
 _DB_BRIDGE="${HOME}/.claude/craftsman-metrics-db-path"
@@ -230,7 +230,7 @@ rm -f "$SCHEMA_DB"
 
 # Test: Auto-setup gate warns when no config
 ORIGINAL_HOME="$HOME"
-export HOME="/tmp/craftsman-fake-home-$$"
+export HOME="$FAKE_HOME"
 mkdir -p "$HOME/.claude"
 result2=$(echo '{}' | bash "$ROOT_DIR/hooks/session-start.sh" 2>/dev/null)
 msg2=$(echo "$result2" | jq -r '.systemMessage' 2>/dev/null)
@@ -428,7 +428,7 @@ _check_sweep_cadence() {
 }
 check_sweep_takes_ended_sessions_only
 
-rm -rf "$CLAUDE_PLUGIN_DATA" "/tmp/craftsman-fake-home-$$" "${START_HOME:-}"
+rm -rf "$CLAUDE_PLUGIN_DATA" "$FAKE_HOME" "${START_HOME:-}"
 
 echo ""
 echo "=== Results: ${TESTS_PASSED} passed, ${TESTS_FAILED} failed ==="

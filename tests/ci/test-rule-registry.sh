@@ -18,7 +18,7 @@ source "$SCRIPT_DIR/../lib/test-helpers.sh"
 source "$SCRIPT_DIR/../lib/yaml-parity.sh"
 
 CLI="$ROOT_DIR/ci/craftsman-ci.sh"
-WORK="/tmp/craftsman-rule-registry-$$"
+WORK=$(mktemp -d "/tmp/craftsman-rule-registry.XXXXXX")
 PREV_PWD="$PWD"
 mkdir -p "$WORK/project"
 
@@ -30,6 +30,7 @@ cleanup() {
     cd "$PREV_PWD" || true
     export HOME="$_ORIG_HOME"
     rm -rf "$WORK"
+    cleanup_test_env
 }
 trap cleanup EXIT
 

@@ -342,7 +342,7 @@ echo ""
 echo "=== LAYER001: domain importing infrastructure ==="
 
 # Test: pack_validate_python_layers detects domain -> infrastructure import
-layer_tmpdir="/tmp/test_py_domain_$$"
+layer_tmpdir=$(mktemp -d "/tmp/test_py_domain.XXXXXX")
 layer_tmpfile="$layer_tmpdir/domain/order.py"
 mkdir -p "$(dirname "$layer_tmpfile")"
 cat > "$layer_tmpfile" << 'PYTHON'

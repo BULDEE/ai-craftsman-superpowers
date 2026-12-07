@@ -15,7 +15,8 @@ source "$SCRIPT_DIR/../lib/test-helpers.sh"
 source "$SCRIPT_DIR/../lib/host-fixtures.sh"
 
 export CLAUDE_PLUGIN_ROOT="$ROOT_DIR"
-export CLAUDE_PLUGIN_DATA="${TMPDIR:-/tmp}/craftsman-background-runs-$$"
+CLAUDE_PLUGIN_DATA=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-background-runs.XXXXXX")
+export CLAUDE_PLUGIN_DATA
 export CLAUDE_PLUGIN_OPTION_stack="fullstack"
 export CLAUDE_PLUGIN_OPTION_strictness="strict"
 unset CRAFTSMAN_DISABLED_HOOKS CRAFTSMAN_HOOK_PROFILE CLAUDECODE GROK_SESSION_ID GROK_HOOK_EVENT GROK_AGENT
@@ -25,7 +26,7 @@ WORK=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-background-runs.XXXXXX")
 WORK=$(cd "$WORK" && pwd -P)
 export CRAFTSMAN_RUNTIME_HOME="$WORK/runtime-home"
 FAKE_HOME="$WORK/home"; mkdir -p "$FAKE_HOME"
-trap 'rm -rf "$WORK" "$CLAUDE_PLUGIN_DATA"' EXIT
+trap 'rm -rf "$WORK" "$CLAUDE_PLUGIN_DATA"; cleanup_test_env' EXIT
 
 STATE="$CLAUDE_PLUGIN_DATA/session-state-s218.json"
 VERIFY_ERR=""

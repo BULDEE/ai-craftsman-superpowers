@@ -10,7 +10,7 @@ ROOT_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 source "$SCRIPT_DIR/../lib/test-helpers.sh"
 
 DASH="$ROOT_DIR/hooks/lib/dashboard.py"
-WORK="/tmp/craftsman-dashboard-test-$$"
+WORK=$(mktemp -d "/tmp/craftsman-dashboard-test.XXXXXX")
 mkdir -p "$WORK"
 DB="$WORK/metrics.db"
 
