@@ -229,6 +229,36 @@ setup_test_env() {
 # that sources these helpers gets its own directory here, before its first line
 # runs. A script that wants a specific path still sets CLAUDE_PLUGIN_DATA after
 # sourcing, and wins.
+# One shell, one EXIT trap: a script's own `trap ... EXIT` replaced the
+# cleanup_test_env one below, and 77 scripts left the directory setup_test_env
+# made, plus the rules store of any hook library they sourced (CR-414). So a
+# `trap <command> EXIT` set in this shell is added to the ones already set, and
+# all of them run, the latest first. A subshell runs only the ones it set, as
+# bash itself does. Any other trap goes to the builtin unchanged.
+_TEST_EXIT_HANDLERS=()
+trap() {
+    [[ $# -eq 2 && "$2" == EXIT ]] || { builtin trap "$@"; return; }
+    local level="$BASH_SUBSHELL"
+    _test_exit_handler_add "$level"$'\t'"$1" || return 0
+    builtin trap "$(_test_exit_handlers_at "$level")" EXIT
+}
+
+_test_exit_handler_add() { # <level><TAB><command>: 1 when already set
+    local known
+    for known in ${_TEST_EXIT_HANDLERS[@]+"${_TEST_EXIT_HANDLERS[@]}"}; do
+        [[ "$known" == "$1" ]] && return 1
+    done
+    _TEST_EXIT_HANDLERS+=("$1")
+}
+
+_test_exit_handlers_at() { # <level>: its commands, the latest first
+    local known composed=""
+    for known in "${_TEST_EXIT_HANDLERS[@]}"; do
+        [[ "${known%%$'\t'*}" == "$1" ]] && composed="${known#*$'\t'}"$'\n'"$composed"
+    done
+    printf '%s' "$composed"
+}
+
 setup_test_env
 trap 'cleanup_test_env' EXIT
 
