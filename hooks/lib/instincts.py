@@ -153,15 +153,15 @@ def _confidence(occurrences: int, ignored: int) -> float:
     return round((centre - spread) / (1 + z * z / total), 2)
 
 
-# `candidate_since` is when the current wait began: set when a rule becomes a
-# candidate and when new evidence revives a rejected one, kept by a refresh.
-# `created_at` stays the first time, so a revived rule does not read as stale
-# the moment it returns.
 _INSERT_INSTINCT = (
     "INSERT INTO instincts (project_hash, rule, pattern_summary, occurrences,"
     " distinct_files, ignored, confidence, candidate_since)"
     " VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now'))"
 )
+# `candidate_since` is when the current wait began: set when a rule becomes a
+# candidate and when new evidence revives a rejected one, kept by a refresh.
+# `created_at` stays the first time, so a revived rule does not read as stale
+# the moment it returns.
 _REFRESH_INSTINCT = (
     "UPDATE instincts SET status = 'candidate', occurrences = ?, distinct_files = ?,"
     " ignored = ?, confidence = ?, pattern_summary = ?, reviewed_at = NULL WHERE id = ?"
