@@ -126,6 +126,22 @@ chmod +x "$JQ_SHIM_BIN/jq"
 post_case "post-write, the fail-open path (jq fails)" "$REPO/src/Passing.php" "$PASSING_PHP" 0 \
     "$JQ_SHIM_BIN:$PATH" "failed at line"
 
+# An ERR inside the per-file loop of a shell write (Requirement 6): `cat` fails
+# on the child's stderr file, which trips the fail-open trap there. The child
+# refused the file, so without the ERR the hook would leave with exit 2: exit 0
+# says the trap fired inside the loop. bash 3.2 misreports $LINENO in a loop
+# fed by a here-string, so the line is not asserted.
+CAT_SHIM_BIN="$WORK/cat-shim-bin"
+mkdir -p "$CAT_SHIM_BIN"
+printf '#!/usr/bin/env bash\ncase "$*" in *craftsman-child-err*) exit 3 ;; esac\nexec "%s" "$@"\n' "$(command -v cat)" > "$CAT_SHIM_BIN/cat"
+chmod +x "$CAT_SHIM_BIN/cat"
+fresh_tmpdir
+printf '%s' "$BLOCKING_PHP" > "$REPO/src/Blocking.php"
+SHELL_WRITE=$(jq -nc --arg f "$REPO/src/Blocking.php" --arg cwd "$REPO" \
+    '{session_id: "leftovers", cwd: $cwd, tool_name: "Bash", tool_input: {command: "edit"}, tool_response: {bashEditDiff: {changedFiles: [$f]}}}')
+out=$(run_hook post-write-check.sh "$SHELL_WRITE" "$CAT_SHIM_BIN:$PATH"); rc=$?
+assert_clean "post-write, an ERR inside the per-file loop" 0 "$rc" "$out" "failed at line"
+
 echo ""
 echo "=== a file named after this process id is never read nor touched ==="
 
@@ -170,6 +186,40 @@ if [[ "$queue_verdict" == "PHP001|intact" ]]; then
 else
     log_fail "a planted violations queue" "expected 'PHP001|intact', got '$queue_verdict'"
 fi
+
+echo ""
+echo "=== the registry's private copy and the CI report ==="
+
+# An unwritable cache directory makes lang_registry_init compile a private
+# copy under TMPDIR (Requirement 7). The shell that holds it removes it.
+fresh_tmpdir
+RO_CACHE="$WORK/ro-cache"
+mkdir -p "$RO_CACHE"
+chmod 555 "$RO_CACHE"
+held=$(TMPDIR="$FRESH" _CRAFTSMAN_CACHE_DIR="$RO_CACHE" bash -c '
+    source "$CLAUDE_PLUGIN_ROOT/hooks/lib/lang-registry.sh"
+    lang_registry_init "$CLAUDE_PLUGIN_ROOT"/packs/*/pack.yml
+    lang_registry_init_known "$CLAUDE_PLUGIN_ROOT"/packs/*/pack.yml
+    case "$_LANG_REGISTRY_FILE|$_LANG_REGISTRY_KNOWN_FILE" in
+        "$TMPDIR"/craftsman-registry.*"|$TMPDIR"/craftsman-registry.*) echo private ;;
+        *) echo "not private: $_LANG_REGISTRY_FILE" ;;
+    esac' 2>&1)
+chmod 755 "$RO_CACHE"
+assert_clean "lang_registry_init with an unwritable cache ($held)" 0 "$([[ "$held" == private ]] && echo 0 || echo 1)" "$held"
+
+# `ci` mode writes its report, and the adapter the run's stderr beside it as
+# <report>.log (Requirement 8), on a clean scan and on a refusal alike.
+ci_case() { # <label> <file> <content> <expected rc>
+    local ci_repo="$WORK/ci-$CASE_NO" out rc
+    mkdir -p "$ci_repo/src"
+    ( cd "$ci_repo" && git init -q ) >/dev/null 2>&1
+    printf '%s' "$3" > "$ci_repo/src/$2"
+    fresh_tmpdir
+    out=$(cd "$ci_repo" && TMPDIR="$FRESH" bash "$ROOT_DIR/ci/craftsman-ci.sh" ci --provider generic src 2>&1); rc=$?
+    assert_clean "$1" "$4" "$rc" "$out"
+}
+ci_case "craftsman-ci ci, a clean scan" Passing.php "$PASSING_PHP" 0
+ci_case "craftsman-ci ci, a refused scan" Blocking.php "$BLOCKING_PHP" 2
 
 echo ""
 echo "=== every handler of hooks/hooks.json, in its own TMPDIR ==="
