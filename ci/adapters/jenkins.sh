@@ -56,8 +56,12 @@ adapter_annotate() {
     # Built into a temporary file and moved into place only on success. A
     # redirect straight onto the target truncates it before python runs, so a
     # parse failure leaves a zero-byte file, which Warnings NG reads as "no
-    # findings" rather than as a broken report.
-    local staged="${checkstyle_file}.tmp.$$"
+    # findings" rather than as a broken report. A mktemp name beside the target,
+    # never one built from the process id (CR-415), made readable as the
+    # redirect it replaced made it, for an uploader under another account.
+    local staged
+    staged=$(mktemp "${checkstyle_file}.tmp.XXXXXX") || return 1
+    chmod a+r "$staged"
     if ! _jenkins_build_checkstyle "$report_file" > "$staged" 2>/dev/null; then
         rm -f "$staged"
         echo "craftsman-ci: could not build the Checkstyle report from ${report_file}" >&2

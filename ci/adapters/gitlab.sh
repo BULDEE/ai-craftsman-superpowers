@@ -68,8 +68,12 @@ adapter_annotate() {
     # Built into a temporary file and moved into place only on success. The
     # redirect used to truncate the target before python ran, so a parse failure
     # left a zero-byte artifact, which GitLab reads as "no findings", and the
-    # success line below was printed either way.
-    local staged="${codequality_file}.tmp.$$"
+    # success line below was printed either way. A mktemp name beside the
+    # target, never one built from the process id (CR-415), made readable as
+    # the redirect it replaced made it, for an uploader under another account.
+    local staged
+    staged=$(mktemp "${codequality_file}.tmp.XXXXXX") || return 1
+    chmod a+r "$staged"
     if ! _gl_build_codequality "$report_file" > "$staged" 2>/dev/null; then
         rm -f "$staged"
         echo "craftsman-ci: could not build the GitLab code quality report from ${report_file}" >&2

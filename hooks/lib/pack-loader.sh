@@ -551,6 +551,20 @@ _sync_symlink_type() {
 # skill directories a pack owns. tests/core/test-pack-loader.sh refuses a copy
 # that diverges from its source.
 PACK_SKILL_SOURCE_FILE=".craftsman-pack-source"
+
+# Staged under a mktemp name beside the target, never one built from the
+# process id (CR-415), and copied with the source's mode (`cp -p`) rather than
+# mktemp's 0600.
+_pack_install_copy() { # <source> <target>
+    local staged
+    staged=$(mktemp "$2.tmp.XXXXXX") || return 1
+    if cp -p -- "$1" "$staged" && mv -f -- "$staged" "$2"; then
+        return 0
+    fi
+    rm -f -- "$staged"
+    return 1
+}
+
 _sync_pack_skills() {
     local pack_dir="$1"
     local skills_root="$2"
@@ -566,7 +580,7 @@ _sync_pack_skills() {
         # A symlink left by an older version is replaced by the copy.
         [[ -L "$target" ]] && rm -f -- "$target"
         if ! cmp -s -- "$src_file" "$target" 2>/dev/null; then
-            cp -- "$src_file" "$target.tmp.$$" && mv -f -- "$target.tmp.$$" "$target"
+            _pack_install_copy "$src_file" "$target"
         fi
         _pack_write_sidecar "$skills_root/$name/$PACK_SKILL_SOURCE_FILE" "$rel_path"
     done
