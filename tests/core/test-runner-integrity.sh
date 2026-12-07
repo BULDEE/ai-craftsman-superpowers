@@ -132,6 +132,23 @@ if [[ "$SOURCED" != *"Test Summary"* ]]; then
 else
     log_fail "sourcing the runner ran the suite" "$(printf '%s' "$SOURCED" | tail -5)"
 fi
+
+# The end-of-run check fails a run that left a craftsman-* entry in its TMPDIR
+# (CR-414: one rules store per hook call, 177381 entries on one machine).
+mkdir -p "$NOT_RUN_DIR/dirty" "$NOT_RUN_DIR/clean"
+touch "$NOT_RUN_DIR/dirty/craftsman-leftover-x"
+DIRTY=$(SUITE_LEFTOVER_WAIT=0 drive_runner "check_tmpdir_leftovers '$NOT_RUN_DIR/dirty'; echo \"counters=\$TESTS_PASSED/\$TESTS_FAILED\"")
+if [[ "$DIRTY" == *"counters=0/1"* && "$DIRTY" == *"craftsman-leftover-x"* ]]; then
+    log_pass "a craftsman-* entry left in TMPDIR fails the run and is named"
+else
+    log_fail "a craftsman-* leftover does not fail the run" "output: $DIRTY"
+fi
+CLEAN=$(SUITE_LEFTOVER_WAIT=0 drive_runner "check_tmpdir_leftovers '$NOT_RUN_DIR/clean'; echo \"counters=\$TESTS_PASSED/\$TESTS_FAILED\"")
+if [[ "$CLEAN" == *"counters=1/0"* ]]; then
+    log_pass "control: an empty TMPDIR passes the leftover check"
+else
+    log_fail "control: an empty TMPDIR does not pass the leftover check" "output: $CLEAN"
+fi
 rm -rf "$NOT_RUN_DIR"
 
 test_summary
