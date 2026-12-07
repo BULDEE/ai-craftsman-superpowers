@@ -49,7 +49,9 @@ import os
 import sqlite3
 import sys
 
-import recording_gaps
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import recording_gaps  # noqa: E402
 
 DEFAULT_THRESHOLD = 30.0
 DEFAULT_MIN_OCCURRENCES = 20
