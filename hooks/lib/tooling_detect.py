@@ -21,7 +21,12 @@ import lang_registry_read
 # "already covered": its rows are suggested for every detected language,
 # declared or not. ADR-0019: the detector suggests, the human decides, nothing
 # is ever installed.
-TOOLING_CAPABILITIES = ("quality_tooling", "quality_suggestions", "security_tooling")
+TOOLING_CAPABILITIES = (
+    "quality_tooling",
+    "quality_suggestions",
+    "security_tooling",
+    "quality_configs",
+)
 
 # How many directory entries the walk examines before it gives up, for a
 # language found by its files rather than by a manifest.
@@ -93,12 +98,25 @@ def _presence(root: Path, language: str) -> tuple[str, str]:
     return _walk_for(root, set(lang_registry_read.extensions(language))), ""
 
 
-def _declared(language: str, text: str) -> list[dict]:
+def _by_needle(language: str, text: str) -> list[dict]:
     return [
         {"tool": label, "report_command": command}
         for needle, label, command in lang_registry_read.tooling(language, "quality_tooling")
         if needle.lower() in text
     ]
+
+
+def _by_config(root: Path, language: str) -> list[dict]:
+    return [
+        {"tool": label, "report_command": command}
+        for config, label, command in lang_registry_read.tooling(language, "quality_configs")
+        if (root / config).is_file()
+    ]
+
+
+def _declared(root: Path, language: str, text: str) -> list[dict]:
+    """The tools a needle names in the manifest, then those a config file at the root declares."""
+    return _by_needle(language, text) + _by_config(root, language)
 
 
 def _suggestions(language: str) -> list[dict]:
@@ -121,7 +139,7 @@ def detect(root: Path) -> dict:
         manifest, text = _presence(root, language)
         if not manifest:
             continue
-        declared = _declared(language, text)
+        declared = _declared(root, language, text)
         result["languages"][language] = {"manifest": manifest, "declared": declared}
         if not declared:
             result["suggestions"][language] = _suggestions(language)

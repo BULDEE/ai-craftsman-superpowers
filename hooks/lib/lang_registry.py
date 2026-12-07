@@ -67,11 +67,14 @@ LIST_CAPABILITIES = (
     "fixers",
     # One `|`-separated string per entry, read by hooks/lib/tooling_detect.py:
     # quality_tooling `<needle>|<label>|<report command>`, quality_suggestions
-    # `<label>|<install>`, security_tooling `<tool>|<command>|<catches>`. Field
+    # `<label>|<install>`, security_tooling `<tool>|<command>|<catches>`,
+    # quality_configs `<file>|<label>|<report command>` (the file's presence at
+    # the project root declares the tool, so <file> is a bare file name). Field
     # counts checked in _index_tooling against TOOLING_FIELDS.
     "quality_tooling",
     "quality_suggestions",
     "security_tooling",
+    "quality_configs",
 )
 
 SCALAR_CAPABILITIES = (
@@ -101,7 +104,12 @@ KNOWN_LITERAL_SYNTAXES = (
 KNOWN_CAPABILITIES = LIST_CAPABILITIES + SCALAR_CAPABILITIES
 
 # How many `|`-separated fields an entry of each tooling capability holds.
-TOOLING_FIELDS = {"quality_tooling": 3, "quality_suggestions": 2, "security_tooling": 3}
+TOOLING_FIELDS = {
+    "quality_tooling": 3,
+    "quality_suggestions": 2,
+    "security_tooling": 3,
+    "quality_configs": 3,
+}
 
 _KEY_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*):\s*(.*)$")
 
@@ -303,10 +311,19 @@ def _fixer_problem(entry: str) -> str:
     return ""
 
 
-def _tooling_refused(entry: str, fields: int) -> bool:
-    """True when a tooling entry has the wrong field count or an empty field."""
+def _tooling_problem(capability: str, entry: str) -> str:
+    """Why a tooling entry is refused, empty when it is accepted."""
+    fields = TOOLING_FIELDS[capability]
     parts = entry.split("|")
-    return len(parts) != fields or any(not part.strip() for part in parts)
+    if len(parts) != fields or any(not part.strip() for part in parts):
+        return f"expected {fields} fields separated by |"
+    if capability == "quality_configs" and not _bare_file_name(parts[0].strip()):
+        return "whose file is not a bare file name at the project root"
+    return ""
+
+
+def _bare_file_name(name: str) -> bool:
+    return "/" not in name and name not in (".", "..")
 
 
 class _Indexer:
@@ -419,12 +436,12 @@ class _Indexer:
     def _index_tooling(self, capability: str, lang_id: str, value: object) -> None:
         """An entry the detector would split into the wrong fields is refused by
         name: a shifted field would suggest a label as an install command."""
-        fields = TOOLING_FIELDS[capability]
         for entry in (str(item).strip() for item in _as_list(value)):
-            if _tooling_refused(entry, fields):
+            problem = _tooling_problem(capability, entry)
+            if problem:
                 sys.stderr.write(
                     f"craftsman: '{lang_id}' declares {capability} '{entry}', "
-                    f"expected {fields} fields separated by |; entry ignored\n"
+                    f"{problem}; entry ignored\n"
                 )
                 continue
             _emit(lang_id, capability, entry, self._pack_dir)
