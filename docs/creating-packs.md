@@ -69,6 +69,8 @@ languages:                             # REQUIRED for a language pack
       - 'MyLint|my-lang get mylint'
     security_tooling:                  # OPTIONAL: <tool>|<command>|<catches>
       - 'myaudit|my-lang audit|known CVEs, history included'
+    quality_configs:                   # OPTIONAL: <file>|<label>|<report command>
+      - '.mylintrc|MyLint|mylint --json' # the file at the project root declares the tool
 
 rules:
   owned:                               # id, wording and default severity
@@ -318,7 +320,7 @@ single quotes: the reader used without PyYAML splits an inline list on commas.
 Declare a name only with the convention that requires it, and say which in a
 comment: the packs that have none (TypeScript, PHP) say why instead.
 
-### On quality_tooling, quality_suggestions and security_tooling
+### On quality_tooling, quality_suggestions, security_tooling and quality_configs
 
 What the setup and legacy skills tell a project about its tools, read by
 `hooks/lib/tooling_detect.py`. Each entry is one string of fields separated
@@ -328,23 +330,33 @@ by `|`, in this order:
   for, case-insensitively, in the first of your `entry_markers` present at the
   project root. When it is found the tool is reported as declared, with the
   command that produces its report.
-- `quality_suggestions`: `<label>|<install>`. Suggested only when no
-  `quality_tooling` needle was found. Nothing is ever installed.
+- `quality_suggestions`: `<label>|<install>`. Suggested only when no tool
+  is declared, by a needle or by a config file. Nothing is ever installed.
 - `security_tooling`: `<tool>|<command>|<catches>`. Suggested for every
   detected project, declared tools or not.
+- `quality_configs`: `<file>|<label>|<report command>`. When `<file>` is a
+  regular file at the project root, the tool is reported as declared, after
+  the tools the needles found, in declaration order. This is the form for a
+  tool a project declares by its own configuration file rather than in a
+  manifest (the bash pack declares `.shellcheckrc` for ShellCheck). The file
+  does not make the language present on its own: presence follows the rule
+  below.
 
 The compiler refuses, by name, an entry with the wrong number of fields or an
-empty field, and still compiles your other rows. A field cannot hold a `|`,
+empty field, and still compiles your other rows. It also refuses a
+`quality_configs` file that is not a bare file name: one holding `/`, or `.`
+or `..`. A field cannot hold a `|`,
 so a command that needs a pipe cannot be declared. Write each entry on its own
 line of a block sequence, in single quotes: the reader used without PyYAML
 splits an inline list on commas, and a `catches` text often holds one.
 
-A language is reported only when it declares at least one of the three. With
+A language is reported only when it declares at least one of the four. With
 `entry_markers`, it is present when one of them is a file at the root. Without
 any (the bash pack), it is present when one of its `protected_configs` is a
 file at the root, or when a file with one of its extensions sits at the root
 or directly in a visible subdirectory, within the first 500 entries examined.
-Such a language has no manifest to search, so it always gets its suggestions.
+Such a language has no manifest to search, so it gets its suggestions
+unless one of its `quality_configs` files is present at the root.
 
 ### On `fixers`
 

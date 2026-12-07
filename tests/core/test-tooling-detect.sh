@@ -151,12 +151,23 @@ assert_rows "go.mod only: govulncheck and gitleaks are the security rows" \
     "$(echo "$OUT" | jq -r '[.security.go[].tool] | join(",")')" "govulncheck,gitleaks"
 
 OUT=$(detect_json .shellcheckrc)
-assert_rows "a .shellcheckrc alone reports bash, nothing declared" \
-    "$(echo "$OUT" | jq -r '.languages.bash.manifest + " " + (.languages.bash.declared | length | tostring)')" \
-    ".shellcheckrc 0"
-assert_rows "a .shellcheckrc alone suggests ShellCheck and shfmt" \
-    "$(echo "$OUT" | jq -r '[.suggestions.bash[].install] | join(",")')" \
-    "brew install shellcheck,brew install shfmt"
+assert_rows "a .shellcheckrc alone reports bash with ShellCheck declared, field for field" \
+    "$(echo "$OUT" | jq -r '.languages.bash.manifest + " " + (.languages.bash.declared | length | tostring)
+        + " " + (.languages.bash.declared[] | .tool + "|" + .report_command)')" \
+    '.shellcheckrc 1 ShellCheck|shellcheck --format=json1 $(git ls-files "*.sh" "*.bash")'
+assert_rows "a .shellcheckrc alone leaves bash without suggestions" \
+    "$(echo "$OUT" | jq -r '.suggestions | has("bash")')" "false"
+
+# The issue's project: a script and a .shellcheckrc, read in the text report.
+SHELL_PROJECT="$FIXTURE/shell-project"
+mkdir -p "$SHELL_PROJECT"
+printf '#!/usr/bin/env bash\necho ok\n' > "$SHELL_PROJECT/run.sh"
+printf 'disable=SC2034\n' > "$SHELL_PROJECT/.shellcheckrc"
+OUT=$(env -u CRAFTSMAN_LANG_REGISTRY python3 "$DETECT" "$SHELL_PROJECT")
+assert_rows "a shell project with .shellcheckrc reports ShellCheck under bash" \
+    "$(echo "$OUT" | grep -A1 -F '### bash (.shellcheckrc)' | sed -n 2p | cut -c1-14)" "- ShellCheck: "
+assert_rows "a shell project with .shellcheckrc is neither undeclared nor offered ShellCheck" \
+    "$(echo "$OUT" | grep -c -e 'no quality tool declared' -e '- bash: ShellCheck ->')" "0"
 
 OUT=$(detect_json scripts/build.sh)
 assert_rows "a shell script one level down reports bash and its suggestions" \

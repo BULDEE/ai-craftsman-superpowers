@@ -932,6 +932,8 @@ languages:
       - 'ZedLint|zed get zedlint'
     security_tooling:
       - 'zedaudit|zed audit|known CVEs, history included'
+    quality_configs:
+      - '.zedrc|ZedLint|zedlint --json'
 YAML
     python3 "$ROOT_DIR/hooks/lib/lang_registry.py" "$1/pack/pack.yml" > "$1/registry.tsv" 2>/dev/null
 }
@@ -958,8 +960,28 @@ tooling_reaches_the_detector() { # <scratch directory>
     fi
 }
 
+# A quality_configs file at the project root declares its tool: the
+# detector reports it and suggests nothing. Without the file, nothing is declared.
+quality_configs_reach_the_detector() { # <scratch directory>
+    local declared suggested absent
+    tooling_fixture "$1"
+    : > "$1/project/zed.mod"
+    : > "$1/project/.zedrc"
+    declared=$(zed_detect "$1" '.languages.zed.declared[0] | .tool + "|" + .report_command')
+    suggested=$(zed_detect "$1" '.suggestions | has("zed")')
+    rm -f "$1/project/.zedrc"
+    absent=$(zed_detect "$1" '.languages.zed.declared | length')
+    if [[ "$declared" == "ZedLint|zedlint --json" && "$suggested" == "false" && "$absent" == "0" ]]; then
+        log_pass "a quality_configs file at the root declares its tool, and only when present"
+    else
+        log_fail "quality_configs are consumed" \
+            "declared='$declared' suggested='$suggested' absent='$absent'"
+    fi
+}
+
 # An entry with the wrong field count or an empty field is refused by name,
-# and the language's other rows still compile.
+# and the language's other rows still compile. A quality_configs file that is
+# not a bare file name is refused too.
 tooling_refused() { # <scratch directory>
     local refused rows
     cat > "$1/refused.yml" <<'YAML'
@@ -972,11 +994,20 @@ languages:
       - 'a|b'
       - 'a||c'
       - 'good|Good|good --json'
+    quality_configs:
+      - '.a|A'
+      - '.b||b --json'
+      - 'sub/.c|C|c --json'
+      - '..|D|d --json'
+      - '.good|Good|good --json'
 YAML
     refused=$(python3 "$ROOT_DIR/hooks/lib/lang_registry.py" "$1/refused.yml" 2>&1 >/dev/null)
     rows=$(registry_of "$1/refused.yml")
     if [[ "$refused" == *"quality_tooling 'a|b'"* && "$refused" == *"quality_tooling 'a||c'"* \
         && "$(printf '%s\n' "$rows" | grep -c $'\tquality_tooling\t')" == "1" \
+        && "$refused" == *"quality_configs '.a|A'"* && "$refused" == *"quality_configs '.b||b --json'"* \
+        && "$refused" == *"quality_configs 'sub/.c|C|c --json'"* && "$refused" == *"quality_configs '..|D|d --json'"* \
+        && "$(printf '%s\n' "$rows" | grep -c $'\tquality_configs\t')" == "1" \
         && "$rows" == *$'\textensions\tbt1\t'* ]]; then
         log_pass "a tooling entry with the wrong field count is refused, by name, and the others compile"
     else
@@ -996,6 +1027,7 @@ tooling_parity() { # <scratch directory holding refused.yml>
 
 TOOL_DIR=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-tooling-cap.XXXXXX")
 tooling_reaches_the_detector "$TOOL_DIR"
+quality_configs_reach_the_detector "$TOOL_DIR"
 tooling_refused "$TOOL_DIR"
 tooling_parity "$TOOL_DIR"
 rm -rf "$TOOL_DIR"
