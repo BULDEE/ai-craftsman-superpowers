@@ -54,13 +54,69 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   same handling of code on the opening line, and `hooks/pre-write-check.sh`
   leaves the allowlist of `tests/core/test-no-language-literals.sh`. The Hermes
   write gate does not apply fixers: a separate issue.
+- The acceptance report names the recording gaps its window overlaps (CR-406).
+  For whole periods the correction loop wrote its rows wrong: an `ignored`
+  outcome counted several times, a blocking or an advisory finding that left
+  no outcome, a warning not recorded `open`. Those periods are declared as
+  data in `hooks/lib/recording-gaps.json`, one entry each, or in the file
+  `CRAFTSMAN_RECORDING_GAPS` names (`SECURITY.md` lists the variable). After
+  the overall acceptance, `hooks/lib/acceptance_report.py` prints one
+  `recording gap in the window` line per declared gap the window overlaps,
+  then `figures trusted from: <day>`. A rule whose `fixed` and `ignored` rows
+  all lie inside gaps that affect it gets no proposal, and the report says
+  why. A list that cannot be read proposes no relaxation at all. A window
+  clear of every gap prints what it printed before. On the maintainer's
+  database, a window of 240 days names 4 gaps and a window of 30 days names 3,
+  where both named none. The gap for `open` rows at session end (CR-384) ends
+  on the date of this release.
+- A pack declares the quality and security tooling of its language (CR-113).
+  Three capabilities under a language replace the tables
+  `hooks/lib/tooling_detect.py` held: `quality_tooling`
+  (`<needle>|<label>|<report command>`), `quality_suggestions`
+  (`<label>|<install>`) and `security_tooling` (`<tool>|<command>|<catches>`).
+  `lang_registry.py` refuses, by name, an entry with the wrong field count or
+  an empty field. Write each entry on its own line of a block sequence, in
+  single quotes: the reader without PyYAML splits an inline list on commas.
+  The detector asks the registry and holds no language name. `quality_tooling`
+  is declared in 5 `pack.yml`, `quality_suggestions` in 6 and
+  `security_tooling` in 5, and `tests/lib/language_literals.py` has no
+  exemption left (`ALLOWED = {}`). The `--json` output keeps its shape and its
+  `php`, `javascript`, `python`, `rust` and `go` keys, and gains a `bash` key:
+  a shell project is now detected, by a `.shellcheckrc` at its root or by a
+  shell file at the root or one directory below. One that declares no tool is
+  suggested ShellCheck and shfmt. `docs/creating-packs.md` documents the three
+  forms.
+- A pack declares a quality tool by the config file a project holds (CR-412).
+  `quality_configs` under a language holds `<file>|<label>|<report command>`
+  entries: when `<file>` is a regular file at the project root,
+  `hooks/lib/tooling_detect.py` reports the tool as declared, after the tools
+  a manifest names. `lang_registry.py` refuses, by name, a file that is not a
+  bare file name. The bash pack declares `.shellcheckrc` for ShellCheck. A
+  project that holds only `a.sh` and `.shellcheckrc` reads
+  `### bash (.shellcheckrc)` with the ShellCheck report command and no bash
+  suggestion. Without `quality_configs`, it read `no quality tool declared`
+  and was suggested ShellCheck and shfmt. Kept on purpose: a language with one
+  declared tool gets no suggestion, so that project is no longer suggested
+  shfmt.
+- The SessionStart line names the instinct candidates that have waited too
+  long, and one command rejects them (#45). `instincts.py pending-summary`
+  prints the pending count, the stale count and the longest wait in days. A
+  candidate is stale after 14 days, counted from a new `candidate_since`
+  column: the moment the rule became a candidate, or was revived by new
+  corrections after a rejection. A row older than the column is measured from
+  `created_at`. When a candidate is stale, the line gives the stale count, the
+  longest wait, `/craftsman:metrics` and the `reject-stale` command. With
+  none, it reads as before. `instincts.py reject-stale` rejects the stale
+  candidates of the project the way `reject` does, and no hook runs it. On a
+  copy of the maintainer's database the summary read `3 3 133`, then `0 0 0`
+  after `reject-stale`.
 
 ### Changed
 - The Copilot adapter's reason for an auto-fixed write is the fixer's own
   sentence, no longer a fixed text naming PHP001 (CR-114).
 - `/craftsman:team` and `/craftsman:metrics` are read whole in under 10 KB,
-  the remainder of CR-357 (CR-395). `team`: 18,783 bytes before, 10,005 after.
-  `metrics`: 18,733 before, 9,785 after. The rare paths moved verbatim to
+  the remainder of CR-357 (CR-395). `team`: 18,783 bytes before, 10,060 now.
+  `metrics`: 18,733 before, 9,837 now. The rare paths moved verbatim to
   `skills/<name>/references/`, read on demand. For `team`: the v2.1.178
   background (`native-teams.md`), the strategy per host and the degraded mode
   (`host-strategy.md`), `context`, `list`, the Workflow Tool variant and the
@@ -81,7 +137,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the Bash tool, since only SKILL.md expands `!` injections, and
   `tests/core/test-dynamic-context.sh` fails on an injection left in a
   reference file. Three phrases in the moved text that pointed at a section
-  "above" now name it in SKILL.md.
+  "above" now name it in SKILL.md. `team` still names the case where the Task
+  tools are absent and routes to `references/host-strategy.md`, and
+  `references/list.md` reads progress from the members' `DONE: <scope>`
+  messages then (CR-404).
 - `/craftsman:challenge` is read whole in under 10 KB (12,786 bytes before,
   9,680 after, CR-357). Its two rare paths moved verbatim to
   `skills/challenge/references/`, read on demand like setup's walkthrough:
@@ -106,6 +165,78 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `--from verify` remain. `--skip` is gone: the verify gate is never skipped.
   The skill went from 10,078 bytes to under 5 KB, and
   `tests/core/test-workflow-command.sh` holds it there.
+- One brace walk, one source reader and one literal blanker serve PHP,
+  TypeScript, Go and Rust (CR-389). `hooks/lib/structural_metrics.py` drops
+  its own walk and runs `php-like` and `c-like` as two profiles over
+  `brace_scanner.walk_braces`, with a message template per profile so NEST001
+  and LOC001 keep their wording. A golden master
+  (`tests/packs/test-structural-parity.sh`) pins every finding the two
+  dialects emit. `brace_scanner.read_source` is the one reader: it refuses a
+  symlink and anything that is not a regular file, and it reads at most 2 MB,
+  counted in bytes. Go and Rust read through a reader that declined past
+  512 KB and followed a symlink, so they now measure the files between the
+  two sizes. `hooks/lib/literal_blanker.py` is the one blanker, and a grammar
+  says what a file's comments and strings look like: the ratchet, the
+  structural metrics and the Go and Rust scanners each pass theirs. Two
+  defects of the PHP cleaner go with it. A `#` comment and a heredoc were read
+  as code, so braces in them counted toward NEST001 and a `class` named in a
+  `#` comment raised PHP002. A PHP attribute `#[...]` stays code.
+- An advisory finding still showing when the session ends is recorded as not
+  acted on, and counts against its rule's acceptance (CR-384).
+  `hooks/session-metrics.sh` writes one `open` row per such finding at
+  SessionEnd, all in one `python3` start. A rule that declares
+  `no_outcome: true`, or one the registry does not know, records nothing, and
+  neither does a finding answered earlier in the session.
+  `hooks/lib/acceptance_report.py` computes
+  `fixed / (fixed + ignored + open)`, where it computed
+  `fixed / (fixed + ignored)`, and prints the count as "not acted on": a rule
+  whose findings were left in place no longer reads 100%. An `open` row never
+  feeds a relaxation proposal: its rule is already advisory. No text calls
+  advisory findings unobservable any more. Not measured yet: the share of
+  findings with no outcome over 30 days of real sessions, which cannot be read
+  before about 2027-01-02.
+- The three outcomes of the correction loop are proved through one real host
+  session (CR-405). `tests/core/test-correction-learning.sh` runs pre-write,
+  the write, post-write and the session end in the order the host calls them,
+  once on a blocking rule (PHP002) and once on an advisory one (PHP005). Each
+  session leaves exactly 1 `fixed`, 1 `ignored` and 1 `scoped` row. Both
+  passed on the unchanged hooks, so no hook changed. The diagnosis behind it:
+  `ignored` is written only when a `craftsman-ignore` marker appears in a
+  later write of the same file, never for a finding left in place, so a period
+  with no `ignored` row is an expected reading.
+- Every tracked file is back at or under its ratchet mark, and the suite fails
+  when one drifts (CR-407). `ratchet.py check --read-only` over every row of
+  `.craftsman-baseline.json` printed 37 `RATCHET001` lines over 25 files. It
+  prints 0 over 426 rows. The production files over their mark were reworked
+  into smaller functions, three security detectors among them
+  (`packs/python/hooks/python_ast_checks.py` and the python and symfony
+  `security-validator.sh`), with every pattern, rule code, message and
+  severity kept according to the code and security reviews. The rows of
+  `hooks/lib/secret-patterns.sh` and of the test files that gained cases were
+  raised on purpose, each with a reason that names the change.
+  `tests/core/test-dogfood.sh` judges the whole tracked mark in one read-only
+  check, and shows itself red on a scratch copy pushed over its mark.
+- Every learned skill carries the wording of its rule, and the documentation
+  says what a learned skill holds (CR-379). A skill approved through the
+  `~/.claude/craftsman-instincts.sh` bridge or through the global `promote`
+  path pointed back at the bare rule id: the wording was loaded on one path
+  only. `hooks/lib/instinct_skills.py` writes the rule and its wording under
+  `## Pattern` on every path, and the advisory sentinel `advisory finding
+  resolved` no longer takes its place. The README and its French mirror, the
+  cockpit `/instincts` pane, the skill template, `/craftsman:metrics` and
+  `CLAUDE.md` describe a learned skill as the rule, its wording, and how often
+  and where it was fixed. None promises a fix pattern or a before and after.
+  Skills already approved on disk are not rewritten.
+- The plugin description is 19 words and both READMEs are under 300 lines
+  (CR-359): `README.md` 281, `README.fr.md` 296. What left the READMEs moved
+  to `docs/guides/how-it-works.md`, `docs/contributors.md`,
+  `docs/getting-started/installation.md` and `docs/reference/skills.md`,
+  linked from the page. The install for each host, the refusal demo and the
+  first ten minutes stay. The description changes at its source, so the Codex,
+  Grok and Kimi manifests carry the same sentence.
+  `tests/core/test-doc-claims.sh` fails when a README passes 300 lines or the
+  description passes 20 words. The three measured figures the issue asked for
+  at the top are not there: they need a paid benchmark run.
 
 ### Removed
 - `/craftsman:loop` (ADR-0033, CR-394). Iterating until a check passes is the
@@ -151,6 +282,97 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the pipeline refuses with exit 2 when none is writable. The GitLab and
   Jenkins report staging, the pack skill copy and the parsed config cache no
   longer use a name built from the process id either.
+- A rescoped factory job no longer closes its issue (CR-399). When the intake
+  wrote `RESCOPED: yes`, the pull request body still opened with
+  `Closes #<issue>`, so the merge closed the issue over the part the intake
+  left out. The body now opens with `Part of #<issue>` (`Part of <ref>` on a
+  Linear queue) and one line saying the issue stays open and that the intake
+  comment lists what was left out. A job that was not rescoped keeps its
+  closing line.
+- The ratchet holds a renamed file to its old row from any directory, and a
+  pipeline run writes nothing (CR-403). `ratchet.py` looked the rename up from
+  the shell's directory, so from anywhere but the repository root a file moved
+  with `git mv` was born clean at its current measure instead of being held to
+  its old row. The lookup now starts from the file's own repository.
+  `ratchet.py check` gains `--read-only`: it judges the same way and writes no
+  row. `ci/craftsman-ci.sh` runs it that way, so a pipeline run,
+  `--changed-only` included, leaves `.craftsman-baseline.json` byte-identical
+  for a new file and for a renamed one. The hook path still writes: a new file
+  gets its born-clean row and a renamed one moves its row.
+- The factory gate reads a pack's markers with the meaning the manifest
+  states, POSIX ERE (CR-402). The gate compiled `empty_run_markers` and
+  `test_skip_markers` with Python `re`, which reads `[[:space:]]` as a set of
+  literal characters, and dropped a marker Python refused. An echo-only or
+  all-skipped run the hooks refuse as evidence could pass the gate.
+  `packs/factory/scripts/factorylib/markers.py` translates the twelve POSIX
+  character classes inside bracket expressions and leaves the rest of a marker
+  unchanged. A marker it cannot read faithfully fails the gate, with its pack,
+  language, capability and text named in the gate report and on the run card.
+  A parity test feeds every recorded runner output under
+  `tests/fixtures/test-runs/` to `grep -E` and to the gate, marker by marker,
+  and another holds the shipped packs to no warning line from the gate.
+- The parity check between the PyYAML reader and the fallback reader of pack
+  manifests runs in the release run, and a check that did not run is named
+  (CR-408). It ran on no machine that judges a change: without PyYAML it
+  printed `NOT RUN` inside a passing subtest, whose output the runner
+  discards. The `ubuntu-latest` leg of `run-tests` now installs
+  `PyYAML==6.0.3` and sets `CRAFTSMAN_REQUIRE_PYYAML=1`, under which a missing
+  PyYAML fails. The `macos-latest` leg stays without it, so the fallback
+  reader keeps running alone on one leg. A subtest reports a part it did not
+  run with `log_not_run`, and `tests/run-tests.sh` counts it as skipped and
+  names it on a `Not run:` line of the summary. With the default `python3`,
+  the summary reads `Skipped: 2` and two `Not run:` lines, where it read
+  `Skipped: 0` and no mention. `tests/core/test-lang-registry.sh` runs 42
+  assertions with PyYAML and 37 without. The run of this release is the first
+  to judge it: the suite runs on the release tag only.
+- Two more checks that need PyYAML report "not run" instead of passing
+  (CR-409). Without PyYAML, `tests/ci/test-rule-registry.sh` compared the
+  fallback reader with itself and printed three passes, and
+  `tests/adapters/test-hermes-plugin.sh` called a `log_skip` no helper
+  defines, so the `plugin.yaml` validation left the count with a `command not
+  found`. Both now go through the gate in `tests/lib/yaml-parity.sh`: a named
+  not-run line without PyYAML, a failure under `CRAFTSMAN_REQUIRE_PYYAML=1`.
+  The checks on the fallback reader alone (SEC001, LOC001, TEST001) still run
+  on every machine. The vacuous passes and the `command not found` went from 4
+  to 0, and the default summary reads `Skipped: 5` with each item named.
+- The release's ratchet gate fails on a marked file that grew (CR-410).
+  `scripts/ci-gates.sh ratchet <base>` judged a copy of the baseline in the
+  temp directory. An explicit `--baseline` anchors the check on that file's
+  directory. No changed file sat under the temp directory, and
+  `ratchet.py check` answered 0 in silence for a file it could not place, so
+  every changed file passed. The gate now judges the committed
+  `.craftsman-baseline.json` with `check --tight --read-only`, and fails first
+  when the repository has no baseline. `ratchet.py check --baseline`, given a
+  file outside that baseline's anchor, says so and exits 1. The hook path,
+  which names no baseline, is unchanged. Measured: a 62-line function appended
+  to `hooks/lib/host.sh` gives exit 1 with `RATCHET001 complexity 8 -> 60` and
+  `RATCHET001 max_fn_lines 13 -> 62`, and the committed baseline gains no row.
+  On `v4.26.0` the same kind of file passed with `SUCCESS`.
+- The local suite judges the ratchet from the release the release run judges
+  against (CR-411). `tests/meta/test-ci-gates.sh` computed its own base from
+  `main`, which is HEAD itself on `main` after a merge, so a file changed
+  since the last tag passed locally and failed the release.
+  `scripts/ci-gates.sh previous-release` is now the one definition: on a
+  release tag, the tag before it, and between releases the last `v<x.y.z>` tag
+  reachable from HEAD (`v4.26.0` today). The repaired gate (CR-410) refused 41
+  files changed since `v4.26.0`, 29 with no row and 12 with a slack row. Each
+  unmarked file got its row, the fixtures under `tests/fixtures/` included,
+  and each slack row was tightened: `.craftsman-baseline.json` goes from 426
+  rows to 455, with no metric raised and 20 lowered.
+  `bash scripts/ci-gates.sh ratchet v4.26.0` exits 0, where it exited 1.
+- Two tests no longer fail a clean tree at random (CR-413). Test directories
+  were named after the process id, so two tests under the same id shared one:
+  `tests/core/test-lang-registry.sh` reassigned `CLAUDE_PLUGIN_DATA`, its trap
+  removed the second directory and left the first, and a later test read that
+  session state as its own. Every such directory now comes from `mktemp -d`,
+  the one `setup_test_env` makes in `tests/lib/test-helpers.sh` included, and
+  `cleanup_test_env` also removes the directory a test reassigned away from.
+  `tests/core/test-suite-isolation.sh` forces the collision and refuses a new
+  name built on `$$` under `tests/`. `tests/perf/test-hook-latency.sh` fails a
+  ceiling crossing only when a second measure, with a fresh calibration,
+  crosses too. No ceiling moved: a real regression crosses both times. Five
+  consecutive full runs with PyYAML are green, 326 passed and 0 failed each,
+  four of them while another test run loaded the machine.
 
 ## [4.26.0] - 2026-12-04
 
