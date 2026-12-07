@@ -201,6 +201,24 @@ for v in report.get('violations', []):
 " < "$report_file" 2>/dev/null
 }
 
+# A provider artifact is built into a temporary file and moved into place only
+# on success: a redirect straight onto the target truncates it before the
+# builder runs, so a parse failure left a zero-byte file the provider read as
+# "no findings". The temporary file is a mktemp name beside the target, never
+# one built from the process id (CR-415), made readable as the redirect it
+# replaced made it, for an uploader under another account.
+adapter_write_staged() { # <target> <builder> <report>
+    local staged
+    staged=$(mktemp "$1.tmp.XXXXXX") || return 1
+    chmod a+r "$staged"
+    if "$2" "$3" > "$staged" 2>/dev/null; then
+        mv -f "$staged" "$1"
+        return
+    fi
+    rm -f "$staged"
+    return 1
+}
+
 adapter_format_comment() {
     local report_file="$1"
 

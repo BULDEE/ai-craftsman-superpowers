@@ -246,17 +246,22 @@ _rules_config_cache() { # <file>: the path of its parsed copy, nothing without a
 # one python3 start (CR-381). A failed parse is never kept, and with no cache
 # directory resolved without a process the parser simply runs.
 _rules_parsed_config() { # <parser> <file>
-    local parser="$1" file="$2" cache out staged
+    local parser="$1" file="$2" cache out
     cache=$(_rules_config_cache "$file")
     if [[ -s "$cache" && ! "$file" -nt "$cache" && ! "$parser" -nt "$cache" ]]; then
         cat "$cache"
         return 0
     fi
     out=$(python3 "$parser" "$file" "config") || return 1
-    if [[ -n "$cache" && -n "$out" ]] && staged=$(mktemp "$cache.XXXXXX" 2>/dev/null); then
-        { printf '%s' "$out" > "$staged" && mv -f "$staged" "$cache"; } 2>/dev/null || rm -f "$staged"
-    fi
+    [[ -n "$cache" && -n "$out" ]] && _rules_keep_parsed "$cache" "$out"
     printf '%s' "$out"
+}
+
+# Staged under a mktemp name, never one built from the process id (CR-415).
+_rules_keep_parsed() { # <cache> <json>
+    local staged
+    staged=$(mktemp "$1.XXXXXX" 2>/dev/null) || return 0
+    { printf '%s' "$2" > "$staged" && mv -f "$staged" "$1"; } 2>/dev/null || rm -f "$staged"
 }
 
 _rules_parse_config() {
