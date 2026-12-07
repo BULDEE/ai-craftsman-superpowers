@@ -213,4 +213,84 @@ else
     log_fail "python floor seeded" "exit=$GATE_CODE $(tr '\n' ' ' <<< "$OUT" | head -c 300)"
 fi
 
+echo ""
+echo "=== ruff and ShellCheck replay the release run (CR-417) ==="
+
+# Both blocking checks lived inline in the workflow, so no local run replayed
+# them. Not covered here: the local tool may sit at another version than the
+# release runner's. ruff is pinned in the workflow, ShellCheck comes unpinned
+# from the runner's apt, and a local tool at another version can disagree with
+# the release run.
+
+_missing_tool() { # <command> <tool>: the command run with only dirname on PATH
+    local bin="$WORK/bare-$1" code=0 err
+    mkdir -p "$bin" && ln -sf "$(command -v dirname)" "$bin/dirname"
+    err=$( cd "$ROOT_DIR" && PATH="$bin" "$BASH" "$GATES" "$1" 2>&1 >/dev/null ) || code=$?
+    if [[ $code -eq 3 ]] && grep -q "$2" <<< "$err"; then
+        log_pass "$1 without $2 on PATH exits 3 and names the tool"
+    else
+        log_fail "$1 missing tool" "exit=$code $(tr '\n' ' ' <<< "$err" | head -c 300)"
+    fi
+}
+
+_missing_tool ruff-bugs ruff
+_missing_tool shellcheck-errors shellcheck
+
+_repository_run() { # <command> <tool>: the command on this repository, or not run
+    local out code=0
+    if ! command -v "$2" >/dev/null 2>&1; then
+        log_not_run "$1" "$2 is not installed"
+        return 0
+    fi
+    out=$( cd "$ROOT_DIR" && bash "$GATES" "$1" 2>&1 ) || code=$?
+    if [[ $code -eq 0 ]]; then
+        log_pass "this repository passes $(head -1 <<< "$out")"
+    else
+        log_fail "$1" "exit=$code $(grep -v '^ ' <<< "$out" | head -8 | tr '\n' ' ')"
+    fi
+}
+
+_repository_run ruff-bugs ruff
+_repository_run shellcheck-errors shellcheck
+
+if command -v ruff >/dev/null 2>&1; then
+    mkdir -p "$WORK/ruff/hooks/lib"
+    printf 'import os\n' > "$WORK/ruff/hooks/lib/bad.py"
+    printf 'VALUE = 1\n' > "$WORK/ruff/hooks/lib/good.py"
+    GATE_CODE=0
+    OUT=$( cd "$WORK/ruff" && bash "$GATES" ruff-bugs 2>&1 ) || GATE_CODE=$?
+    if [[ $GATE_CODE -eq 1 ]] && grep -q 'hooks/lib/bad.py' <<< "$OUT" \
+        && ! grep -q 'hooks/lib/good.py' <<< "$OUT" && [[ ! -e "$WORK/ruff/.ruff_cache" ]]; then
+        log_pass "an unused import fails ruff-bugs, with no packs/ and no cache left behind"
+    else
+        log_fail "ruff-bugs seeded" "exit=$GATE_CODE $(tr '\n' ' ' <<< "$OUT" | head -c 300)"
+    fi
+    mkdir -p "$WORK/noruff"
+    GATE_CODE=0
+    OUT=$( cd "$WORK/noruff" && bash "$GATES" ruff-bugs 2>&1 ) || GATE_CODE=$?
+    if [[ $GATE_CODE -eq 1 ]] && grep -q 'hooks/lib/\*.py' <<< "$OUT"; then
+        log_pass "a tree with no file to check fails ruff-bugs: no verdict is not a clean verdict"
+    else
+        log_fail "ruff-bugs empty" "exit=$GATE_CODE $(tr '\n' ' ' <<< "$OUT" | head -c 300)"
+    fi
+else
+    log_not_run "ruff-bugs seeded" "ruff is not installed"
+fi
+
+if command -v shellcheck >/dev/null 2>&1; then
+    mkdir -p "$WORK/sc/scripts"
+    printf '#!/usr/bin/env bash\nfor arg in $@; do echo "$arg"; done\n' > "$WORK/sc/scripts/bad.sh"
+    printf '#!/usr/bin/env bash\necho ok\n' > "$WORK/sc/scripts/good.sh"
+    GATE_CODE=0
+    OUT=$( cd "$WORK/sc" && bash "$GATES" shellcheck-errors 2>&1 ) || GATE_CODE=$?
+    if [[ $GATE_CODE -eq 1 ]] && grep -q '✗ scripts/bad.sh' <<< "$OUT" \
+        && ! grep -q '✗ scripts/good.sh' <<< "$OUT"; then
+        log_pass "an error-severity finding fails shellcheck-errors and names its script"
+    else
+        log_fail "shellcheck-errors seeded" "exit=$GATE_CODE $(tr '\n' ' ' <<< "$OUT" | head -c 300)"
+    fi
+else
+    log_not_run "shellcheck-errors seeded" "shellcheck is not installed"
+fi
+
 test_summary
