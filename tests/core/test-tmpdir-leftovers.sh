@@ -253,6 +253,47 @@ ci_case "craftsman-ci ci, a clean scan" Passing.php "$PASSING_PHP" 0
 ci_case "craftsman-ci ci, a refused scan" Blocking.php "$BLOCKING_PHP" 2
 
 echo ""
+echo "=== an unusable TMPDIR: the pipeline never writes through a name built from its process id (CR-415) ==="
+
+# The probe of issue #227: the same process plants a link at the name the old
+# fallback built from its process id, then execs the pipeline with a TMPDIR
+# that does not exist. The plugin data directory is writable, so the report
+# and the scan list go there through mktemp, and the scan runs.
+UNUSABLE_REPO="$WORK/ci-unusable"
+PROBE="$WORK/probe"
+mkdir -p "$UNUSABLE_REPO/src" "$PROBE"
+( cd "$UNUSABLE_REPO" && git init -q ) >/dev/null 2>&1
+printf '%s' "$BLOCKING_PHP" > "$UNUSABLE_REPO/src/Blocking.php"
+fresh_tmpdir
+out=$(cd "$UNUSABLE_REPO" && PROBE="$PROBE" TMPDIR="$WORK/no-such-tmp" bash -c '
+    pid=$$
+    link="/tmp/craftsman-report-${pid}.json"
+    ln -s "$PROBE/target" "$link" || { echo "could not plant $link"; exit 97; }
+    printf "%s" "$link" > "$PROBE/link"
+    exec bash "$CLAUDE_PLUGIN_ROOT/ci/craftsman-ci.sh" ci --provider generic src' 2>&1); rc=$?
+planted=$(cat "$PROBE/link" 2>/dev/null)
+[[ -n "$planted" ]] && rm -f "$planted"
+if [[ -z "$planted" ]]; then
+    log_fail "the probe plants its link" "$(printf '%s' "$out" | head -3 | tr '\n' ' ')"
+elif [[ -e "$PROBE/target" ]]; then
+    log_fail "the pipeline does not write through a link planted at a name built from its process id" \
+        "the link's target holds $(wc -c < "$PROBE/target" | tr -d ' ') bytes"
+else
+    log_pass "the link planted at the old fallback name is never written through"
+fi
+if [[ "$rc" == 2 && "$out" == *PHP001* && "$out" != *"no file was scanned"* ]]; then
+    log_pass "with TMPDIR unusable the pipeline scans and reports the finding (exit 2, PHP001)"
+else
+    log_fail "with TMPDIR unusable the pipeline scans" "exit $rc: $(printf '%s' "$out" | grep -v '^$' | head -4 | tr '\n' ' ')"
+fi
+left=$(leftovers "$CLAUDE_PLUGIN_DATA")
+if [[ -z "$left" ]]; then
+    log_pass "the report and the scan list made in the plugin data directory are removed"
+else
+    log_fail "the plugin data directory keeps no craftsman-* entry" "left: $left"
+fi
+
+echo ""
 echo "=== every handler of hooks/hooks.json, in its own TMPDIR ==="
 
 HANDLERS=$(jq -r '.. | .command? // empty' "$ROOT_DIR/hooks/hooks.json" | grep -oE 'hooks/[a-z0-9-]+\.sh')

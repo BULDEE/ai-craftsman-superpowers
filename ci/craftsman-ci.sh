@@ -50,6 +50,9 @@ PLUGIN_ROOT="$(dirname "$SCRIPT_DIR")"
 # hooks/lib/exit-actions.sh owns, so the rules store's removal and the
 # script's own never replace each other (CR-414).
 source "$PLUGIN_ROOT/hooks/lib/exit-actions.sh"
+# Its temporary files come from mktemp in TMPDIR, the plugin data directory or
+# /tmp, never from a name built from the process id (CR-415).
+source "$PLUGIN_ROOT/hooks/lib/private-temp.sh"
 
 # =============================================================================
 # The engine is not optional
@@ -117,8 +120,12 @@ if [[ "${1:-}" == "ci" ]]; then
     CI_RUN_ARGS+=("${CI_SCAN_PATHS[@]+"${CI_SCAN_PATHS[@]}"}")
 
     # mktemp, not PID: a predictable name in shared /tmp lets a co-tenant on a
-    # CI runner pre-create or race the file that decides the gate result.
-    local_report=$(mktemp "${TMPDIR:-/tmp}/craftsman-report-XXXXXX") || local_report="/tmp/craftsman-report-$$.json"
+    # CI runner pre-create or race the file that decides the gate result, and
+    # the fallback to one wrote the report through a planted link (#227).
+    if ! local_report=$(private_temp_make craftsman-report); then
+        echo "craftsman-ci: no writable directory for the report (tried TMPDIR, the plugin data directory and /tmp), so this is not a pass." >&2
+        exit 2
+    fi
     # The adapters write the run's stderr beside the report, as <report>.log.
     _ci_drop_local_report() { rm -f "$local_report" "${local_report}.log"; }
     exit_actions_add _ci_drop_local_report
@@ -228,7 +235,7 @@ if [[ "${1:-}" == "baseline" ]]; then
         fi
     done
 
-    BASELINE_REPORT=$(mktemp "${TMPDIR:-/tmp}/craftsman-baseline-XXXXXX") || exit 1
+    BASELINE_REPORT=$(private_temp_make craftsman-baseline) || exit 1
     _ci_drop_baseline_report() { rm -f "$BASELINE_REPORT"; }
     exit_actions_add _ci_drop_baseline_report
 
@@ -1120,8 +1127,8 @@ _list_scan_root() { # <directory> <list file>
 
 scan_paths() {
     local path file list unique
-    list=$(mktemp "${TMPDIR:-/tmp}/craftsman-scan-XXXXXX") || return 1
-    unique=$(mktemp "${TMPDIR:-/tmp}/craftsman-scan-unique-XXXXXX") || { rm -f "$list"; return 1; }
+    list=$(private_temp_make craftsman-scan) || return 1
+    unique=$(private_temp_make craftsman-scan-unique) || { rm -f "$list"; return 1; }
 
     for path in "${SCAN_PATHS[@]}"; do
         if [[ -f "$path" ]]; then
