@@ -778,7 +778,7 @@ test_session_metrics() {
     run_subtest "The plugin carries no production debt of its own" "$SCRIPT_DIR/meta/test-own-debt.sh" || true
     run_subtest "The eval entry point builds its call without a model" "$SCRIPT_DIR/meta/test-run-evals.sh" || true
     run_subtest "Haiku canary tells clean from a silent model" "$SCRIPT_DIR/meta/test-haiku-canary.sh" || true
-    run_subtest "CI gates hold locally (exec bit, ratchet)" "$SCRIPT_DIR/meta/test-ci-gates.sh" || true
+    run_subtest "CI gates hold locally (exec bit, ratchet, python floor)" "$SCRIPT_DIR/meta/test-ci-gates.sh" || true
     run_subtest "Turn budget delivery tests pass" "$SCRIPT_DIR/core/test-turn-budget.sh" || true
 
     run_subtest "Suite isolation audit" "$SCRIPT_DIR/core/test-suite-isolation.sh" || true

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# The local suite fails on what the CI fails on (CR-364). Pull request #146
+# The local suite fails on what the CI fails on (CR-364, CR-416). Pull request #146
 # passed 306 of 306 here and failed in CI on two gates the suite never ran:
 # an entry point without its exec bit, and changed files the structural
 # ratchet had never marked. Both gates live in scripts/ci-gates.sh, which the
@@ -180,6 +180,37 @@ if [[ "$SINCE_BASE" == v1.0.0 && $GATE_CODE -eq 1 ]] && grep -q '✗ scripts/new
     log_pass "a file changed since the tag, unchanged since main, with no row fails here as it fails the release"
 else
     log_fail "ratchet base" "base='$SINCE_BASE' exit=$GATE_CODE $(tr '\n' ' ' <<< "$OUT" | head -c 300)"
+fi
+
+echo ""
+echo "=== Every hook library imports from outside its directory (CR-416) ==="
+
+# The release run of v4.27.0 failed its Python floor on two modules that
+# imported a sibling without putting their own directory on the path: run as
+# a script they worked, so every test passed. The floor lived inline in the
+# workflow and no local run replayed it.
+#
+# Not covered here: this runs the machine's python3, not the release run's
+# 3.9. A syntax that only parses on 3.10 or later (`str | None` evaluated at
+# import) passes a newer local Python. That stays the release run's job.
+
+echo "  (floor run with $(python3 --version 2>&1), the release run uses 3.9)"
+if OUT=$(cd "$ROOT_DIR" && bash "$GATES" python-floor 2>&1); then
+    log_pass "every hooks/lib module imports from the repository root"
+else
+    log_fail "python floor" "$(grep 'FAIL' <<< "$OUT" | head -5 | tr '\n' ' ')"
+fi
+
+mkdir -p "$WORK/floor/hooks/lib"
+printf 'VALUE = 1\n' > "$WORK/floor/hooks/lib/sibling.py"
+printf 'import sibling\n' > "$WORK/floor/hooks/lib/orphan.py"
+GATE_CODE=0
+OUT=$( cd "$WORK/floor" && bash "$GATES" python-floor 2>&1 ) || GATE_CODE=$?
+if [[ $GATE_CODE -eq 1 ]] && grep -q 'FAIL hooks/lib/orphan.py' <<< "$OUT" \
+    && grep -q 'ok   hooks/lib/sibling.py' <<< "$OUT"; then
+    log_pass "a module importing a sibling without its own directory on the path fails"
+else
+    log_fail "python floor seeded" "exit=$GATE_CODE $(tr '\n' ' ' <<< "$OUT" | head -c 300)"
 fi
 
 test_summary
