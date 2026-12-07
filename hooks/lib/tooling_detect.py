@@ -98,19 +98,25 @@ def _presence(root: Path, language: str) -> tuple[str, str]:
     return _walk_for(root, set(lang_registry_read.extensions(language))), ""
 
 
-def _declared(root: Path, language: str, text: str) -> list[dict]:
-    """The tools a needle names in the manifest, then those a config file at the root declares."""
-    by_needle = [
-        (label, command)
+def _by_needle(language: str, text: str) -> list[dict]:
+    return [
+        {"tool": label, "report_command": command}
         for needle, label, command in lang_registry_read.tooling(language, "quality_tooling")
         if needle.lower() in text
     ]
-    by_config = [
-        (label, command)
+
+
+def _by_config(root: Path, language: str) -> list[dict]:
+    return [
+        {"tool": label, "report_command": command}
         for config, label, command in lang_registry_read.tooling(language, "quality_configs")
         if (root / config).is_file()
     ]
-    return [{"tool": label, "report_command": command} for label, command in by_needle + by_config]
+
+
+def _declared(root: Path, language: str, text: str) -> list[dict]:
+    """The tools a needle names in the manifest, then those a config file at the root declares."""
+    return _by_needle(language, text) + _by_config(root, language)
 
 
 def _suggestions(language: str) -> list[dict]:
