@@ -528,27 +528,11 @@ jobs:
         with:
           python-version: '3.9'
 
+      # One definition, run by the local suite too (CR-416): inline here, two
+      # modules that imported a sibling without their own directory on the
+      # path passed every local run and failed the v4.27.0 release.
       - name: Every hook library imports under the oldest supported Python
-        run: |
-          failed=0
-          for module in hooks/lib/*.py; do
-            if python3 - "$module" <<'PY'
-          import importlib.util, sys
-          spec = importlib.util.spec_from_file_location("m", sys.argv[1])
-          module = importlib.util.module_from_spec(spec)
-          try:
-              spec.loader.exec_module(module)
-          except SystemExit:
-              pass
-          PY
-            then
-              echo "  ok   $module"
-            else
-              echo "  FAIL $module"
-              failed=1
-            fi
-          done
-          exit $failed
+        run: bash scripts/ci-gates.sh python-floor
 
   run-tests:
     name: Run Test Suite (${{ matrix.os }})
