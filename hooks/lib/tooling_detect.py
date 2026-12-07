@@ -11,10 +11,13 @@ user can opt in (never installed automatically).
 """
 import itertools
 import json
+import os
 import sys
 from pathlib import Path
 
-import lang_registry_read
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import lang_registry_read  # noqa: E402
 
 # The pack-declared capabilities this detector reads (hooks/lib/lang_registry.py).
 # A language declaring none of them is never reported. Security is never

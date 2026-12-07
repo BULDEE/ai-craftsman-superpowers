@@ -9,6 +9,7 @@
 #   ci-gates.sh exec-bits          entry points carry the exec bit
 #   ci-gates.sh ratchet <base>     files changed since <base> match their mark
 #   ci-gates.sh previous-release   the release HEAD is judged against, or nothing
+#   ci-gates.sh python-floor       every hooks/lib module imports from the root
 #
 # Run from the repository root.
 # =============================================================================
@@ -110,10 +111,43 @@ previous_release() {
     git describe --tags --abbrev=0 --match "$release" "$from" 2>/dev/null || true
 }
 
+# Loads one module the way the floor does: by file, from the repository root,
+# so its own directory is not on the path unless the module puts it there.
+_import_module() { # <module>
+    python3 - "$1" <<'PY'
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location("m", sys.argv[1])
+module = importlib.util.module_from_spec(spec)
+try:
+    spec.loader.exec_module(module)
+except SystemExit:
+    pass
+PY
+}
+
+# Every hook library imports with the python3 on PATH, from outside its
+# directory (CR-416). The release run sets up the oldest supported Python
+# first, so there it also catches a syntax newer than the floor.
+python_floor() {
+    local module failed=0
+    echo "python floor with $(python3 --version 2>&1)"
+    for module in hooks/lib/*.py; do
+        [[ -f "$module" ]] || continue
+        if _import_module "$module"; then
+            echo "  ok   $module"
+        else
+            echo "  FAIL $module"
+            failed=1
+        fi
+    done
+    return "$failed"
+}
+
 case "${1:-}" in
     list-scripts) list_scripts ;;
     previous-release) previous_release ;;
     exec-bits) exec_bits ;;
+    python-floor) python_floor ;;
     ratchet) [[ -n "${2:-}" ]] || { echo "usage: ci-gates.sh ratchet <base>" >&2; exit 2; }; ratchet "$2" ;;
-    *) echo "usage: ci-gates.sh list-scripts | exec-bits | ratchet <base> | previous-release" >&2; exit 2 ;;
+    *) echo "usage: ci-gates.sh list-scripts | exec-bits | python-floor | ratchet <base> | previous-release" >&2; exit 2 ;;
 esac
