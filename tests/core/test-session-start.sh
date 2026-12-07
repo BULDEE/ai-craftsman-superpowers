@@ -338,6 +338,80 @@ check_wrapper_approves_with_wording() {
 }
 check_wrapper_approves_with_wording
 
+# --- The instinct line names stale candidates (#45) ----------------------------
+#
+# The line carried a count and nothing else, so a backlog ignored for six weeks
+# read like a candidate found today. Past 14 days it names the stale ones, the
+# oldest wait and both ways out. Fresh candidates keep the line as it was.
+# instinct_fixture <home> <rule>...: a repo, a first SessionStart, and each rule
+# fixed in three files and recorded as a candidate through the bridge. Sets
+# INSTINCT_DB and INSTINCT_HASH.
+instinct_fixture() {
+    local home="$1" rule
+    shift
+    mkdir -p "$home/.claude" "$home/repo" "$home/data"
+    ( cd "$home/repo" && git init -q ) >/dev/null 2>&1
+    ( cd "$home/repo" && echo '{}' | HOME="$home" CLAUDE_PLUGIN_DATA="$home/data" bash "$ROOT_DIR/hooks/session-start.sh" >/dev/null 2>&1 )
+    INSTINCT_DB=$(sed -n 's/^DB="\(.*\)"$/\1/p' "$home/.claude/craftsman-instincts.sh")
+    INSTINCT_HASH=$( cd "$home/repo" && HOME="$home" CRAFTSMAN_PRINT_PROJECT_HASH=1 bash "$home/.claude/craftsman-instincts.sh" candidates 2>/dev/null )
+    for rule in "$@"; do
+        sqlite3 "$INSTINCT_DB" "INSERT INTO corrections (project_hash, rule, file_pattern, file_path, action, context) VALUES
+          ('$INSTINCT_HASH','$rule','src/a/**','src/a/$rule.ts','fixed',''),
+          ('$INSTINCT_HASH','$rule','src/b/**','src/b/$rule.ts','fixed',''),
+          ('$INSTINCT_HASH','$rule','src/c/**','src/c/$rule.ts','fixed','');"
+    done
+    ( cd "$home/repo" && HOME="$home" bash "$home/.claude/craftsman-instincts.sh" candidates >/dev/null 2>&1 )
+}
+
+instinct_banner() {
+    ( cd "$1/repo" && echo '{}' | HOME="$1" CLAUDE_PLUGIN_DATA="$1/data" bash "$ROOT_DIR/hooks/session-start.sh" 2>/dev/null ) \
+        | jq -r '.systemMessage // empty'
+}
+
+check_instinct_line_fresh() {
+    local home msg
+    home=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-instinct-fresh.XXXXXX")
+    instinct_fixture "$home" TS001 PHP001
+    msg=$(instinct_banner "$home")
+    assert_contains "fresh candidates keep the instinct line unchanged" "$msg" \
+        "Instincts: 2 candidate(s) pending review - the user can run /craftsman:metrics"
+    assert_not_contains "and do not call anything stale" "$msg" "stale"
+    rm -rf "$home"
+}
+check_instinct_line_fresh
+
+check_instinct_line_stale() {
+    local home msg
+    home=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-instinct-stale.XXXXXX")
+    instinct_fixture "$home" TS001
+    sqlite3 "$INSTINCT_DB" "UPDATE instincts SET candidate_since = datetime('now', '-20 days') WHERE rule = 'TS001';"
+    msg=$(instinct_banner "$home")
+    assert_contains "a candidate waiting 20 days is named stale with its wait" "$msg" \
+        "Instincts: 1 candidate(s) pending review, 1 stale (oldest waiting 20 days)"
+    assert_contains "the stale line names the review" "$msg" "/craftsman:metrics"
+    assert_contains "and the one command that rejects the stale ones" "$msg" \
+        "bash ~/.claude/craftsman-instincts.sh reject-stale"
+    rm -rf "$home"
+}
+check_instinct_line_stale
+
+check_wrapper_reject_stale() {
+    local home out instinct_id status
+    home=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-instinct-reject.XXXXXX")
+    instinct_fixture "$home" TS001
+    sqlite3 "$INSTINCT_DB" "UPDATE instincts SET candidate_since = datetime('now', '-20 days') WHERE rule = 'TS001';"
+    instinct_id=$(sqlite3 "$INSTINCT_DB" "SELECT id FROM instincts WHERE rule = 'TS001' AND project_hash = '$INSTINCT_HASH';")
+    out=$( cd "$home/repo" && HOME="$home" bash "$home/.claude/craftsman-instincts.sh" reject-stale 2>&1 )
+    status=$(sqlite3 "$INSTINCT_DB" "SELECT status FROM instincts WHERE id = '$instinct_id';")
+    if [[ -n "$instinct_id" && "$status" == "rejected" && "$out" == "rejected: #$instinct_id TS001" ]]; then
+        log_pass "reject-stale through the wrapper rejects the repository's stale candidate and names it"
+    else
+        log_fail "reject-stale through the wrapper" "id=$instinct_id status=$status out=$out"
+    fi
+    rm -rf "$home"
+}
+check_wrapper_reject_stale
+
 # Test: an event Claude Code does not have, declared in hooks.json, is named in
 # the banner, sorted and comma-joined; the shipped hooks.json names none. The
 # hook reads hooks.json beside itself, so it runs here from a directory of

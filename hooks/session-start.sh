@@ -218,14 +218,21 @@ if $HAS_PYTHON3; then
 fi
 
 # Instinct pipeline (ADR-0020): surface pending candidates without injecting
-# their content; review happens in /craftsman:metrics.
+# their content; review happens in /craftsman:metrics. A candidate past
+# instincts.py's STALE_AFTER_DAYS is named stale with the oldest wait, and the
+# line offers the one command that rejects those (#45). No hook runs it.
 PENDING_INSTINCTS=""
 if $HAS_PYTHON3; then
-    _pending=$(python3 "${SCRIPT_DIR}/lib/instincts.py" pending-count \
+    _summary=$(python3 "${SCRIPT_DIR}/lib/instincts.py" pending-summary \
         "$METRICS_DB" \
-        "$(metrics_project_hash)" 2>/dev/null || echo 0)
-    if [[ "$_pending" =~ ^[0-9]+$ ]] && [[ "$_pending" -gt 0 ]]; then
+        "$(metrics_project_hash)" 2>/dev/null || echo 0 0 0)
+    read -r _pending _stale _oldest _extra <<< "$_summary"
+    if [[ "$_pending" =~ ^[0-9]+$ && "$_stale" =~ ^[0-9]+$ && "$_oldest" =~ ^[0-9]+$ && -z "$_extra" ]] \
+        && [[ "$_pending" -gt 0 ]]; then
         PENDING_INSTINCTS="Instincts: ${_pending} candidate(s) pending review - the user can run /craftsman:metrics"
+    fi
+    if [[ -n "$PENDING_INSTINCTS" && "$_stale" -gt 0 ]]; then
+        PENDING_INSTINCTS="Instincts: ${_pending} candidate(s) pending review, ${_stale} stale (oldest waiting ${_oldest} days) - the user can review them with /craftsman:metrics or reject the stale ones with: bash ~/.claude/craftsman-instincts.sh reject-stale"
     fi
 fi
 

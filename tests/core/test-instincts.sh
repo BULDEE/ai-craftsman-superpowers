@@ -309,6 +309,137 @@ else
     log_fail "reject revival" "TS002 should be re-proposed: $OUTPUT"
 fi
 
+# --- Stale candidates (#45) ----------------------------------------------------
+#
+# The SessionStart line carried a count and nothing else, so a candidate found
+# today and one ignored for six weeks read the same. A candidate's wait is
+# measured from when it last became one (`candidate_since`), so a rejected rule
+# revived by new evidence starts a fresh wait instead of reading as stale. Its
+# own database, so the counts are not polluted by the sections above.
+echo ""
+echo "=== Stale candidates (#45) ==="
+STALE_DB="$TEST_DIR/stale.db"
+sqlite3 "$STALE_DB" "CREATE TABLE corrections(id INTEGER PRIMARY KEY, timestamp TEXT DEFAULT (datetime('now')),
+  project_hash TEXT, rule TEXT, file_pattern TEXT, action TEXT, context TEXT, file_path TEXT);"
+
+# stale_fix <project> <rule> <tag>: three fixes of <rule> in three new files.
+stale_fix() {
+    local project="$1" rule="$2" tag="$3" n
+    for n in 1 2 3; do
+        sqlite3 "$STALE_DB" "INSERT INTO corrections (project_hash, rule, file_pattern, action, file_path)
+          VALUES ('$project', '$rule', 'src/**', 'fixed', 'src/$tag$n.php');"
+    done
+}
+
+# stale_backdate <project> <rule> <days>: the candidate has waited <days> days.
+stale_backdate() {
+    sqlite3 "$STALE_DB" "UPDATE instincts SET candidate_since = datetime('now', '-$3 days')
+      WHERE project_hash = '$1' AND rule = '$2';"
+}
+
+# stale_minutes_since <project> <rule>: minutes since the current wait began.
+stale_minutes_since() {
+    sqlite3 "$STALE_DB" "SELECT CAST(ROUND((julianday('now') - julianday(candidate_since)) * 1440) AS INTEGER)
+      FROM instincts WHERE project_hash = '$1' AND rule = '$2' AND candidate_since IS NOT NULL;"
+}
+
+# stale_assert <description> <expected> <actual>
+stale_assert() {
+    if [[ "$3" == "$2" ]]; then
+        log_pass "$1"
+    else
+        log_fail "$1" "expected '$2', got '$3'"
+    fi
+}
+
+stale_summary() {
+    python3 "$INSTINCTS" pending-summary "$STALE_DB" "$1" 2>&1
+}
+
+# An instincts table from before the column, with a row that must survive.
+STALE_LEGACY_DB="$TEST_DIR/stale-legacy.db"
+sqlite3 "$STALE_LEGACY_DB" "CREATE TABLE instincts (id INTEGER PRIMARY KEY, project_hash TEXT NOT NULL,
+  rule TEXT NOT NULL, pattern_summary TEXT, occurrences INTEGER NOT NULL DEFAULT 0,
+  distinct_files INTEGER NOT NULL DEFAULT 0, ignored INTEGER NOT NULL DEFAULT 0,
+  confidence REAL NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'candidate',
+  created_at TEXT NOT NULL DEFAULT (datetime('now')), reviewed_at TEXT, UNIQUE(project_hash, rule));
+  INSERT INTO instincts (project_hash, rule, pattern_summary, occurrences, distinct_files, status, created_at)
+  VALUES ('p1', 'PHP001', 'kept', 7, 4, 'approved', '2026-01-02 03:04:05');"
+python3 "$INSTINCTS" list "$STALE_LEGACY_DB" p1 >/dev/null 2>&1
+LEGACY_COLUMNS=$(sqlite3 "$STALE_LEGACY_DB" "SELECT name FROM pragma_table_info('instincts');" | tr '\n' ' ')
+LEGACY_ROW=$(sqlite3 "$STALE_LEGACY_DB" "SELECT rule, pattern_summary, occurrences, distinct_files, status, created_at FROM instincts;")
+assert_contains "an instincts table from before the column gains candidate_since" "$LEGACY_COLUMNS" "candidate_since"
+stale_assert "and its existing row keeps its data" "PHP001|kept|7|4|approved|2026-01-02 03:04:05" "$LEGACY_ROW"
+
+stale_fix p1 PHP001 a
+python3 "$INSTINCTS" candidates "$STALE_DB" p1 >/dev/null 2>&1
+stale_assert "a new candidate starts its wait now" "0" "$(stale_minutes_since p1 PHP001)"
+
+stale_backdate p1 PHP001 20
+sqlite3 "$STALE_DB" "INSERT INTO corrections (project_hash, rule, file_pattern, action, file_path)
+  VALUES ('p1', 'PHP001', 'src/**', 'fixed', 'src/a4.php');"
+python3 "$INSTINCTS" candidates "$STALE_DB" p1 >/dev/null 2>&1
+REFRESHED=$(sqlite3 "$STALE_DB" "SELECT occurrences, CAST(ROUND(julianday('now') - julianday(candidate_since)) AS INTEGER)
+  FROM instincts WHERE project_hash = 'p1' AND rule = 'PHP001';")
+stale_assert "a refresh with more evidence keeps the wait it had" "4|20" "$REFRESHED"
+
+stale_fix p1 TS001 b
+python3 "$INSTINCTS" candidates "$STALE_DB" p1 >/dev/null 2>&1
+stale_backdate p1 TS001 3
+stale_assert "two candidates of 20 and 3 days: 2 pending, 1 stale, the oldest 20 days" "2 1 20" "$(stale_summary p1)"
+
+stale_fix p6 PHP001 c
+stale_fix p6 TS001 d
+python3 "$INSTINCTS" candidates "$STALE_DB" p6 >/dev/null 2>&1
+stale_backdate p6 PHP001 15
+stale_backdate p6 TS001 13
+stale_assert "15 days is stale and 13 days is not" "2 1 15" "$(stale_summary p6)"
+
+stale_fix p7 PHP001 e
+python3 "$INSTINCTS" candidates "$STALE_DB" p7 >/dev/null 2>&1
+sqlite3 "$STALE_DB" "UPDATE instincts SET candidate_since = NULL, created_at = datetime('now', '-20 days') WHERE project_hash = 'p7';"
+stale_assert "a migrated candidate with no candidate_since is measured from created_at" "1 1 20" "$(stale_summary p7)"
+
+stale_assert "a project with no candidate prints 0 0 0" "0 0 0" "$(stale_summary p-empty)"
+
+# A rule rejected 30 days after it first became a candidate, then revived.
+stale_fix p4 PY001 f
+python3 "$INSTINCTS" candidates "$STALE_DB" p4 >/dev/null 2>&1
+sqlite3 "$STALE_DB" "UPDATE instincts SET created_at = datetime('now', '-30 days'),
+  candidate_since = datetime('now', '-30 days') WHERE project_hash = 'p4';"
+python3 "$INSTINCTS" reject "$STALE_DB" "$(sqlite3 "$STALE_DB" "SELECT id FROM instincts WHERE project_hash = 'p4';")" >/dev/null 2>&1
+stale_fix p4 PY001 g
+python3 "$INSTINCTS" candidates "$STALE_DB" p4 >/dev/null 2>&1
+REVIVED="$(sqlite3 "$STALE_DB" "SELECT status FROM instincts WHERE project_hash = 'p4';")|$(stale_minutes_since p4 PY001)"
+stale_assert "a revived rule is a candidate again and its wait starts now" "candidate|0" "$REVIVED"
+stale_assert "so it is not stale" "1 0 0" "$(stale_summary p4)"
+
+# reject-stale: only the stale candidates of the given project.
+stale_fix p2 PHP001 h
+python3 "$INSTINCTS" candidates "$STALE_DB" p2 >/dev/null 2>&1
+stale_backdate p2 PHP001 20
+sqlite3 "$STALE_DB" "INSERT INTO instincts (project_hash, rule, status, created_at, candidate_since)
+  VALUES ('p1', 'GO001', 'approved', datetime('now', '-40 days'), datetime('now', '-40 days'));"
+STALE_ID=$(sqlite3 "$STALE_DB" "SELECT id FROM instincts WHERE project_hash = 'p1' AND rule = 'PHP001';")
+UNTOUCHED_SQL="SELECT * FROM instincts WHERE NOT (project_hash = 'p1' AND rule = 'PHP001') ORDER BY id;"
+UNTOUCHED_BEFORE=$(sqlite3 "$STALE_DB" "$UNTOUCHED_SQL")
+REJECT_OUT=$(python3 "$INSTINCTS" reject-stale "$STALE_DB" p1 2>&1); REJECT_RC=$?
+stale_assert "reject-stale exits 0" "0" "$REJECT_RC"
+stale_assert "reject-stale names the one stale candidate of the project" "rejected: #$STALE_ID PHP001" "$REJECT_OUT"
+stale_assert "and rejects it with a review date" "rejected|1" \
+    "$(sqlite3 "$STALE_DB" "SELECT status, reviewed_at IS NOT NULL FROM instincts WHERE id = $STALE_ID;")"
+stale_assert "the fresh candidate, the other project and the approved row are unchanged" \
+    "$UNTOUCHED_BEFORE" "$(sqlite3 "$STALE_DB" "$UNTOUCHED_SQL")"
+
+REJECT_OUT=$(python3 "$INSTINCTS" reject-stale "$STALE_DB" p1 2>&1); REJECT_RC=$?
+stale_assert "with nothing stale, reject-stale says so" "no stale candidates" "$REJECT_OUT"
+stale_assert "and exits 0" "0" "$REJECT_RC"
+
+# A rule rejected as stale comes back on new evidence, with a fresh wait.
+stale_fix p1 PHP001 i
+python3 "$INSTINCTS" candidates "$STALE_DB" p1 >/dev/null 2>&1
+stale_assert "a rule rejected as stale returns on 3 new fixes, not stale" "2 0 0" "$(stale_summary p1)"
+
 echo ""
 echo "=== Cross-Project Promotion (scoping) ==="
 

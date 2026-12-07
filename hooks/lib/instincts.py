@@ -5,6 +5,8 @@ Subcommands:
   candidates <db> <project_hash>            refresh + list candidate instincts
   list <db> <project_hash> [status]         list instincts (default: all)
   pending-count <db> <project_hash>         print number of candidates awaiting review
+  pending-summary <db> <project_hash>       print "<pending> <stale> <oldest_stale_days>"
+  reject-stale <db> <project_hash>          reject every candidate waiting past STALE_AFTER_DAYS
   approve <db> <id> [skills_dir]            generate learned skill, mark approved
   reject <db> <id>                          mark rejected (re-proposed only on new evidence)
   global-candidates <db>                    rules approved in 2+ projects (promotion candidates)
@@ -34,6 +36,9 @@ from instinct_skills import approve, global_candidates, promote  # noqa: E402
 MIN_OCCURRENCES = 3
 MIN_DISTINCT_FILES = 3
 REPROPOSE_EVIDENCE_STEP = 3
+# A candidate waiting longer than this is stale: SessionStart names it, and
+# `reject-stale` clears it on the user's word. Never on its own (#45).
+STALE_AFTER_DAYS = 14
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS instincts (
@@ -49,6 +54,7 @@ CREATE TABLE IF NOT EXISTS instincts (
         CHECK (status IN ('candidate', 'approved', 'rejected')),
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     reviewed_at TEXT,
+    candidate_since TEXT,
     UNIQUE(project_hash, rule)
 )
 """
@@ -101,6 +107,7 @@ def _candidate_query(conn: sqlite3.Connection) -> str:
 # every ADD COLUMN, rather than by the wording of an error.
 MIGRATIONS = (
     ("ignored", "ALTER TABLE instincts ADD COLUMN ignored INTEGER NOT NULL DEFAULT 0"),
+    ("candidate_since", "ALTER TABLE instincts ADD COLUMN candidate_since TEXT"),
 )
 
 
@@ -148,11 +155,32 @@ def _confidence(occurrences: int, ignored: int) -> float:
 
 _INSERT_INSTINCT = (
     "INSERT INTO instincts (project_hash, rule, pattern_summary, occurrences,"
-    " distinct_files, ignored, confidence) VALUES (?, ?, ?, ?, ?, ?, ?)"
+    " distinct_files, ignored, confidence, candidate_since)"
+    " VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now'))"
 )
+# `candidate_since` is when the current wait began: set when a rule becomes a
+# candidate and when new evidence revives a rejected one, kept by a refresh.
+# `created_at` stays the first time, so a revived rule does not read as stale
+# the moment it returns.
 _REFRESH_INSTINCT = (
     "UPDATE instincts SET status = 'candidate', occurrences = ?, distinct_files = ?,"
     " ignored = ?, confidence = ?, pattern_summary = ?, reviewed_at = NULL WHERE id = ?"
+)
+_REVIVE_INSTINCT = (
+    "UPDATE instincts SET status = 'candidate', occurrences = ?, distinct_files = ?,"
+    " ignored = ?, confidence = ?, pattern_summary = ?, reviewed_at = NULL,"
+    " candidate_since = datetime('now') WHERE id = ?"
+)
+_REJECT_INSTINCT = (
+    "UPDATE instincts SET status = 'rejected', reviewed_at = datetime('now')"
+    " WHERE id = ? AND status = 'candidate'"
+)
+# A row from before the column has no `candidate_since` and waits from `created_at`.
+_STALE_CANDIDATES = (
+    "SELECT id, rule, julianday('now') - julianday(COALESCE(candidate_since, created_at))"
+    " FROM instincts WHERE project_hash = ? AND status = 'candidate'"
+    " AND julianday('now') - julianday(COALESCE(candidate_since, created_at)) > ?"
+    " ORDER BY id"
 )
 
 
@@ -171,8 +199,11 @@ def _upsert_candidate(conn: sqlite3.Connection, project_hash: str, row: tuple) -
 
     instinct_id, status, known_occurrences = existing
     revive = status == "rejected" and occurrences >= known_occurrences + REPROPOSE_EVIDENCE_STEP
-    if status == "candidate" or revive:
-        conn.execute(_REFRESH_INSTINCT, (occurrences, distinct_files, ignored, confidence, summary, instinct_id))
+    params = (occurrences, distinct_files, ignored, confidence, summary, instinct_id)
+    if status == "candidate":
+        conn.execute(_REFRESH_INSTINCT, params)
+    elif revive:
+        conn.execute(_REVIVE_INSTINCT, params)
 
 
 def _withdraw_lapsed(conn: sqlite3.Connection, project_hash: str, live: list) -> None:
@@ -225,11 +256,7 @@ def list_instincts(conn: sqlite3.Connection, project_hash: str, status: str | No
 
 
 def reject(conn: sqlite3.Connection, instinct_id: int) -> None:
-    changed = conn.execute(
-        "UPDATE instincts SET status = 'rejected', reviewed_at = datetime('now')"
-        " WHERE id = ? AND status = 'candidate'",
-        (instinct_id,),
-    ).rowcount
+    changed = conn.execute(_REJECT_INSTINCT, (instinct_id,)).rowcount
     conn.commit()
     if changed == 0:
         print(f"error: no candidate instinct with id {instinct_id}", file=sys.stderr)
@@ -255,13 +282,37 @@ def _cmd_candidates(conn: sqlite3.Connection, args: list[str]) -> None:
     list_instincts(conn, args[0], "candidate")
 
 
+def _pending_count(conn: sqlite3.Connection, project_hash: str) -> int:
+    return conn.execute(
+        "SELECT COUNT(*) FROM instincts WHERE project_hash = ? AND status = 'candidate'",
+        (project_hash,),
+    ).fetchone()[0]
+
+
+def stale_candidates(conn: sqlite3.Connection, project_hash: str) -> list:
+    return conn.execute(_STALE_CANDIDATES, (project_hash, STALE_AFTER_DAYS)).fetchall()
+
+
 def _cmd_pending_count(conn: sqlite3.Connection, args: list[str]) -> None:
     refresh_candidates(conn, args[0])
-    count = conn.execute(
-        "SELECT COUNT(*) FROM instincts WHERE project_hash = ? AND status = 'candidate'",
-        (args[0],),
-    ).fetchone()[0]
-    print(count)
+    print(_pending_count(conn, args[0]))
+
+
+def _cmd_pending_summary(conn: sqlite3.Connection, args: list[str]) -> None:
+    refresh_candidates(conn, args[0])
+    stale = stale_candidates(conn, args[0])
+    oldest_days = int(max((wait for _id, _rule, wait in stale), default=0))
+    print(f"{_pending_count(conn, args[0])} {len(stale)} {oldest_days}")
+
+
+def _cmd_reject_stale(conn: sqlite3.Connection, args: list[str]) -> None:
+    refresh_candidates(conn, args[0])
+    rejected = []
+    for instinct_id, rule, _wait in stale_candidates(conn, args[0]):
+        if conn.execute(_REJECT_INSTINCT, (instinct_id,)).rowcount:
+            rejected.append(f"rejected: #{instinct_id} {rule}")
+    conn.commit()
+    print("\n".join(rejected) if rejected else "no stale candidates")
 
 
 def _cmd_list(conn: sqlite3.Connection, args: list[str]) -> None:
@@ -279,6 +330,8 @@ def _cmd_reject(conn: sqlite3.Connection, args: list[str]) -> None:
 COMMANDS = {
     "candidates": (_cmd_candidates, 1),
     "pending-count": (_cmd_pending_count, 1),
+    "pending-summary": (_cmd_pending_summary, 1),
+    "reject-stale": (_cmd_reject_stale, 1),
     "list": (_cmd_list, 1),
     "approve": (_cmd_approve, 1),
     "reject": (_cmd_reject, 1),
