@@ -22,9 +22,18 @@ SKILLS_DIR="$ROOT_DIR/skills"
 # unisolated run therefore recorded its own fixtures as production violations,
 # and the correction-learning loop trained on them. Set here rather than per
 # suite so a new suite is covered by default instead of by remembering.
-CLAUDE_PLUGIN_DATA="$(mktemp -d "${TMPDIR:-/tmp}/craftsman-tests.XXXXXX")"
+#
+# The suite runs under a private TMPDIR, checked at the end of a full run for
+# what the hooks and the tests left in it (check_tmpdir_leftovers, CR-414). Its
+# name does not start with craftsman-, and the plugin data and the kept outputs
+# live in the caller's directory, so neither the check nor its report counts
+# the runner's own files.
+SUITE_HOST_TMPDIR="${TMPDIR:-/tmp}"
+SUITE_TMPDIR="$(mktemp -d "${SUITE_HOST_TMPDIR%/}/suite-tmp.XXXXXX")"
+CLAUDE_PLUGIN_DATA="$(mktemp -d "${SUITE_HOST_TMPDIR%/}/craftsman-tests.XXXXXX")"
 export CLAUDE_PLUGIN_DATA
-trap 'rm -rf "$CLAUDE_PLUGIN_DATA"' EXIT
+export TMPDIR="$SUITE_TMPDIR"
+trap 'rm -rf "$CLAUDE_PLUGIN_DATA" "$SUITE_TMPDIR"' EXIT
 
 # Belt and braces: a subtest that resolves its own database path anyway still
 # tags its rows, so the next contamination is a DELETE and not a guess.
@@ -145,8 +154,8 @@ run_subtest() {
     fi
 
     local out notrun status=0
-    out=$(mktemp)
-    notrun=$(mktemp)
+    out=$(mktemp "${SUITE_HOST_TMPDIR%/}/suite-out.XXXXXX")
+    notrun=$(mktemp "${SUITE_HOST_TMPDIR%/}/suite-not-run.XXXXXX")
     # A suite that hangs is worse than one that fails: nobody waits it out, so
     # it gets killed and the run reports nothing at all. tests/ci/test-ratchet-ci.sh
     # was observed spawning craftsman-ci.sh recursively and never returning.
@@ -179,6 +188,27 @@ run_subtest() {
     tail -25 "$out" | sed 's/^/    /'
     echo "    --- full output kept at: $out ---"
     return 1
+}
+
+# check_tmpdir_leftovers <dir> - every craftsman-* entry the run left in its
+# TMPDIR fails the run. Each hook call used to leave its rules store there,
+# 177381 entries on one machine (issue #224). Background hook processes may
+# still be ending, so the count is polled for up to SUITE_LEFTOVER_WAIT seconds.
+# Counted with find, never with a glob: a glob over that many names fails.
+check_tmpdir_leftovers() {
+    local dir="$1" waited=0 count names
+    count=$(find "$dir" -maxdepth 1 -name 'craftsman-*' | wc -l | tr -d ' ')
+    while [[ "$count" -gt 0 && "$waited" -lt "${SUITE_LEFTOVER_WAIT:-15}" ]]; do
+        sleep 1
+        waited=$((waited + 1))
+        count=$(find "$dir" -maxdepth 1 -name 'craftsman-*' | wc -l | tr -d ' ')
+    done
+    if [[ "$count" -eq 0 ]]; then
+        log_pass "the run left no craftsman-* entry in its TMPDIR"
+        return 0
+    fi
+    names=$(find "$dir" -maxdepth 1 -name 'craftsman-*' | sed 's|.*/||' | head -10 | tr '\n' ' ')
+    log_fail "the run left $count craftsman-* entries in its TMPDIR: $names"
 }
 
 # Test: SKILL.md exists and has valid frontmatter
@@ -467,6 +497,8 @@ test_hook_behavior() {
     run_subtest "Every wired hook honours CRAFTSMAN_DISABLED_HOOKS" "$SCRIPT_DIR/core/test-hook-switch.sh" || true
     run_subtest "SubagentStart hands the blocking rules to the subagent" "$SCRIPT_DIR/core/test-subagent-start.sh" || true
     run_subtest "Shared assertions hold on large texts" "$SCRIPT_DIR/core/test-assert-helpers.sh" || true
+    run_subtest "One EXIT trap per shell runs every registered cleanup" "$SCRIPT_DIR/core/test-exit-actions.sh" || true
+    run_subtest "No hook call leaves a craftsman-* entry in TMPDIR" "$SCRIPT_DIR/core/test-tmpdir-leftovers.sh" || true
 }
 
 test_agent_hooks() {
@@ -980,16 +1012,16 @@ main() {
         test_challenge_skill
         test_team_metrics_skills
         test_dogfood
+        check_tmpdir_leftovers "$SUITE_TMPDIR"
     fi
 
     print_summary
 
+    echo ""
     if [[ $TESTS_FAILED -gt 0 ]]; then
-        echo ""
         log_error "Some tests failed!"
         exit 1
     else
-        echo ""
         log_info "All tests passed!"
         exit 0
     fi

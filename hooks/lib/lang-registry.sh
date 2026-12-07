@@ -18,8 +18,10 @@
 # =============================================================================
 
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/session-files.sh"
+declare -F exit_actions_add >/dev/null || source "${BASH_SOURCE[0]%/*}/exit-actions.sh"
 
 _LANG_REGISTRY_FILE=""
+_LANG_REGISTRY_PRIVATE=""
 _LANG_REGISTRY_KNOWN_FILE=""
 _LANG_REGISTRY_BUILDER=""
 
@@ -75,6 +77,24 @@ _lang_registry_private_copy() {
     fi
     rm -f "$private"
     return 1
+}
+
+# A private copy is made inside `$(...)`, so the shell that holds its path is
+# the one that removes it when it exits (CR-414). Each line is
+# "<$BASH_SUBSHELL><TAB><path>": a subshell inherits the list, and removes only
+# the copies it made, never one its parent still reads.
+_lang_registry_hold() { # <registry path>
+    [[ "$1" == "${TMPDIR:-/tmp}/craftsman-registry."* ]] || return 0
+    _LANG_REGISTRY_PRIVATE="${_LANG_REGISTRY_PRIVATE}${BASH_SUBSHELL}"$'\t'"${1}"$'\n'
+    exit_actions_add _lang_registry_drop_private
+}
+
+_lang_registry_drop_private() {
+    local level held
+    while IFS=$'\t' read -r level held; do
+        [[ "$level" == "$BASH_SUBSHELL" && -n "$held" ]] && rm -f "$held"
+    done <<< "$_LANG_REGISTRY_PRIVATE"
+    return 0
 }
 
 _lang_registry_build_cache() {
@@ -146,6 +166,7 @@ lang_registry_init() {
 
     [[ $# -eq 0 ]] && { _LANG_REGISTRY_FILE=""; return 0; }
     _LANG_REGISTRY_FILE=$(_lang_registry_build_cache "registry" "$@")
+    _lang_registry_hold "$_LANG_REGISTRY_FILE"
     # Exported so the Python tools (structural metrics, ratchet, hotspots,
     # codemap) read the same registry as the shell, rather than each carrying
     # its own list of extensions. They run as separate processes, so an
@@ -165,6 +186,7 @@ lang_registry_init() {
 lang_registry_init_known() {
     [[ $# -eq 0 ]] && { _LANG_REGISTRY_KNOWN_FILE=""; return 0; }
     _LANG_REGISTRY_KNOWN_FILE=$(_lang_registry_build_cache "known" "$@")
+    _lang_registry_hold "$_LANG_REGISTRY_KNOWN_FILE"
     return 0
 }
 

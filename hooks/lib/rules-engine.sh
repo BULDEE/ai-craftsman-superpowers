@@ -45,6 +45,8 @@ source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/rule-registry.sh"
 # every front-end that sources the engine gets it. Sourcing it here rather than
 # in each front-end is what stopped the hook and CI disagreeing on a file.
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/rule-baseline.sh"
+# The store is removed when the shell that made it exits (CR-414).
+declare -F exit_actions_add >/dev/null || source "${BASH_SOURCE[0]%/*}/exit-actions.sh"
 
 _rules_store_dir() {
     local namespace="$1"
@@ -113,9 +115,14 @@ _rules_reset() {
         rm -rf "$_RULES_STORE"
     fi
     _RULES_STORE=""
+    _RULE_BASELINE_CACHE=""
     _RULES_PROJECT_DIR=""
     _RULES_STRICTNESS="strict"
     _RULES_STRICTNESS_IS_DEFAULT=true
+}
+
+_rules_drop_store() {
+    [[ -n "$_RULES_STORE" && -d "$_RULES_STORE" ]] && rm -rf "$_RULES_STORE"
 }
 
 _rules_reset_dir_cache() {
@@ -136,12 +143,20 @@ _rules_reset_dir_cache() {
 # permitted`, and that message became the refusal the model read
 # (2026-09-20). TMPDIR first, then the plugin's own data directory, then
 # /tmp; a store that cannot be made at all is reported, never silently empty.
+#
+# Removed when the shell that made it exits, on pass, block and the error
+# paths alike: nothing else removed it, and every hook call left one behind
+# (issue #224). The baseline cache lives inside it, so it is private to this
+# process (mktemp -d is mode 0700) and goes with it.
 _rules_ensure_store() {
     local base
     [[ -n "$_RULES_STORE" ]] && return 0
     for base in "${TMPDIR:-}" "$(session_cache_dir)" /tmp; do
         [[ -n "$base" && -d "$base" && -w "$base" ]] || continue
-        _RULES_STORE=$(mktemp -d "${base%/}/craftsman-rules-XXXXXX" 2>/dev/null) && return 0
+        _RULES_STORE=$(mktemp -d "${base%/}/craftsman-rules-XXXXXX" 2>/dev/null) || continue
+        exit_actions_add _rules_drop_store
+        _RULE_BASELINE_CACHE="$_RULES_STORE/rule-baseline-cache"
+        return 0
     done
     echo "craftsman: no writable directory for the rules store (tried TMPDIR, the plugin data directory and /tmp)" >&2
     return 1

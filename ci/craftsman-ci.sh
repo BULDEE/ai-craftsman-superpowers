@@ -46,6 +46,10 @@ while [[ -L "$SCRIPT_SOURCE" ]]; do
 done
 SCRIPT_DIR="$(cd "$(dirname "$SCRIPT_SOURCE")" && pwd)"
 PLUGIN_ROOT="$(dirname "$SCRIPT_DIR")"
+# Every temporary file this script makes is removed through the one EXIT trap
+# hooks/lib/exit-actions.sh owns, so the rules store's removal and the
+# script's own never replace each other (CR-414).
+source "$PLUGIN_ROOT/hooks/lib/exit-actions.sh"
 
 # =============================================================================
 # The engine is not optional
@@ -115,6 +119,9 @@ if [[ "${1:-}" == "ci" ]]; then
     # mktemp, not PID: a predictable name in shared /tmp lets a co-tenant on a
     # CI runner pre-create or race the file that decides the gate result.
     local_report=$(mktemp "${TMPDIR:-/tmp}/craftsman-report-XXXXXX") || local_report="/tmp/craftsman-report-$$.json"
+    # The adapters write the run's stderr beside the report, as <report>.log.
+    _ci_drop_local_report() { rm -f "$local_report" "${local_report}.log"; }
+    exit_actions_add _ci_drop_local_report
     adapter_run "$local_report" "${CI_RUN_ARGS[@]+"${CI_RUN_ARGS[@]}"}"
 
     adapter_annotate "$local_report"
@@ -222,7 +229,8 @@ if [[ "${1:-}" == "baseline" ]]; then
     done
 
     BASELINE_REPORT=$(mktemp "${TMPDIR:-/tmp}/craftsman-baseline-XXXXXX") || exit 1
-    trap 'rm -f "$BASELINE_REPORT"' EXIT
+    _ci_drop_baseline_report() { rm -f "$BASELINE_REPORT"; }
+    exit_actions_add _ci_drop_baseline_report
 
     echo "Scanning to record what is already there..."
     bash "$0" --format json "${BASELINE_PATHS[@]}" > "$BASELINE_REPORT" 2>/dev/null || true

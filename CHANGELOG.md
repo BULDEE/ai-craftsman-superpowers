@@ -126,6 +126,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the anchor the rule half of the row already used. A file git ignores in its
   own repository is never born clean either. `--baseline` and
   `CRAFTSMAN_PROJECT_ROOT` keep their meaning, and `init` is unchanged.
+- Each hook call no longer leaves a `craftsman-rules-*` directory (and
+  `craftsman-rule-baseline-cache.*` files) in the temporary directory (issue
+  #224, CR-414). Measured on one machine: 177381 entries, and 200 rules
+  directories weighing 196 KB. Nothing new accrues after this release: the
+  rules store, the baseline cache inside it, the write mirror and the metrics
+  queue are removed through one `EXIT` trap per shell
+  (`hooks/lib/exit-actions.sh`), on pass, block and the error paths. The
+  baseline cache and the metrics queue are no longer named after the process
+  id, so a file planted under that id is never read. The entries already on
+  disk are left to you. This command removes only the names this plugin's
+  hooks create, owned by you, untouched for an hour, directly under the
+  temporary directory:
+
+  ```bash
+  find "${TMPDIR:-/tmp}" -maxdepth 1 -user "$(id -u)" \( -name 'craftsman-rules-*' -o -name 'craftsman-rule-baseline-cache.*' -o -name 'craftsman-registry.*' \) -mmin +60 -exec rm -rf {} +
+  ```
 
 ## [4.26.0] - 2026-12-04
 

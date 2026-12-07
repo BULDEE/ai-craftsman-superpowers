@@ -61,7 +61,8 @@ _RULE_BASELINE_SEEN=""
 # `craftsman-ci src`, for the same repository.
 rule_baseline_reset() {
     _RULE_BASELINE_SEEN=""
-    rm -f "$_RULE_BASELINE_CACHE" 2>/dev/null || true
+    [[ -n "$_RULE_BASELINE_CACHE" ]] && rm -f "$_RULE_BASELINE_CACHE" 2>/dev/null
+    return 0
 }
 
 # One interpreter start per file, not per rule.
@@ -79,10 +80,21 @@ rule_baseline_reset() {
 # a subshell and is gone before the next finding: a cache kept in memory here
 # measured exactly zero saved interpreter starts. The file survives the
 # subshell, which is the whole point. First line is the path it answers for.
-_RULE_BASELINE_CACHE="${TMPDIR:-/tmp}/craftsman-rule-baseline-cache.$$"
+#
+# Inside the rules store, never at a name built from $$ in a shared TMPDIR: a
+# file another user planted there under this process id was read as this
+# process's counts, and every one of them outlived its process (CR-414).
+# _rules_ensure_store sets the path when it makes the store. Empty (this
+# library sourced without the engine), the counts are read with no cache.
+_RULE_BASELINE_CACHE=""
 
 _rule_baseline_recorded() {
     local file="$1" rule="$2"
+    if [[ -z "$_RULE_BASELINE_CACHE" ]]; then
+        python3 "$_RULE_BASELINE_PY" counts "$file" 2>/dev/null \
+            | awk -F= -v r="$rule" '$1 == r { print $2; exit }'
+        return 0
+    fi
     if [[ ! -f "$_RULE_BASELINE_CACHE" ]] \
         || [[ "$(head -1 "$_RULE_BASELINE_CACHE" 2>/dev/null)" != "$file" ]]; then
         {
