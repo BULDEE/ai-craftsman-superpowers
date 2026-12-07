@@ -65,17 +65,13 @@ adapter_annotate() {
 
     [[ ! -f "$report_file" ]] && return 0
 
-    # Built into a temporary file and moved into place only on success. The
-    # redirect used to truncate the target before python ran, so a parse failure
-    # left a zero-byte artifact, which GitLab reads as "no findings", and the
-    # success line below was printed either way.
-    local staged="${codequality_file}.tmp.$$"
-    if ! _gl_build_codequality "$report_file" > "$staged" 2>/dev/null; then
-        rm -f "$staged"
+    # Staged, so a parse failure never leaves a zero-byte artifact GitLab reads
+    # as "no findings", and the success line below is printed only on success
+    # (adapter_write_staged).
+    if ! adapter_write_staged "$codequality_file" _gl_build_codequality "$report_file"; then
         echo "craftsman-ci: could not build the GitLab code quality report from ${report_file}" >&2
         return 1
     fi
-    mv -f "$staged" "$codequality_file"
 
     echo "Code quality report written to: $codequality_file"
 }

@@ -139,6 +139,33 @@ else
         "$(printf '%s' "$REAL_HITS" | head -5 | tr '\n' ' ')"
 fi
 
+# CR-415: the pipeline fell back to /tmp/craftsman-report-<pid>.json and wrote
+# its report through a link planted there. In ci/ and hooks/ a staging name
+# joined with a dot counts too (`$target.tmp.<pid>`), and a comment does not.
+scan_code_pid_names() {
+    grep -rnE '[-_./]\$\$|\$\$[-_.]' "$1" --include='*.sh' 2>/dev/null \
+        | grep -vE '^[^:]+:[0-9]+:[[:space:]]*#'
+}
+
+PLANTED_TREE=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-pid-scan.XXXXXX") || exit 1
+mkdir -p "$PLANTED_TREE/lib"
+printf '#!/usr/bin/env bash\n# a name built from %s is refused\ncp a "$out.tmp.%s"\n' '$$' '$$' > "$PLANTED_TREE/lib/planted.sh"
+PLANTED_HITS=$(scan_code_pid_names "$PLANTED_TREE")
+if [[ "$PLANTED_HITS" == *"lib/planted.sh:3:"* && "$PLANTED_HITS" != *"planted.sh:2:"* ]]; then
+    log_pass "the code scan reports a staging name built from the process id, and not a comment naming one"
+else
+    log_fail "the code scan on a planted tree" "expected line 3 only, got '${PLANTED_HITS}'"
+fi
+rm -rf "$PLANTED_TREE"
+
+CODE_HITS=$( (scan_code_pid_names "$ROOT_DIR/ci"; scan_code_pid_names "$ROOT_DIR/hooks") | sed "s|^$ROOT_DIR/||")
+if [[ -z "$CODE_HITS" ]]; then
+    log_pass "nothing under ci/ nor hooks/ names a file after its process id"
+else
+    log_fail "ci/ or hooks/ name files after their process id, use mktemp" \
+        "$(printf '%s' "$CODE_HITS" | head -5 | tr '\n' ' ')"
+fi
+
 # CR-204 F10: a test whose cd fails stops, and no test commits in the
 # repository it lives in. Witnessed on a throwaway repository that carries a
 # copy of the helpers, so a guard that fails costs nothing real.

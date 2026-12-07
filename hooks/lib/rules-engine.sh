@@ -47,6 +47,7 @@ source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/rule-registry.sh"
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/rule-baseline.sh"
 # The store is removed when the shell that made it exits (CR-414).
 declare -F exit_actions_add >/dev/null || source "${BASH_SOURCE[0]%/*}/exit-actions.sh"
+declare -F private_temp_make >/dev/null || source "${BASH_SOURCE[0]%/*}/private-temp.sh"
 
 _rules_store_dir() {
     local namespace="$1"
@@ -149,17 +150,14 @@ _rules_reset_dir_cache() {
 # (issue #224). The baseline cache lives inside it, so it is private to this
 # process (mktemp -d is mode 0700) and goes with it.
 _rules_ensure_store() {
-    local base
     [[ -n "$_RULES_STORE" ]] && return 0
-    for base in "${TMPDIR:-}" "$(session_cache_dir)" /tmp; do
-        [[ -n "$base" && -d "$base" && -w "$base" ]] || continue
-        _RULES_STORE=$(mktemp -d "${base%/}/craftsman-rules-XXXXXX" 2>/dev/null) || continue
-        exit_actions_add _rules_drop_store
-        _RULE_BASELINE_CACHE="$_RULES_STORE/rule-baseline-cache"
-        return 0
-    done
-    echo "craftsman: no writable directory for the rules store (tried TMPDIR, the plugin data directory and /tmp)" >&2
-    return 1
+    if ! _RULES_STORE=$(private_temp_make craftsman-rules -d); then
+        _RULES_STORE=""
+        echo "craftsman: no writable directory for the rules store (tried TMPDIR, the plugin data directory and /tmp)" >&2
+        return 1
+    fi
+    exit_actions_add _rules_drop_store
+    _RULE_BASELINE_CACHE="$_RULES_STORE/rule-baseline-cache"
 }
 
 # ---------------------------------------------------------------------------
@@ -255,8 +253,15 @@ _rules_parsed_config() { # <parser> <file>
         return 0
     fi
     out=$(python3 "$parser" "$file" "config") || return 1
-    [[ -n "$cache" && -n "$out" ]] && printf '%s' "$out" > "$cache.$$" 2>/dev/null && mv -f "$cache.$$" "$cache" 2>/dev/null
+    [[ -n "$cache" && -n "$out" ]] && _rules_keep_parsed "$cache" "$out"
     printf '%s' "$out"
+}
+
+# Staged under a mktemp name, never one built from the process id (CR-415).
+_rules_keep_parsed() { # <cache> <json>
+    local staged
+    staged=$(mktemp "$1.XXXXXX" 2>/dev/null) || return 0
+    { printf '%s' "$2" > "$staged" && mv -f "$staged" "$1"; } 2>/dev/null || rm -f "$staged"
 }
 
 _rules_parse_config() {

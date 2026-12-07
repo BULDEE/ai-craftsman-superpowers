@@ -142,6 +142,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ```bash
   find "${TMPDIR:-/tmp}" -maxdepth 1 -user "$(id -u)" \( -name 'craftsman-rules-*' -o -name 'craftsman-rule-baseline-cache.*' -o -name 'craftsman-registry.*' \) -mmin +60 -exec rm -rf {} +
   ```
+- With a `TMPDIR` it cannot use, `craftsman-ci.sh ci` no longer writes its
+  report to `/tmp/craftsman-report-<pid>.json` (issue #227, CR-415). A link
+  planted at that name received the report, and the scan list failed too, so
+  nothing was scanned. The report, the scan lists and the baseline report now
+  come from `mktemp` in `TMPDIR`, then the plugin data directory, then `/tmp`
+  (`hooks/lib/private-temp.sh`, the order the rules store already used), and
+  the pipeline refuses with exit 2 when none is writable. The GitLab and
+  Jenkins report staging, the pack skill copy and the parsed config cache no
+  longer use a name built from the process id either.
 
 ## [4.26.0] - 2026-12-04
 

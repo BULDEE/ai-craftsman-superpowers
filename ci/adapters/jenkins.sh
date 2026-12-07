@@ -53,17 +53,12 @@ adapter_annotate() {
 
     [[ ! -f "$report_file" ]] && return 0
 
-    # Built into a temporary file and moved into place only on success. A
-    # redirect straight onto the target truncates it before python runs, so a
-    # parse failure leaves a zero-byte file, which Warnings NG reads as "no
-    # findings" rather than as a broken report.
-    local staged="${checkstyle_file}.tmp.$$"
-    if ! _jenkins_build_checkstyle "$report_file" > "$staged" 2>/dev/null; then
-        rm -f "$staged"
+    # Staged, so a parse failure never leaves a zero-byte file Warnings NG reads
+    # as "no findings" (adapter_write_staged).
+    if ! adapter_write_staged "$checkstyle_file" _jenkins_build_checkstyle "$report_file"; then
         echo "craftsman-ci: could not build the Checkstyle report from ${report_file}" >&2
         return 1
     fi
-    mv -f "$staged" "$checkstyle_file"
 
     echo "Checkstyle report written to: $checkstyle_file"
 
