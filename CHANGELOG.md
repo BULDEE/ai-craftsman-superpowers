@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.27.1] - 2026-12-07
+
+### Fixed
+- The release run passes its Python floor again, and the local suite replays
+  it (CR-416). 4.27.0 was tagged and never published: its release run failed
+  on this check, so this version is the first to ship what is listed under
+  4.27.0. The floor loads every module of `hooks/lib/` under Python 3.9 from
+  the repository root. `hooks/lib/acceptance_report.py` and
+  `hooks/lib/tooling_detect.py` imported a sibling without their own directory
+  on the path. Both worked when run as a script, so every test passed, and the
+  release run failed on a `ModuleNotFoundError` for each. Both now put their
+  directory on the path first, as the other modules do. The loop was written
+  inline in `.github/workflows/ci.yml` and nothing replayed it locally. It is
+  now `bash scripts/ci-gates.sh python-floor`: the workflow calls it, and
+  `tests/meta/test-ci-gates.sh` runs it with the machine's `python3` and names
+  the version. Under Python 3.9.6 it exits 1 on the two modules before the fix
+  and 0 after, with 34 modules loaded. A local run with a newer Python does
+  not see a syntax that only parses from 3.10: that stays the release run's
+  job.
+
 ## [4.27.0] - 2026-12-07
 
 ### Added
