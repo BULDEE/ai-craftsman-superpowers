@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.27.0] - 2026-12-07
+
 ### Added
 - A reuse map, and a warning when a write declares a function the project
   already holds (REUSE001, CR-358). A pack declares `symbol_patterns` under a
