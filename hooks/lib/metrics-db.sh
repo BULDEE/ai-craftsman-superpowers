@@ -11,6 +11,8 @@
 # =============================================================================
 
 METRICS_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# The violations queue flushes itself when the shell that opened it exits.
+[[ -n "${_EXIT_ACTIONS_LOADED:-}" ]] || source "${METRICS_LIB_DIR}/exit-actions.sh"
 if [[ "${_CRAFTSMAN_SESSION_DATA_DIR+x}" == x ]]; then
     METRICS_DB_DIR="$_CRAFTSMAN_SESSION_DATA_DIR"
 else
@@ -585,10 +587,15 @@ metrics_relative_path() {
 _METRICS_VIOLATIONS_QUEUE=""
 _METRICS_PROJECT_HASH=""
 
+# A mktemp name, never one built from $$: a queue a killed process left under
+# the same id was truncated by the next process to get it, or flushed as its
+# own rows (CR-414). The flush is registered here, so every exit path of the
+# shell that opened the queue inserts its rows and removes the file.
 metrics_violations_queue_open() {
     [[ -z "$METRICS_DB" ]] && return 0
-    _METRICS_VIOLATIONS_QUEUE="${METRICS_DB_DIR}/violations-queue.$$"
-    : > "$_METRICS_VIOLATIONS_QUEUE" 2>/dev/null || _METRICS_VIOLATIONS_QUEUE=""
+    _METRICS_VIOLATIONS_QUEUE=$(mktemp "${METRICS_DB_DIR}/violations-queue.XXXXXX" 2>/dev/null) \
+        || { _METRICS_VIOLATIONS_QUEUE=""; return 0; }
+    exit_actions_add metrics_violations_queue_flush
 }
 
 metrics_violations_queue_flush() {

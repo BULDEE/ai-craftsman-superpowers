@@ -109,7 +109,8 @@ if [[ "$FILE_PATH" == *[[:cntrl:]]* ]]; then
     exit 2
 fi
 MIRROR=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-pre-write.XXXXXX")
-trap 'rm -rf "$MIRROR"' EXIT
+_drop_mirror() { rm -rf "$MIRROR"; }
+exit_actions_add _drop_mirror
 # A relative file_path is relative to the session's working directory, which
 # is this hook's; the helper is told, since the payload does not carry it.
 PLACED=$(printf '%s' "$INPUT" | jq --arg cwd "$PWD" '. + {cwd: (.cwd // $cwd)}' 2>/dev/null \

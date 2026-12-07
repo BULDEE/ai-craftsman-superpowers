@@ -260,11 +260,11 @@ metrics_project_resolve 2>/dev/null || true
 
 # Every finding on this write is inserted in ONE interpreter start, on exit,
 # whichever of the three exits below is taken (the ERR trap ends in `exit 0`,
-# which runs this too). Nothing below reads the violations table back within
-# the same run, so deferring the insert changes when the rows land and not what
-# any verdict says. The flush prints nothing: stdout is the hook's JSON.
+# which runs this too): the open registers the flush with exit-actions.sh.
+# Nothing below reads the violations table back within the same run, so
+# deferring the insert changes when the rows land and not what any verdict
+# says. The flush prints nothing: stdout is the hook's JSON.
 metrics_violations_queue_open
-trap 'metrics_violations_queue_flush 2>/dev/null' EXIT
 
 # Init pack loader (discovers and sources pack validators)
 pack_loader_init
@@ -301,6 +301,8 @@ if [[ -n "$PATCH_FILES" ]]; then
     # One command or patch can change several files, and a child's verdict
     # does not name its file: each one is printed under its path.
     CHILD_ERR=$(mktemp "${TMPDIR:-/tmp}/craftsman-child-err.XXXXXX")
+    _drop_child_err() { rm -f "$CHILD_ERR"; }
+    exit_actions_add _drop_child_err
     while IFS= read -r written; do
         [[ -z "$written" || ! -f "$written" ]] && continue
         child_exit=0
