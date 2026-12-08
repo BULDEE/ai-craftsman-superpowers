@@ -19,6 +19,13 @@ RUNTIME_PATHS=(
     .claude-plugin/plugin.json .claude-plugin/icon.png
     hooks skills agents knowledge packs bin mods rules schemas teams ci LICENSE
 )
+# What a directory install never runs, left out (CR-419): the pipeline's
+# provider adapters, which read GITLAB_TOKEN and BITBUCKET_TOKEN and reach a
+# pipeline from the repository, and the Grok installer, another host's. The
+# rest of ci/ stays: the factory's gate and the setup skill's baseline run
+# ci/craftsman-ci.sh, the session context sources ci/doctrine-export.sh, and
+# the ci skill copies ci/templates/.
+EXCLUDED_PATHS=(ci/adapters bin/craftsman-grok-install)
 README_SOURCE="docs/directory/README.md"
 MAX_FILES=512
 MAX_TEXT_BYTES=262144
@@ -32,7 +39,7 @@ build_tree() {
     local ref="$1" out="$2"
     [[ -d "$out" ]] || die_usage
     [[ -z "$(ls -A "$out")" ]] || { echo "directory-tree: $out is not empty" >&2; exit 2; }
-    git -C "$ROOT_DIR" archive "$ref" "${RUNTIME_PATHS[@]}" | tar -x -C "$out"
+    git -C "$ROOT_DIR" archive "$ref" "${RUNTIME_PATHS[@]}" "${EXCLUDED_PATHS[@]/#/:(exclude)}" | tar -x -C "$out"
     git -C "$ROOT_DIR" show "$ref:$README_SOURCE" > "$out/README.md"
     check_tree "$out"
 }

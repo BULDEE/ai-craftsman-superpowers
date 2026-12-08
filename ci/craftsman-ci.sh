@@ -105,6 +105,12 @@ if [[ "${1:-}" == "ci" ]]; then
         esac
     done
 
+    # A Claude directory install leaves the provider adapters out (CR-419):
+    # the pipeline runs this mode from a checkout of the repository.
+    if [[ ! -f "${SCRIPT_DIR}/adapters/adapter.sh" ]]; then
+        echo "craftsman-ci: the pipeline mode needs ci/adapters/, which this install does not carry. Run it from a checkout of https://github.com/BULDEE/ai-craftsman-superpowers, as ci/templates/ does." >&2
+        exit 2
+    fi
     source "${SCRIPT_DIR}/adapters/adapter.sh"
     # adapter_load sources the provider file but runs in a subshell when
     # captured via $(...), so we call it twice: once to get the name, then

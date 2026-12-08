@@ -29,7 +29,8 @@ Integrate Craftsman quality gates into your CI/CD pipeline.
 
 1. Read `.craft-config.yml` if it exists to pick up `strictness` and `stack` settings.
 2. Check for `composer.json` (PHP), `package.json` (Node.js), and `deptrac.yaml` to tailor the workflow.
-3. Copy `ci/templates/craftsman-quality-gate.yml` into `.github/workflows/craftsman-quality-gate.yml`.
+3. Copy the plugin's template, `"$(craftsman-path ci/templates/craftsman-quality-gate.yml)"`, into `.github/workflows/craftsman-quality-gate.yml`. The path is the plugin's, never the project's: `craftsman-path` prints it for this installation.
+   - If that file is absent, take the same template from the repository instead: https://github.com/BULDEE/ai-craftsman-superpowers/blob/main/ci/templates/craftsman-quality-gate.yml (the GitLab, Bitbucket and Jenkins templates sit beside it).
    - If `.github/workflows/` does not exist, create it.
    - If the file already exists, ask the user before overwriting.
 4. Confirm the export with a summary:
@@ -55,7 +56,7 @@ Check the following and report:
    - If yes: show `strictness` and `stack` from the embedded config, and the file's last modified date.
    - If no: suggest running `/craftsman:ci export`.
 
-2. **craftsman-ci CLI** - Does `ci/craftsman-ci.sh` exist and is it executable?
+2. **craftsman-ci CLI** - Does `"$(craftsman-path ci/craftsman-ci.sh)"` exist and is it executable? Its pipeline mode (`craftsman-ci ci`) also needs the provider adapters under `ci/adapters/`, which a plugin installed from the Claude directory does not carry: the pipeline runs it from a checkout of the repository, as the workflow template does.
 
 3. **Config file** - Does `.craft-config.yml` exist?
 
@@ -80,7 +81,7 @@ Run /craftsman:ci export to generate the workflow if missing.
 
 - Never modify `hooks/`, `agents/`, or `packs/` - CI is an additive integration layer.
 - The exported workflow uses the same rules as the hooks; they must never diverge.
-- If `ci/craftsman-ci.sh` is not present, warn the user - the workflow depends on it.
+- If `"$(craftsman-path ci/craftsman-ci.sh)"` is not present, warn the user: the workflow depends on it.
 - All shell commands use `|| true` for optional tools (PHPStan, ESLint, deptrac) so the workflow degrades gracefully.
 
 ## Cross-Harness Doctrine Export
