@@ -835,14 +835,22 @@ class LinearHandler(BaseHTTPRequestHandler):
                 'issueAddLabel': {'success': True}, 'issueRemoveLabel': {'success': True}}
 
     def mutate(self, query: str, variables: dict) -> None:
-        issue = LinearHandler.issue
-        held = issue['labels']['nodes']
-        if 'commentCreate' in query:
-            issue['comments']['nodes'].append(linear_comment('Operator', variables['input']['body']))
-        if 'issueAddLabel' in query:
-            held.append({'id': variables['label'], 'name': variables['label'].replace('label-', '', 1)})
-        if 'issueRemoveLabel' in query:
-            issue['labels']['nodes'] = [entry for entry in held if entry['id'] != variables['label']]
+        changes = (('commentCreate', self.commented), ('issueAddLabel', self.labelled),
+                   ('issueRemoveLabel', self.unlabelled))
+        for operation, change in changes:
+            if operation in query:
+                change(variables)
+
+    def commented(self, variables: dict) -> None:
+        LinearHandler.issue['comments']['nodes'].append(linear_comment('Operator', variables['input']['body']))
+
+    def labelled(self, variables: dict) -> None:
+        name = variables['label'].replace('label-', '', 1)
+        LinearHandler.issue['labels']['nodes'].append({'id': variables['label'], 'name': name})
+
+    def unlabelled(self, variables: dict) -> None:
+        held = LinearHandler.issue['labels']['nodes']
+        LinearHandler.issue['labels']['nodes'] = [entry for entry in held if entry['id'] != variables['label']]
 
     def listed(self, issue_filter: dict) -> list:
         issue = LinearHandler.issue
@@ -854,19 +862,19 @@ class LinearHandler(BaseHTTPRequestHandler):
         return
 
 
-def serve_linear(case: unittest.TestCase) -> None:
+def serve_linear(test: unittest.TestCase) -> None:
     """A fresh stand-in Linear issue behind a local server, and the environment that points at it."""
     LinearHandler.calls = []
     LinearHandler.issue = linear_issue()
     server = HTTPServer(('127.0.0.1', 0), LinearHandler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    case.addCleanup(server.server_close)
-    case.addCleanup(server.shutdown)
+    test.addCleanup(server.server_close)
+    test.addCleanup(server.shutdown)
     patcher = mock.patch.dict(os.environ, {
         'CRAFTSMAN_FACTORY_LINEAR_URL': f'http://127.0.0.1:{server.server_port}/graphql',
         'LINEAR_API_KEY': 'test-key'})
     patcher.start()
-    case.addCleanup(patcher.stop)
+    test.addCleanup(patcher.stop)
 
 
 def build_queue(repo: Path, queue: dict) -> object:
@@ -1064,7 +1072,7 @@ class GithubDriver:
     """The `gh` stand-in, holding one labelled issue with a comment from a stranger."""
     ref, closes, references = '1', 'Closes #1', 'Part of #1'
 
-    def __init__(self, case: unittest.TestCase, repo: Path) -> None:
+    def __init__(self, test: unittest.TestCase, repo: Path) -> None:
         self.repo = repo
         self.queue = {'kind': 'github'}
         comments = [{'author': {'login': login}, 'body': body, 'createdAt': '2026-01-01T00:00:00Z'}
@@ -1077,7 +1085,7 @@ class GithubDriver:
         patcher = mock.patch.dict(os.environ, {'PATH': f'{FAKE_GH}:{os.environ.get("PATH", os.defpath)}',
                                                'FAKE_GH_STATE': str(state)})
         patcher.start()
-        case.addCleanup(patcher.stop)
+        test.addCleanup(patcher.stop)
 
     def deliver(self) -> None:
         return
@@ -1087,17 +1095,17 @@ class LinearDriver(GithubDriver):
     """The stateful stand-in Linear endpoint."""
     ref, closes, references = 'LIN-1', 'Fixes LIN-1', 'Part of LIN-1'
 
-    def __init__(self, case: unittest.TestCase, repo: Path) -> None:
+    def __init__(self, test: unittest.TestCase, repo: Path) -> None:
         self.repo = repo
         self.queue = {'kind': 'linear', 'linear': {'team': 'ENG'}}
-        serve_linear(case)
+        serve_linear(test)
 
 
 class CourierDriver:
     """Inbox fixture files, and the test playing `factory-fetch` on the outbox."""
     name = ''
 
-    def __init__(self, case: unittest.TestCase, repo: Path) -> None:
+    def __init__(self, test: unittest.TestCase, repo: Path) -> None:
         self.repo = repo
         self.state = repo / '.craftsman-factory'
         shutil.copytree(str(COURIER_FIXTURES / self.name), str(self.state / 'inbox'))
@@ -1111,13 +1119,20 @@ class CourierDriver:
     def apply(self, action: dict) -> None:
         target = self.state / 'inbox' / f'{action["ref"]}.json'
         issue = json.loads(target.read_text())
-        operator = json.loads((self.state / 'inbox' / 'operator.json').read_text())['name']
-        if action['action'] == 'comment':
-            issue['comments'].append({'author': operator, 'body': action['body'], 'created': '2099-01-01T00:00:00Z'})
-        kept = [label for label in issue['labels'] if label != action.get('label')]
-        if action['action'] != 'comment':
-            issue['labels'] = kept + ([action['label']] if action['action'] == 'add_label' else [])
+        played = {'comment': self.commented, 'add_label': self.labelled, 'remove_label': self.unlabelled}
+        played[action['action']](issue, action)
         target.write_text(json.dumps(issue))
+
+    def commented(self, issue: dict, action: dict) -> None:
+        operator = json.loads((self.state / 'inbox' / 'operator.json').read_text())['name']
+        issue['comments'].append({'author': operator, 'body': action['body'], 'created': '2099-01-01T00:00:00Z'})
+
+    def labelled(self, issue: dict, action: dict) -> None:
+        self.unlabelled(issue, action)
+        issue['labels'].append(action['label'])
+
+    def unlabelled(self, issue: dict, action: dict) -> None:
+        issue['labels'] = [label for label in issue['labels'] if label != action['label']]
 
 
 class LinearMcpDriver(CourierDriver):
