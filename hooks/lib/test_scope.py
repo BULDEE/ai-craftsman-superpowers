@@ -5,8 +5,9 @@
     test_scope.py pass <state file> <runner invocation>
 
 The runner invocation is the command with its launcher removed (`php`,
-`npx`, `poetry run`), which post-bash-test-verify.sh strips with the same
-pattern that recognised the runner.
+`poetry run`, whatever a pack declares under `test_launchers`), which
+post-bash-test-verify.sh strips with the same pattern that recognised the
+runner.
 
 `fail` records the run. `pass` clears every red run it covers, grants the
 evidence when none is left, and otherwise prints the commands of the red

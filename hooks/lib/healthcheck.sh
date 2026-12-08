@@ -131,7 +131,7 @@ hc_check_superpowers() {
     if [[ -n "$sp_dir" ]]; then
         local version="unknown"
         if [[ -f "${sp_dir}/plugin.json" ]]; then
-            version=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1])).get('version','?'))" "${sp_dir}/plugin.json" 2>/dev/null || echo "?")
+            version=$(jq -r '.version // "?"' "${sp_dir}/plugin.json" 2>/dev/null || echo "?")
         fi
         _hc_record "superpowers" "ok" "v${version} - synergy active"
     else
@@ -509,7 +509,7 @@ _hc_installed_servers() {
 }
 
 hc_check_lsp() {
-    local found hints=""
+    local found servers
     found=$(_hc_installed_servers)
     if [[ -n "$found" ]]; then
         _hc_record "lsp" "ok" "level-1.5 active:${found}"
@@ -517,8 +517,8 @@ hc_check_lsp() {
         # The servers come from the packs' `lsp` capability, so a pack added
         # later names its own; the plugin side is Claude Code's official LSP
         # plugin for that server.
-        hints="none found on this process's PATH nor in the usual user install locations - Level 1.5 inactive; install one of the language servers the packs declare ($(lang_all_known_capability lsp 2>/dev/null | tr '\n' ' ' | sed 's/ $//')) plus the official Claude Code LSP plugin for it"
-        _hc_record "lsp" "warn" "$hints"
+        servers=$(lang_all_known_capability lsp 2>/dev/null | tr '\n' ' ')
+        _hc_record "lsp" "warn" "none found on this process's PATH nor in the usual user install locations - Level 1.5 inactive; install one of the language servers the packs declare (${servers% }) plus the official Claude Code LSP plugin for it"
     fi
 }
 

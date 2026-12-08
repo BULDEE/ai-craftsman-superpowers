@@ -118,9 +118,11 @@ For PHP projects, attempt in order (skip if tool not found):
 3. `vendor/bin/php-cs-fixer fix --dry-run` - Code style
 
 For Node projects, attempt in order:
-1. `npm test` or `npx vitest run` - Tests
-2. `npx tsc --noEmit` - Type checking
-3. `npm run lint` or `npx eslint .` - Linting
+1. `npm test` or `node_modules/.bin/vitest run` - Tests
+2. `node_modules/.bin/tsc --noEmit` - Type checking
+3. `npm run lint` or `node_modules/.bin/eslint .` - Linting
+
+Run the copy installed in the project, never one a launcher would download.
 
 **Run each command via Bash tool and capture ACTUAL output as evidence.**
 Do NOT claim "tests pass" without showing the output.
@@ -193,7 +195,7 @@ npm run lint && npm run typecheck && npm test
 npm test
 npm run test:coverage
 npm run typecheck
-npx tsc --noEmit
+node_modules/.bin/tsc --noEmit
 npm run lint
 npm run build
 ```
