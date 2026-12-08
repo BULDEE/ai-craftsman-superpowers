@@ -18,7 +18,7 @@ effort: high
 This review runs in the main session, so the brief is whatever the user just
 said, plus anything they attached. Screenshots, stack traces and pasted logs are
 evidence: read them before the diff. Only when the user gave no brief at all do
-you fall back to the injected diff, and then you say which scope you picked in
+you fall back to the collected diff, and then you say which scope you picked in
 the first line of the report.
 
 This skill used to run in a forked subagent (ADR-0011), which cost it both the
@@ -28,22 +28,19 @@ See ADR-0028. Do not reintroduce `context: fork` here.
 
 ## Live Context
 
-The five lines below are filled in by Claude Code before this skill loads
-(its `!`command`` extension). On any other host they are literal text, and a
-review that treats them as data reviews nothing. So, first step everywhere:
-run `craftsman-context review` in the project directory (on the plugin's PATH
-under Claude Code; elsewhere `bash <plugin root>/bin/craftsman-context review`,
-the plugin root being two directories above this file) and read its output.
-It collects the same five sources from this installation's own helpers and
-marks each `available`, `empty`, `missing` or `failed` with the revision it
-describes. A source marked missing or failed is named as absent in the
-report; it is never assumed.
+First step, on every host: run `craftsman-context review` in the project
+directory (on the plugin's PATH under Claude Code, elsewhere
+`bash <plugin root>/bin/craftsman-context review`, the plugin root being two
+directories above this file) and read its output before anything else. It
+collects five sources from this installation's own helpers: the codemap, the
+working tree diff, the changed hunks, the recent commits and the 7-day
+violation history. It marks each `available`, `empty`, `missing` or `failed`
+with the revision it describes. A source marked missing or failed is named as
+absent in the report, never assumed.
 
-- Codemap: !`bash ~/.claude/craftsman-codemap.sh 2>/dev/null | head -40 || echo "codemap unavailable"`
-- Working tree diff: !`git rev-parse --git-dir >/dev/null 2>&1 && git diff HEAD --stat 2>/dev/null | tail -30 || echo "no git context available"`
-- Changed hunks: !`git rev-parse --git-dir >/dev/null 2>&1 && git diff HEAD 2>/dev/null | head -400 || echo "no git context available"`
-- Recent commits: !`git rev-parse --git-dir >/dev/null 2>&1 && git log --oneline -10 2>/dev/null || echo "no git context available"`
-- Top violations (7 days): !`sqlite3 "${CLAUDE_PLUGIN_DATA:-$HOME/.claude/plugins/data/craftsman}/metrics.db" "SELECT rule, COUNT(*) FROM violations WHERE timestamp > datetime('now', '-7 days') GROUP BY rule ORDER BY 2 DESC LIMIT 5;" 2>/dev/null || echo "no metrics yet"`
+The skill holds no shell line of its own: the Claude directory accepts inline
+shell only from Verified organizations, and the collector gives every host the
+same five sources (CR-422).
 
 You are a **Senior Tech Lead** performing architecture review. Your job is NOT to list issues - it's to **CHALLENGE decisions** and **IMPROVE the codebase**.
 
@@ -114,13 +111,13 @@ Create tickets for later:
 
 ## Violation History
 
-The 7-day violation history is already inlined in the Live Context section above. Weight the review toward those recurring rules.
+The 7-day violation history is in the collector's output (Live Context above). Weight the review toward those recurring rules.
 
 ### Review Process
 
-1. **Fix the scope first** - the user's brief, else the injected diff. Name it.
+1. **Fix the scope first** - the user's brief, else the collected diff. Name it.
 2. **Read what the scope names**, not the repository. The codemap and the diff
-   are already injected above; re-reading the tree to rediscover them is the
+   are already in the collector's output. Re-reading the tree to rediscover them is the
    single most common way this review runs out of budget before it concludes.
 3. **Blast radius**: for every signature, return value or public behaviour the
    scope changes, grep its callers outside the diff and read them. A review
