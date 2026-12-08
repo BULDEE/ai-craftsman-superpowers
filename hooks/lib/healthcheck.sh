@@ -553,13 +553,24 @@ _hc_lookup_path() {
     printf '%s' "${PATH}:${HOME}/.local/bin:/opt/homebrew/bin:/usr/local/bin:${HOME}/.cargo/bin:${HOME}/go/bin:${HOME}/.composer/vendor/bin"
 }
 
+# Each folder of the lookup path is read in turn: a PATH set for one command
+# is a command the Claude directory cannot check (CR-422).
+_hc_on_lookup_path() { # <program> <lookup path>: an executable of that name in one of its folders
+    local folder folders
+    IFS=: read -r -a folders <<< "$2"
+    for folder in ${folders[@]+"${folders[@]}"}; do
+        [[ -n "$folder" && -f "$folder/$1" && -x "$folder/$1" ]] && return 0
+    done
+    return 1
+}
+
 _hc_installed_servers() {
     local language server lookup
     lookup=$(_hc_lookup_path)
     while IFS= read -r language; do
         server=$(lang_capability "$language" lsp 2>/dev/null)
         [[ -z "$server" ]] && continue
-        PATH="$lookup" command -v "$server" >/dev/null 2>&1 && printf ' %s(%s)' "$server" "$language"
+        _hc_on_lookup_path "$server" "$lookup" && printf ' %s(%s)' "$server" "$language"
     done <<< "$(lang_known_registered 2>/dev/null)"
 }
 
