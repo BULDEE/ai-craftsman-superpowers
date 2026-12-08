@@ -61,8 +61,8 @@ languages:                             # REQUIRED for a language pack
     conventional_names:                # OPTIONAL: names every file may declare, never
       - 'main'                         # reported (see On conventional_names)
       - 'test_.*'
-    fixers: ["MYPACK001=hooks/fix-mypack001.sh"] # OPTIONAL: rewrites a write whose one
-                                       # blocking finding is the rule (see On fixers)
+    fixers: ["MYPACK001=hooks/fix-mypack001.sh"] # OPTIONAL: tells the model how to fix a
+                                       # write whose one blocking finding is the rule (see On fixers)
     quality_tooling:                   # OPTIONAL: <needle>|<label>|<report command>
       - 'mylint|MyLint|mylint --json'  # block sequences only (see On quality_tooling...)
     quality_suggestions:               # OPTIONAL: <label>|<install>
@@ -360,7 +360,7 @@ unless one of its `quality_configs` files is present at the root.
 
 ### On `fixers`
 
-A fixer turns a refusal into a corrected write. Each entry is
+A fixer turns a refusal into a fix the model can apply. Each entry is
 `<RULE>=<script>`, the script a path inside your pack (`hooks/fix-x.sh`).
 `lang_registry.py` refuses, by name, an entry with no `=`, no rule, no script,
 an absolute path or a `..` component. The symfony pack ships one:
@@ -379,17 +379,21 @@ The contract:
 2. On exit 0 the fixer prints one line holding the sentence for the model,
    then the fixed content on the following lines. Any non-zero exit declines.
 3. The fixed content is judged again, by your validators and the project's
-   rules, as the would-be file. The fix is accepted only when that judgement
-   finds nothing at all, the original rule included. The hook then allows the
-   write with `updatedInput` carrying the fixed content and the sentence as
-   `additionalContext`. Nothing reaches `metrics.db`.
+   rules, as the would-be file. The fix is offered only when that judgement
+   finds nothing at all, the original rule included. The write is still
+   refused, recorded like any refusal, and the reason carries the sentence.
+   The hook never allows the write and never rewrites its input (CR-419):
+   that would skip the user's own permission prompt, and the Claude plugin
+   directory refuses a hook that grants a permission or changes a tool's
+   input. The fixed content itself goes nowhere.
 4. Fail-closed: a fixer that is missing, declines, prints no sentence or no
-   content, or leaves any finding ends in the ordinary refusal, with the
+   content, or leaves any finding offers nothing. The refusal names the
    original finding and every new one.
 
 Decline rather than guess: the PHP001 fixer exits 1 unless the first line is
-the `<?php` tag. Write the sentence for the model that wrote the file, so it
-does the fix itself next time.
+the `<?php` tag. Write the sentence as an instruction to the model that wrote
+the file: it makes the fix in its next write, so the sentence says what to
+change, never that something was changed.
 
 ### On `metrics_dialect`
 

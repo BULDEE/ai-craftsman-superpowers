@@ -255,6 +255,7 @@
 {"complexity":4,"ignores":0,"instrument":3,"max_fn_lines":17,"path":"scripts/ci-gates.sh","reason":"new in CR-363/CR-364"},
 {"complexity":5,"ignores":0,"instrument":3,"max_fn_lines":22,"path":"scripts/codex-trust-drift.py","reason":"new file (CR-320): refuses a hooks.json position Codex trusted at the last tag whose definition changed unannounced"},
 {"complexity":5,"ignores":0,"instrument":3,"max_fn_lines":22,"path":"scripts/consolidate-metrics.sh"},
+{"complexity":4,"ignores":0,"instrument":3,"max_fn_lines":12,"path":"scripts/directory-tree.sh"},
 {"complexity":1,"ignores":0,"instrument":3,"max_fn_lines":8,"path":"scripts/export-hermes-skills.sh","reason":"Preserve the Hermes skill export when native helpers introduce a quoted plugin path"},
 {"complexity":7,"ignores":0,"instrument":3,"max_fn_lines":25,"path":"scripts/native-manifests.py","reason":"Use the measured Codex native hook format and reject portable shadowing with RED/GREEN controls"},
 {"complexity":1,"ignores":0,"instrument":3,"max_fn_lines":7,"path":"scripts/release-build.sh"},
@@ -355,7 +356,7 @@
 {"complexity":4,"ignores":0,"instrument":3,"max_fn_lines":23,"path":"tests/core/test-okf-knowledge.sh","reason":"red team G3: one assertion, pack doctrine reached through the core bundle path"},
 {"complexity":1,"ignores":1,"instrument":3,"max_fn_lines":31,"path":"tests/core/test-pack-loader.sh","reason":"Ship native pack agents before host discovery and enforce ordinary-copy integrity with RED/GREEN regressions"},
 {"complexity":2,"ignores":0,"instrument":3,"max_fn_lines":9,"path":"tests/core/test-php-one-verdict.sh","reason":"new file (CR-314): one PHP write, one verdict, the auto-fix judged as it lands"},
-{"complexity":4,"ignores":0,"instrument":3,"max_fn_lines":10,"path":"tests/core/test-php001-autofix.sh","reason":"CR-226: PHP001 auto-fix judged by php -l"},
+{"complexity":3,"ignores":0,"instrument":3,"max_fn_lines":10,"path":"tests/core/test-php001-autofix.sh","reason":"CR-226: PHP001 auto-fix judged by php -l"},
 {"complexity":3,"ignores":0,"instrument":3,"max_fn_lines":11,"path":"tests/core/test-precedence.sh","reason":"CR-172: analyser coverage travels as a record in the result, errcheck under sa_timeout, witnesses in the Go, Rust and precedence suites"},
 {"complexity":2,"ignores":0,"instrument":3,"max_fn_lines":4,"path":"tests/core/test-preexisting-findings.sh","reason":"new file (CR-306): an edit is refused for what it brings, not for what the file already held"},
 {"complexity":0,"ignores":0,"instrument":3,"max_fn_lines":5,"path":"tests/core/test-pyyaml-dependents.sh"},
@@ -433,6 +434,7 @@
 {"complexity":2,"ignores":0,"instrument":3,"max_fn_lines":15,"path":"tests/lib/yaml-parity.sh"},
 {"complexity":12,"ignores":0,"instrument":3,"max_fn_lines":30,"path":"tests/meta/test-ci-gate.sh","reason":"new file (CR-305): the CI summary gates every job of ci.yml"},
 {"complexity":5,"ignores":0,"instrument":3,"max_fn_lines":13,"path":"tests/meta/test-ci-gates.sh","reason":"CR-417: ruff and ShellCheck release checks replayed, with missing-tool and repository-run helpers"},
+{"complexity":3,"ignores":0,"instrument":3,"max_fn_lines":9,"path":"tests/meta/test-directory-tree.sh"},
 {"complexity":3,"ignores":0,"instrument":3,"max_fn_lines":1,"path":"tests/meta/test-fresh-install.sh","reason":"Ship native pack agents before host discovery and enforce ordinary-copy integrity with RED/GREEN regressions"},
 {"complexity":0,"ignores":0,"instrument":3,"max_fn_lines":6,"path":"tests/meta/test-haiku-canary.sh","reason":"new in CR-363/CR-364"},
 {"complexity":6,"ignores":0,"instrument":3,"max_fn_lines":85,"path":"tests/meta/test-native-manifests.sh","reason":"4.12.0: host facts read from hooks/host-capabilities.json (gate_file, gate_export), codex-hooks refused, symlinked gates refused, first write honours the umask, Grok installer reads grok plugin list --json"},
@@ -460,6 +462,6 @@
 {"complexity":1,"ignores":0,"instrument":3,"max_fn_lines":7,"path":"tests/perf/latency-verdict.sh"},
 {"complexity":2,"ignores":0,"instrument":3,"max_fn_lines":22,"path":"tests/perf/test-hook-latency.sh","reason":"CR-179: Darwin ceilings set from thirty macOS runner readings, guarded against masking a 50 percent regression"},
 {"complexity":3,"ignores":0,"instrument":3,"max_fn_lines":13,"path":"tests/perf/test-latency-verdict.sh"},
-{"complexity":55,"ignores":1,"instrument":3,"max_fn_lines":127,"path":"tests/run-tests.sh","reason":"one branch per registered suite: the base already measured 54 unrecorded, CR-409 registers the PyYAML dependents suite"},
+{"complexity":56,"ignores":1,"instrument":3,"max_fn_lines":127,"path":"tests/run-tests.sh","reason":"one branch per registered suite: the base already measured 54 unrecorded, CR-409 registers the PyYAML dependents suite, CR-419 the directory tree suite"},
 {"complexity":0,"ignores":0,"instrument":3,"max_fn_lines":5,"path":"tests/templates/test-templates.sh"}
 ]

@@ -304,26 +304,31 @@ local_should_block=false
 [[ -n "$BLOCKING_RULES" ]] && local_should_block=true
 
 # =============================================================================
-# A pack's fixer (ADR-0018, CR-114): a write whose one finding blocks, on a rule
-# the file's language declares a fixer for (`fixers:` in pack.yml), is
-# rewritten by that fixer and handed back through updatedInput instead of
-# refused. The model is told through additionalContext, in the fixer's own
-# sentence. Nothing reaches metrics.db: this branch exits before the refusal is
-# recorded, so the correction learning loop never sees an auto-fixed finding
-# (CR-304). Only when the rule would have blocked: a directory that demoted it
-# asked not to be policed on it, and a fix nobody asked for is policing.
+# A pack's fixer (ADR-0018, CR-114, CR-419): a write whose one finding blocks,
+# on a rule the file's language declares a fixer for (`fixers:` in pack.yml),
+# is refused like any other, and the refusal carries the fixer's sentence so
+# the model makes the fix itself in its next write. The hook never approves a
+# call and never rewrites its input: approving one skipped the user's own
+# permission prompt for that write, and the Claude plugin directory refuses a
+# hook that grants a permission or changes a tool's input (CR-419). Being an
+# ordinary refusal, it is recorded like one, so the correction learning loop
+# sees the finding and the write that answers it. Only when the rule would
+# have blocked: a directory that demoted it asked not to be policed on it.
 #
-# Fail-closed (ADR-0029): a fixer that is missing, declines (any non-zero
-# exit), prints no sentence or no content, or leaves any finding at all in what
-# it returns, ends in the refusal below with the original finding. The fixer
-# runs as a subprocess, never sourced, so its exit code is its verdict and it
-# cannot touch this hook's state.
+# Offered only when verified (ADR-0029): the fixer's content is judged as the
+# would-be file, and the sentence is offered only when that judgement finds
+# nothing at all. A fixer that is missing, declines (any non-zero exit), prints
+# no sentence or no content, or leaves any finding in what it returns offers
+# nothing, and the refusal names the original finding and every new one. The
+# fixer runs as a subprocess, never sourced, so its exit code is its verdict
+# and it cannot touch this hook's state.
 # =============================================================================
 
 FIX_SENTENCE=""
 FIX_CONTENT=""
+FIX_ADVICE=""
 # A call that carries the whole file is a write, whatever the host names it
-# (Write, write_file, Grok's `write`); the fixer rewrites `content` in place.
+# (Write, write_file, Grok's `write`); the fixer reads its `content`.
 # Contract: the content on stdin; on exit 0, one sentence line, then the fixed
 # content. A non-zero exit is captured here, never left to the ERR trap: a
 # fixer that declines is a refusal, not a gate that could not run.
@@ -351,11 +356,14 @@ _split_fix_output() {
 # again is counted here, where _pre_emit records it before its de-duplication.
 # The judging loop's last read emptied MIRROR_REL, and _pre_emit keys every
 # finding by it: restored from the one mirror file, so the original rule found
-# again is the same finding and a new one names its file.
+# again is the same finding and a new one names its file. The content is laid
+# down by the mirror helper, which writes only inside the mirror and refuses
+# any other path (CR-419): a refusal is a fix that was not judged, so not clean.
 _fix_judged_clean() {
     local seen_before="$_SEEN_FINDINGS"
     MIRROR_REL="${MIRROR_FILE#"$MIRROR"/}"
-    printf '%s' "$FIX_CONTENT" > "$MIRROR_FILE"
+    printf '%s' "$FIX_CONTENT" | python3 "${SCRIPT_DIR}/lib/write_mirror.py" --rewrite "$MIRROR" "$MIRROR_REL" 2>/dev/null \
+        || return 1
     FILE_PATH="$MIRROR_FILE"
     pack_dispatch_file "$MIRROR_FILE"
     rules_check_custom "$MIRROR_FILE" "$LANG_ID"
@@ -363,16 +371,7 @@ _fix_judged_clean() {
     [[ "$_SEEN_FINDINGS" == "$seen_before" ]]
 }
 if [[ $VIOLATION_COUNT -eq 1 && "$local_should_block" == true ]] && _run_fixer && _fix_judged_clean; then
-    echo "$INPUT" | jq --arg content "$FIX_CONTENT" --arg sentence "$FIX_SENTENCE" \
-    '{
-        hookSpecificOutput: {
-            hookEventName: "PreToolUse",
-            permissionDecision: "allow",
-            updatedInput: (.tool_input | .content = $content),
-            additionalContext: $sentence
-        }
-    }'
-    exit 0
+    FIX_ADVICE="Fix checked by the gate: ${FIX_SENTENCE}"
 fi
 
 # =============================================================================
@@ -451,6 +450,7 @@ if [[ $VIOLATION_COUNT -gt 0 ]]; then
         done <<< "$(echo -e "$VIOLATIONS")"
         MARKER_ADVICE=$(rule_marker_advice "$(echo -e "$VIOLATIONS")")
         echo "Fix these before writing." >&2
+        [[ -n "$FIX_ADVICE" ]] && echo "$FIX_ADVICE" >&2
         echo "$MARKER_ADVICE" >&2
 
         # Structured JSON on stdout. Exit 2 is the refusal on every host; the
@@ -459,13 +459,16 @@ if [[ $VIOLATION_COUNT -gt 0 ]]; then
         # the whole verdict.
         jq -n --arg v "$(echo -e "$VIOLATIONS")" \
                --arg c "$VIOLATION_COUNT" \
+               --arg f "$FIX_ADVICE" \
                --arg a "$MARKER_ADVICE" \
-        '{
+        '("BLOCKED before write: " + $c + " violation(s):\n" + $v + "\nFix the code before writing.\n"
+          + (if $f == "" then "" else $f + "\n" end) + $a) as $why
+         | {
             hookSpecificOutput: {
                 hookEventName: "PreToolUse",
                 permissionDecision: "deny",
-                permissionDecisionReason: ("BLOCKED before write: " + $c + " violation(s):\n" + $v + "\nFix the code before writing.\n" + $a),
-                additionalContext: ("BLOCKED before write: " + $c + " violation(s):\n" + $v + "\nFix the code before writing.\n" + $a)
+                permissionDecisionReason: $why,
+                additionalContext: $why
             }
         }'
         exit 2

@@ -3,9 +3,13 @@
 # CR-114: a pack declares the fixer of a rule, the pre-write gate runs it.
 #
 # The gate knows no language and no rule: a Write whose one blocking finding
-# has a fixer for the file's language is rewritten by that fixer, re-judged,
-# and handed back as updatedInput. Everything else is the original refusal
-# (ADR-0029: a fixer that declines, errors or fixes nothing is not a pass).
+# has a fixer for the file's language is refused like any other, and once the
+# fixer's content judges clean, the refusal carries the fixer's sentence so
+# the model makes the fix itself. Never an allow, never a rewritten input
+# (CR-419): the Claude plugin directory refuses a hook that grants a
+# permission or changes a tool's input, and an allow skipped the user's own
+# permission prompt. A fixer that declines, errors or fixes nothing offers
+# nothing (ADR-0029).
 #
 # The subject is a scratch pack in a temp dir, language `zed`, loaded as an
 # external pack. Its validator emits ZED001 when the file lacks the line
@@ -28,8 +32,8 @@ BASE=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-write-fixers.XXXXXX")
 BASE=$(cd "$BASE" && pwd -P)
 trap 'rm -rf "$BASE"' EXIT
 
-SENTENCE="ZED001 auto-fixed: zed-ok appended."
-FIXED_BY_APPEND='printf "%s\n" "ZED001 auto-fixed: zed-ok appended."; cat; printf "\nzed-ok"'
+SENTENCE="ZED001: append the line zed-ok."
+FIXED_BY_APPEND='printf "%s\n" "ZED001: append the line zed-ok."; cat; printf "\nzed-ok"'
 
 # make_case <name> <fixers line or empty> <fixer body or empty>: a pack, a
 # HOME that loads it, a data dir and a git work dir, all under BASE/<name>.
@@ -107,9 +111,13 @@ _write_main() { # <case> <content>
 
 _field() { printf '%s' "$OUT" | jq -r "$1 // empty" 2>/dev/null; }
 _ran() { [[ -f "$BASE/$1/pack/fixer-ran" ]]; }
+_recorded() { # <case> <rule>: the blocking findings metrics.db holds for the rule
+    python3 "$ROOT_DIR/hooks/lib/metrics-query.py" --raw "$BASE/$1/data/metrics.db" \
+        "SELECT COUNT(*) FROM violations WHERE rule='$2' AND blocked=1" 2>/dev/null
+}
 
 echo ""
-echo "--- A pack's fixer rewrites a write (CR-114) ---"
+echo "--- A pack's fixer is offered with the refusal (CR-114, CR-419) ---"
 
 # Criterion 6, the control: the pack is loaded and ZED001 blocks.
 make_case control "" ""
@@ -121,21 +129,29 @@ else
     log_fail "control: the scratch pack does not block" "rc=$RC out=$OUT err=$ERR"
 fi
 
-# Criterion 5: the declared fixer runs, and its result is the write.
+# Criterion 5: the declared fixer runs, its content judges clean, and the
+# write is refused with its sentence: the model writes the fix, the gate
+# never does. Recorded like any refusal, so the correction learning sees it.
 make_case fixed "$FIXERS_LINE" "$FIXED_BY_APPEND"
 _write_main fixed $'zed\n'
-content=$(_field .hookSpecificOutput.updatedInput.content)
-if [[ "$RC" -eq 0 && "$content" == *zed-ok && "$(_field .hookSpecificOutput.additionalContext)" == "$SENTENCE" \
-    && "$(_field .hookSpecificOutput.permissionDecision)" == "allow" ]] && _ran fixed; then
-    log_pass "a declared fixer runs, its content is the write and its sentence the context"
+reason=$(_field .hookSpecificOutput.permissionDecisionReason)
+if [[ "$RC" -eq 2 && "$(_field .hookSpecificOutput.permissionDecision)" == "deny" \
+    && "$reason" == *ZED001* && "$reason" == *"$SENTENCE"* \
+    && "$(_field .hookSpecificOutput.additionalContext)" == *"$SENTENCE"* && "$ERR" == *"$SENTENCE"* \
+    && -z "$(_field .hookSpecificOutput.updatedInput)" ]] && _ran fixed; then
+    log_pass "a declared fixer runs, and the refusal carries its sentence, with no rewritten input"
 else
     log_fail "declared fixer" "rc=$RC ran=$(_ran fixed && echo yes || echo no) out=$OUT err=$ERR"
 fi
+recorded=$(_recorded fixed ZED001)
+[[ "$recorded" == "1" ]] && log_pass "the refusal a fixer answers is recorded as one blocking ZED001 finding" \
+    || log_fail "the refusal a fixer answers is recorded" "rows: ${recorded:-none}"
 
-# _expect_refused <case> <label>: refused with ZED001, nothing rewritten, no crash message.
+# _expect_refused <case> <label>: refused with ZED001, no fix offered, no crash
+# message. Nothing is rewritten either: no hook can, as the scan below holds.
 _expect_refused() {
     if [[ "$RC" -eq 2 && "$(_field .hookSpecificOutput.permissionDecisionReason)" == *ZED001* \
-        && -z "$(_field .hookSpecificOutput.updatedInput)" && "$ERR" != *"could not run"* ]]; then
+        && "$(_field .hookSpecificOutput.permissionDecisionReason)" != *"Fix checked"* && "$ERR" != *"could not run"* ]]; then
         log_pass "$2"
     else
         log_fail "$2" "rc=$RC out=$OUT err=$ERR"
@@ -164,7 +180,7 @@ _expect_refused unchanged "a fixer whose content still breaks ZED001 leaves the 
 make_case new_finding "$FIXERS_LINE" 'printf "%s\n" "fixed"; cat; printf "\nzed-ok\nzed-bad"'
 _write_main new_finding $'zed\n'
 reason=$(_field .hookSpecificOutput.permissionDecisionReason)
-if [[ "$RC" -eq 2 && "$reason" == *ZED001* && "$reason" == *ZED002* && -z "$(_field .hookSpecificOutput.updatedInput)" ]]; then
+if [[ "$RC" -eq 2 && "$reason" == *ZED001* && "$reason" == *ZED002* && "$reason" != *"Fix checked"* ]]; then
     log_pass "a fixer that brings a new finding is refused with the original and the new one"
 else
     log_fail "new finding after the fix" "rc=$RC out=$OUT"
@@ -183,6 +199,18 @@ if [[ "$RC" -eq 2 && "$(_field .hookSpecificOutput.permissionDecisionReason)" ==
     log_pass "an Edit is never handed to a fixer: ZED001 refuses it"
 else
     log_fail "Edit and fixer" "rc=$RC ran=$(_ran edit && echo yes || echo no) out=$OUT"
+fi
+
+# No hook approves a call or rewrites its input (CR-419). The Claude plugin
+# directory refuses a hook that does (HOOK_GRANTS_PERMISSION): a hook denies a
+# call or leaves the decision to the host's own permission flow. Comment lines
+# are skipped, code and data files under hooks/ are not.
+GRANTS=$(grep -rnE 'updatedInput|updated_input|permissionDecision"?[[:space:]]*[:=][[:space:]]*"?allow' "$ROOT_DIR/hooks" \
+    | grep -vE '^[^:]+:[0-9]+:[[:space:]]*#' || true)
+if [[ -z "$GRANTS" ]]; then
+    log_pass "no file under hooks/ emits an allow decision or a rewritten input"
+else
+    log_fail "a hook approves or rewrites a call" "$(printf '%s' "$GRANTS" | head -3 | sed "s|$ROOT_DIR/||")"
 fi
 
 test_summary

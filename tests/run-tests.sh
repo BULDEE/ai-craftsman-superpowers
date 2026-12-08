@@ -506,8 +506,8 @@ test_agent_hooks() {
     log_info "Testing agent hook gates (functional)"
 
     run_subtest "Agent hook gate tests pass" "$SCRIPT_DIR/core/test-agent-hooks.sh" || true
-    run_subtest "PHP001 auto-fix keeps the declare first" "$SCRIPT_DIR/core/test-php001-autofix.sh" || true
-    run_subtest "A pack's fixer rewrites a write, and fails closed" "$SCRIPT_DIR/core/test-write-fixers.sh" || true
+    run_subtest "PHP001 fix offered with the refusal keeps the declare first" "$SCRIPT_DIR/core/test-php001-autofix.sh" || true
+    run_subtest "A pack's fixer is offered with the refusal, never applied, and fails closed" "$SCRIPT_DIR/core/test-write-fixers.sh" || true
     run_subtest "One PHP write, one verdict" "$SCRIPT_DIR/core/test-php-one-verdict.sh" || true
 }
 
@@ -780,6 +780,7 @@ test_session_metrics() {
     run_subtest "The eval entry point builds its call without a model" "$SCRIPT_DIR/meta/test-run-evals.sh" || true
     run_subtest "Haiku canary tells clean from a silent model" "$SCRIPT_DIR/meta/test-haiku-canary.sh" || true
     run_subtest "CI gates hold locally (exec bit, ratchet, python floor, ruff, shellcheck)" "$SCRIPT_DIR/meta/test-ci-gates.sh" || true
+    run_subtest "The Claude directory tree builds within its limits, and each check refuses" "$SCRIPT_DIR/meta/test-directory-tree.sh" || true
     run_subtest "Turn budget delivery tests pass" "$SCRIPT_DIR/core/test-turn-budget.sh" || true
 
     run_subtest "Suite isolation audit" "$SCRIPT_DIR/core/test-suite-isolation.sh" || true

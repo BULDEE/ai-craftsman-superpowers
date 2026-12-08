@@ -73,14 +73,18 @@ whose names start with `agent-` are shell scripts that shell out to a headless
 - ✅ Model-based verification is off with `agent_hooks: false`, and every
   call site is guarded by `CRAFTSMAN_HEADLESS_VERIFY` so a verification
   subprocess cannot spawn another
-- ❌ Do NOT write to your source tree. One exception, and it is deliberate:
-  when a loaded pack declares a fixer (`fixers:` in its `pack.yml`) for the
-  one blocking finding of a write, `pre-write-check.sh` rewrites the pending
-  content with it via `updatedInput` on PreToolUse, re-judges the result, and
-  refuses the write if anything is still found. The shipped instance is the
-  symfony pack's PHP001 fixer, which inserts a missing
-  `declare(strict_types=1)`, so the file you asked for is written correct
-  rather than blocked. Nothing on disk is edited behind you
+- ❌ Do NOT write to your source tree, and do NOT approve or rewrite a tool
+  call. A hook denies a call or stays silent, and a call it lets through
+  still goes through your own permission prompt. When a loaded pack declares
+  a fixer (`fixers:` in its `pack.yml`) for the one blocking finding of a
+  write, `pre-write-check.sh` runs it on the pending content, judges the
+  result, and, when that is clean, puts the fixer's sentence in the refusal
+  so the model makes the fix in its next write. The shipped instance is the
+  symfony pack's PHP001 fixer, which says where a missing
+  `declare(strict_types=1)` goes. Up to 4.27.1 the hook applied the fix itself
+  through `updatedInput` with an `allow` decision, which skipped your
+  permission prompt for that write (CR-419). Nothing on disk is edited
+  behind you
 - ❌ Do NOT make network requests from the shell scripts themselves. Two
   paths reach the network through Claude Code: the headless Haiku
   verification subprocesses, and the Sentry context hook through its MCP

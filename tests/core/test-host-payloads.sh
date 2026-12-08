@@ -398,6 +398,41 @@ fi
 rm -rf "$M"
 rm -f "$WORK/Existing.php"
 
+# --- the mirror helper writes inside the mirror and nowhere else (CR-419) --
+# The Claude plugin directory refused pre-write-check.sh for a redirection to
+# a path read from the helper's output: nothing proved it stayed in the mirror.
+# The pre-write gate now lays a fixer's content down with --rewrite, and both
+# writers check the resolved path. OUTSIDE sits beside the mirror, so
+# `../<its name>` is a real escape, not a path that fails for another reason.
+M=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-mirror.XXXXXX")
+OUTSIDE=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-outside.XXXXXX")
+_rewrite_rc() { # <relative>: the helper's exit code for stdin "fixed" over it
+    local rc=0
+    printf 'fixed' | python3 "$ROOT_DIR/hooks/lib/write_mirror.py" --rewrite "$M" "$1" 2>/dev/null || rc=$?
+    echo "$rc"
+}
+assert_exit_code "--rewrite writes a relative path inside the mirror" 0 "$(_rewrite_rc src/Domain/Order.php)"
+[[ "$(cat "$M/src/Domain/Order.php" 2>/dev/null)" == "fixed" ]] \
+    && log_pass "--rewrite lays stdin down byte for byte" || log_fail "--rewrite content" "$(ls -R "$M" | tr '\n' ' ')"
+assert_exit_code "--rewrite refuses a .. escape" 1 "$(_rewrite_rc "../$(basename "$OUTSIDE")/escape.php")"
+assert_exit_code "--rewrite refuses a .. that would come back inside" 1 "$(_rewrite_rc src/../src/Back.php)"
+assert_exit_code "--rewrite refuses an absolute path" 1 "$(_rewrite_rc "$OUTSIDE/absolute.php")"
+ln -s "$OUTSIDE" "$M/link"
+assert_exit_code "--rewrite refuses a link resolving out of the mirror" 1 "$(_rewrite_rc link/linked.php)"
+rm -f "$M/link"
+ln -s "$OUTSIDE" "$M/src2"
+R=$(jq -n --arg f "$WORK/src2/Contained.php" --arg cwd "$WORK" \
+    '{tool_name: "Write", cwd: $cwd, tool_input: {file_path: $f, content: "<?php\n"}}' \
+    | python3 "$ROOT_DIR/hooks/lib/write_mirror.py" "$M" 2>/dev/null)
+if [[ "$R" == "UNJUDGED "*"outside"* ]]; then
+    log_pass "placement refuses a would-be file the mirror would resolve out of, as UNJUDGED"
+else
+    log_fail "placement containment" "out=$R"
+fi
+LEAKED=$(find "$OUTSIDE" -type f)
+[[ -z "$LEAKED" ]] && log_pass "nothing reached the directory outside the mirror" || log_fail "mirror escape" "$LEAKED"
+rm -rf "$M" "$OUTSIDE"
+
 # =============================================================================
 # Independent review of the first cut (Codex, read-only): seven ways a patch
 # could pass unjudged. Each one is a case here, so the fix has a witness.

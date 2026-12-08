@@ -23,7 +23,7 @@ const turnStart = atom({ plugin: 'craftsman', key: 'turnStart' } as const, null 
 const WRITING_TOOLS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'Bash'])
 
 type Helper = { argv0: string; env: Record<string, string> }
-type Located = { helper: Helper } | { tried: string[] }
+type Located = { program: Helper } | { tried: string[] }
 type Answer = { ran: ProcessRunResult; argv0: string } | { missing: string[] } | { error: string }
 
 // The module ships in the craftsman plugin, so the core is this plugin's own
@@ -32,7 +32,8 @@ type Answer = { ran: ProcessRunResult; argv0: string } | { missing: string[] } |
 async function locate($: EngineInterface): Promise<Located> {
   const argv0 = `${$.plugin.root}/bin/craftsman-helper`
   if (!(await $.fs.exists(argv0))) return { tried: [`plugin root: ${argv0}`] }
-  return { helper: { argv0, env: await sessionEnv($) } }
+  const env = await sessionEnv($)
+  return { program: { argv0, env } }
 }
 
 async function sessionEnv($: EngineInterface): Promise<Record<string, string>> {
@@ -59,9 +60,9 @@ async function boundData($: EngineInterface, path: string, session: string): Pro
 async function helper($: EngineInterface, args: string[]): Promise<Answer> {
   const located = await locate($)
   if ('tried' in located) return { missing: located.tried }
-  const ran = await $.process.run([located.helper.argv0, ...args], { env: located.helper.env })
+  const ran = await $.process.run([located.program.argv0, ...args], { env: located.program.env })
 
-  return { ran, argv0: located.helper.argv0 }
+  return { ran, argv0: located.program.argv0 }
 }
 
 function firstLine(text: string): string {

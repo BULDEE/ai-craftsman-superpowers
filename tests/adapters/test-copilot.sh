@@ -84,8 +84,10 @@ R=$(_run "$PRE" "$(_fx pre-tool-use.bash.pascal)")
 [[ "${R%%|*}" == "0" && -z "${R#*|}" ]] && log_pass "preToolUse: a tool that is not a write is left alone (a surface that ignores matchers sends every tool)" || log_fail "preToolUse non-write" "rc=${R%%|*}"
 # Review of 84b2350: what the translator cannot read may be a write, so it is
 # denied, never passed (F2); a patch that arrives under the Claude name Edit
-# in the PascalCase form is still a patch (F1); a PHP001-only Write comes back
-# allowed WITH the corrected content as modifiedArgs (F3).
+# in the PascalCase form is still a patch (F1). A PHP001-only Write came back
+# allowed WITH the corrected content as modifiedArgs (F3) until CR-419: the
+# core never approves nor rewrites a write, so it is denied with the fixer's
+# sentence in the reason, and no modifiedArgs is ever returned.
 R=$(_run "$PRE" "not json at all")
 [[ "${R%%|*}" == "2" && "${R#*|}" == *'"deny"'* && "${R#*|}" == *"not JSON"* ]] && log_pass "preToolUse: an envelope that is not JSON is denied with the reason" || log_fail "preToolUse garbage" "rc=${R%%|*} $(printf '%s' "${R#*|}" | cut -c1-100)"
 R=$(_run "$PRE" "$(_fx pre-tool-use.create.camel "d['toolArgs'] = '{not json'")")
@@ -96,10 +98,13 @@ printf '*** Begin Patch\n*** Add File: %s/src/Domain/Order.php\n+<?php\n+declare
 R=$(_run "$PRE" "$(_fx pre-tool-use.create.pascal "d['tool_name'] = 'Edit'; d['tool_input'] = dict(command=open('$WORK/edit.patch').read())")")
 [[ "${R%%|*}" == "2" && "${R#*|}" == *LAYER001* ]] && log_pass "preToolUse: a V4A patch arriving as tool_name Edit (the PascalCase alias for apply_patch) is read as a patch and denied" || log_fail "preToolUse patch under Edit" "rc=${R%%|*} $(printf '%s' "${R#*|}" | tr '\n' ' ' | cut -c1-160)"
 printf '<?php\nnamespace App\\Domain;\nfinal class Order\n{\n}\n' > "$WORK/nostrict.php"
-R=$(_run "$PRE" "$(_fx pre-tool-use.create.pascal "d['tool_input']['file_text'] = open('$WORK/nostrict.php').read()")")
-PHP001_SENTENCE="PHP001 auto-fixed: declare(strict_types=1) was missing and has been inserted after the <?php tag. Include it yourself in future PHP files."
-if [[ "${R%%|*}" == "0" ]] && printf '%s' "${R#*|}" | jq -e --arg why "$PHP001_SENTENCE" '.permissionDecision == "allow" and .permissionDecisionReason == $why and (.modifiedArgs.file_text | test("declare\\(strict_types=1\\)"))' >/dev/null 2>&1; then
-    log_pass "preToolUse: a PHP file missing only strict_types is allowed with the corrected file_text as modifiedArgs, and the fixer's sentence as the reason"
+# stdout alone: the JSON answer, without the reason the adapter repeats on stderr.
+RC=0
+R=$(_fx pre-tool-use.create.pascal "d['tool_input']['file_text'] = open('$WORK/nostrict.php').read()" | bash "$PRE" 2>/dev/null) || RC=$?
+R="$RC|$R"
+PHP001_SENTENCE="PHP001: write the file again with declare(strict_types=1); right after the <?php tag, as its first statement, and any code that shared the tag's line below it."
+if [[ "${R%%|*}" == "2" ]] && printf '%s' "${R#*|}" | jq -e --arg why "$PHP001_SENTENCE" '.permissionDecision == "deny" and (.permissionDecisionReason | contains($why)) and (has("modifiedArgs") | not)' >/dev/null 2>&1; then
+    log_pass "preToolUse: a PHP file missing only strict_types is denied with the fixer's sentence in the reason, and no modifiedArgs"
 else
     log_fail "preToolUse autofix" "rc=${R%%|*} out=$(printf '%s' "${R#*|}" | tr '\n' ' ' | cut -c1-200)"
 fi
