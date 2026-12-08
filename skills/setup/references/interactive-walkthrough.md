@@ -34,7 +34,7 @@ Use the **Glob** tool to detect the project stack and available tooling:
 - `Glob("vendor/bin/deptrac")` → if exists, DEPTRAC=available, else missing
 
 Use the **Bash** tool with simple commands to check CLI tools:
-- `command -v npx` → if found, NPX=available, else missing
+- `command -v node` → if found, NODE=available, else missing
 
 ### Analysis Tools Check
 

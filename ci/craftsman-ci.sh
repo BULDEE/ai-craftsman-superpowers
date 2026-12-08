@@ -306,6 +306,12 @@ if [[ "${1:-}" == "init" ]]; then
     fi
 
     TEMPLATE_DIR="${SCRIPT_DIR}/templates"
+    # A Claude directory install leaves the templates out with the adapters
+    # they call (CR-422).
+    if [[ ! -d "$TEMPLATE_DIR" ]]; then
+        echo "craftsman-ci: this install does not carry the pipeline templates. Take them from https://github.com/BULDEE/ai-craftsman-superpowers/tree/main/ci/templates" >&2
+        exit 2
+    fi
     case "$INIT_PROVIDER" in
         github)
             mkdir -p .github/workflows
