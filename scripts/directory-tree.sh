@@ -78,6 +78,17 @@ check_tree() {
     return 1
 }
 
+# The directory refuses a binary a script could reach, so the tree holds no
+# image or font, and its icon ships as SVG text (CR-422).
+asset_findings() {
+    local dir="$1"
+    find "$dir" -type f \( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.gif' \
+        -o -iname '*.webp' -o -iname '*.ico' -o -iname '*.ttf' -o -iname '*.otf' -o -iname '*.woff' \
+        -o -iname '*.woff2' \) | sed "s|^$dir/|image or font the directory holds: |"
+    [[ -f "$dir/.claude-plugin/icon.svg" ]] || echo "no icon: .claude-plugin/icon.svg"
+    return 0
+}
+
 tree_findings() {
     local dir="$1" count
     count="$(find "$dir" -type f | wc -l | tr -d ' ')"
@@ -86,10 +97,7 @@ tree_findings() {
     find "$dir" -type f \( -iname 'claude.md' -o -iname 'claude.local.md' -o -iname 'agents.md' \) | sed "s|^$dir/|instruction file the directory refuses: |"
     find "$dir" -name '.DS_Store' -o -name 'Thumbs.db' -o -name '__MACOSX' | sed "s|^$dir/|system file: |"
     oversized_text "$dir"
-    find "$dir" -type f \( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.gif' \
-        -o -iname '*.webp' -o -iname '*.ico' -o -iname '*.ttf' -o -iname '*.otf' -o -iname '*.woff' \
-        -o -iname '*.woff2' \) | sed "s|^$dir/|image or font the directory holds: |"
-    [[ -f "$dir/.claude-plugin/icon.svg" ]] || echo "no icon: .claude-plugin/icon.svg"
+    asset_findings "$dir"
     [[ -f "$dir/README.md" ]] || echo "no README.md"
     return 0
 }

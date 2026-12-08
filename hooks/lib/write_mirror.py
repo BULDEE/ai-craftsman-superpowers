@@ -530,19 +530,25 @@ def _drop(mirror: str) -> int:
     return 0
 
 
+# The commands that answer with their exit code alone, and how many arguments
+# each takes after its flag. A wrong count exits 2.
+_ACTIONS = {"--make": (_make, 0), "--drop": (_drop, 1), "--rewrite": (_rewrite, 2)}
+
+
+def _answer(args: list) -> str:
+    if args[:1] == ["--list"]:
+        return _listing(_payload())
+    if args[:1] == ["--targets"] and len(args) > 1:
+        return _targets(_payload(), args[1])
+    return _placement(_payload(), args[0])
+
+
 def main() -> int:
-    if sys.argv[1:] == ["--make"]:
-        return _make()
-    if sys.argv[1:2] == ["--drop"]:
-        return _drop(sys.argv[2]) if len(sys.argv) == 3 else 2
-    if sys.argv[1:2] == ["--rewrite"]:
-        return _rewrite(sys.argv[2], sys.argv[3]) if len(sys.argv) == 4 else 2
-    if len(sys.argv) > 1 and sys.argv[1] == "--list":
-        line = _listing(_payload())
-    elif len(sys.argv) > 2 and sys.argv[1] == "--targets":
-        line = _targets(_payload(), sys.argv[2])
-    else:
-        line = _placement(_payload(), sys.argv[1])
+    args = sys.argv[1:]
+    action, arity = _ACTIONS.get(args[0] if args else "", (None, 0))
+    if action is not None:
+        return action(*args[1:]) if len(args) == arity + 1 else 2
+    line = _answer(args)
     if line:
         print(line)
     return 0

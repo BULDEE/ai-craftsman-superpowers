@@ -149,15 +149,13 @@ def _only(mapping: dict, allowed: tuple, where: str) -> dict:
 def script_classes() -> dict:
     """The queue classes the script modules define, and nothing they merely import.
 
-    `linear_api.py` reads an API key from the environment, so the Claude
-    directory's install leaves it out (CR-422): a Linear queue there goes
-    through the Linear tools the user connected (`linear-mcp`).
+    The Claude directory's install leaves out `linear_api.py`, which reads an API
+    key from the environment (CR-422): a Linear queue there goes through `linear-mcp`.
     """
     from . import trackers
     modules = [trackers]
     if importlib.util.find_spec(f'{__package__}.linear_api') is not None:
-        from . import linear_api
-        modules.append(linear_api)
+        modules.append(importlib.import_module(f'{__package__}.linear_api'))
     return {name: value for module in modules for name, value in vars(module).items()
             if inspect.isclass(value) and value.__module__ == module.__name__}
 
