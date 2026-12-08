@@ -660,13 +660,13 @@ for mention in "echo pytest" "cat docs/pytest-notes.md" "grep pytest README.md";
 done
 MENTION_V=$(_flag)
 INVOKE_MISS=""
-for invoke in "pytest -q" "cd api && pytest" "./bin/pytest" "python -m pytest tests/" "npx jest"; do
+for invoke in "pytest -q" "cd api && pytest" "./bin/pytest" "python -m pytest tests/" "node_modules/.bin/jest"; do
     echo '{"verified": false}' > "$STATE"
     _verify "$(_as_test claude-code 2.1.272 post-tool-use.bash.python-tests-passed "; d['tool_input']['command'] = \"$invoke\"")"
     [[ "$(_flag)" == "true" ]] || INVOKE_MISS="${INVOKE_MISS} [$invoke]"
 done
 if [[ "$MENTION_V" == "false" && -z "$INVOKE_MISS" ]]; then
-    log_pass "F3: mentioning a runner grants nothing; invoking it (bare, after &&, by path, via python -m, via npx) does"
+    log_pass "F3: mentioning a runner grants nothing; invoking it (bare, after &&, by path, via python -m, from node_modules/.bin) does"
 else
     log_fail "F3 runner invocation" "mention-granted=$MENTION_V missed=${INVOKE_MISS:-none}"
 fi
@@ -725,7 +725,7 @@ fi
 # Pass the command through the environment: interpolating it into Python source
 # made `echo "npx jest"` a SyntaxError, which the old loop reported as a pass.
 F4_MISS=""
-for quoted in "echo 'python -m pytest -q'" "echo \"npx jest\"" "git commit -m 'run pytest later'"; do
+for quoted in "echo 'python -m pytest -q'" "echo \"node_modules/.bin/jest\"" "git commit -m 'run pytest later'"; do
     echo '{"verified": false}' > "$STATE"
     PAYLOAD=$(F4_COMMAND="$quoted" _as_test claude-code 2.1.272 post-tool-use.bash.python-tests-passed \
         "; d['tool_input']['command'] = __import__('os').environ['F4_COMMAND']" 2>&1)
@@ -742,7 +742,7 @@ done
 # A control that must grant evidence prevents an always-deny implementation
 # from making the negative fixtures green.
 echo '{"verified": false}' > "$STATE"
-PAYLOAD=$(F4_COMMAND="npx jest" _as_test claude-code 2.1.272 post-tool-use.bash.python-tests-passed \
+PAYLOAD=$(F4_COMMAND="node_modules/.bin/jest" _as_test claude-code 2.1.272 post-tool-use.bash.python-tests-passed \
     "; d['tool_input']['command'] = __import__('os').environ['F4_COMMAND']" 2>&1)
 GEN_RC=$?
 if [[ "$GEN_RC" -ne 0 || "$PAYLOAD" == *Traceback* || "$PAYLOAD" == *SyntaxError* ]]; then

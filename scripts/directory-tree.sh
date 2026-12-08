@@ -24,10 +24,13 @@ RUNTIME_PATHS=(
 # pipeline from the repository, the pipeline templates, which install a
 # project's packages inside that pipeline and are useless without the
 # adapters (the ci skill and `craftsman-ci init` point at the repository's
-# copy), and the Grok installer, another host's. The rest of ci/ stays: the
+# copy), the factory's Linear API transport, which reads an API key from the
+# environment (the Linear tools the user connected serve that queue here), and
+# the Grok installer, another host's. The rest of ci/ stays: the
 # factory's gate and the setup skill's baseline run ci/craftsman-ci.sh, and
 # the session context sources ci/doctrine-export.sh.
-EXCLUDED_PATHS=(ci/adapters ci/templates bin/craftsman-grok-install)
+EXCLUDED_PATHS=(ci/adapters ci/templates bin/craftsman-grok-install
+    packs/factory/connectors/linear.yml packs/factory/scripts/factorylib/linear_api.py)
 README_SOURCE="docs/directory/README.md"
 MAX_FILES=512
 MAX_TEXT_BYTES=262144

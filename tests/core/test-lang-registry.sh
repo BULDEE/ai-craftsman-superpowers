@@ -343,13 +343,19 @@ if recorded_failures | grep -q 'pytest'; then
         log_pass "test_commands declared by a pack drive the verification loop"
 
         reset_failures
-        run_failing_test "npx vitest run"
-        if recorded_failures | grep -q 'vitest'; then
-            log_pass "test_launchers declared by a pack reach the verification loop (npx from the react pack)"
+        run_failing_test "poetry run pytest tests/"
+        if recorded_failures | grep -q 'pytest'; then
+            log_pass "test_launchers declared by a pack reach the verification loop (poetry run from the python pack)"
         else
             log_fail "test_launchers is consumed" \
-                "the react pack declares npx and the hook did not recognise 'npx vitest run' as a test run"
+                "the python pack declares poetry run and the hook did not recognise 'poetry run pytest tests/' as a test run"
         fi
+        # The Claude directory refuses a plugin that names a package runner,
+        # data included (CR-422): a React runner is recognised through its
+        # project path (node_modules/.bin/vitest) or the package script.
+        named=$(grep -nE '\b(npx|bunx|uvx|pipx)\b' "$ROOT_DIR"/packs/*/pack.yml)
+        [[ -z "$named" ]] && log_pass "no pack names a package runner" \
+            || log_fail "a pack names a package runner" "$named"
         if ! grep -qE '\b(npx|bunx|poetry|pipenv)\b' "$ROOT_DIR/hooks/post-bash-test-verify.sh"; then
             log_pass "the hook names no language's launcher: the packs do"
         else

@@ -108,7 +108,7 @@ if [[ "${1:-}" == "ci" ]]; then
     # A Claude directory install leaves the provider adapters out (CR-419):
     # the pipeline runs this mode from a checkout of the repository.
     if [[ ! -f "${SCRIPT_DIR}/adapters/adapter.sh" ]]; then
-        echo "craftsman-ci: the pipeline mode needs ci/adapters/, which this install does not carry. Run it from a checkout of https://github.com/BULDEE/ai-craftsman-superpowers, as ci/templates/ does." >&2
+        echo "craftsman-ci: the pipeline mode needs ci/adapters/, which this install does not carry. Run it from a checkout of the BULDEE/ai-craftsman-superpowers repository on GitHub, as its ci/templates/ do." >&2
         exit 2
     fi
     source "${SCRIPT_DIR}/adapters/adapter.sh"
@@ -309,7 +309,7 @@ if [[ "${1:-}" == "init" ]]; then
     # A Claude directory install leaves the templates out with the adapters
     # they call (CR-422).
     if [[ ! -d "$TEMPLATE_DIR" ]]; then
-        echo "craftsman-ci: this install does not carry the pipeline templates. Take them from https://github.com/BULDEE/ai-craftsman-superpowers/tree/main/ci/templates" >&2
+        echo "craftsman-ci: this install does not carry the pipeline templates. Take them from ci/templates/ in the BULDEE/ai-craftsman-superpowers repository on GitHub." >&2
         exit 2
     fi
     case "$INIT_PROVIDER" in

@@ -54,6 +54,6 @@
       "description": "Sentry organization slug for error context injection"
     }
   },
-  "hooks": "./hooks/claude-code.json",
+  "hooks": "./mods/claude-code.json",
   "types": "./mods/cockpit/types/index.d.ts"
 }

@@ -108,8 +108,8 @@ if [[ "$FILE_PATH" == *[[:cntrl:]]* ]]; then
     jq -n '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: "the file name holds a control character (a newline, a tab), so the gate cannot judge it: rename the file"}}'
     exit 2
 fi
-MIRROR=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-pre-write.XXXXXX")
-_drop_mirror() { rm -rf "$MIRROR"; }
+MIRROR=$(python3 "${SCRIPT_DIR}/lib/write_mirror.py" --make)
+_drop_mirror() { python3 "${SCRIPT_DIR}/lib/write_mirror.py" --drop "$MIRROR"; }
 exit_actions_add _drop_mirror
 # A relative file_path is relative to the session's working directory, which
 # is this hook's; the helper is told, since the payload does not carry it.
