@@ -115,7 +115,7 @@ DOCTRINE=$(cat "$WORK/export/AGENTS.md" 2>/dev/null)
 expect "AGENTS.md marks the rules no marker silences, and says what that means" $? "$(printf '%s' "$DOCTRINE" | grep -E 'SEC00[14]|craftsman-ignore' | tr '\n' ' ')"
 
 _run config-protection.sh PreToolUse ".eslintrc.json" '{"rules":{}}'
-[[ "$RC" -eq 2 && "$(_advice_lines)" == *"where the rule allows it"* ]]
-expect "config-protection offers the marker only where the rule allows it" $? "rc=$RC $(_flat)"
+[[ "$RC" -eq 2 && "$(_advice_lines)" == *"where the rule accepts a marker"* ]]
+expect "config-protection offers the marker only where the rule accepts one" $? "rc=$RC $(_flat)"
 
 test_summary
