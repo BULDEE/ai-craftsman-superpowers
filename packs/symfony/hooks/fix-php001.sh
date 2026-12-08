@@ -5,10 +5,8 @@
 # Declared in pack.yml under `fixers:` and run by hooks/pre-write-check.sh when
 # a write's one blocking finding is PHP001 (docs/creating-packs.md, On fixers).
 # Reads the write's content on stdin. Declines (exit 1) unless the first line
-# is the `<?php` opening tag. Otherwise prints the sentence for the model, then
-# the content with declare(strict_types=1) inserted after the tag. The gate
-# judges that content and, when it is clean, hands the sentence to the model
-# with the refusal: the model writes the fix, the gate never does (CR-419).
+# is the `<?php` opening tag. Otherwise prints the sentence the refusal hands
+# the model, then the fixed content the gate judges first (CR-419).
 # =============================================================================
 set -uo pipefail
 

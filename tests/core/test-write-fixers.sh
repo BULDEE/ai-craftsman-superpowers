@@ -147,12 +147,11 @@ recorded=$(_recorded fixed ZED001)
 [[ "$recorded" == "1" ]] && log_pass "the refusal a fixer answers is recorded as one blocking ZED001 finding" \
     || log_fail "the refusal a fixer answers is recorded" "rows: ${recorded:-none}"
 
-# _expect_refused <case> <label>: refused with ZED001, no fix offered, nothing
-# rewritten, no crash message.
+# _expect_refused <case> <label>: refused with ZED001, no fix offered, no crash
+# message. Nothing is rewritten either: no hook can, as the scan below holds.
 _expect_refused() {
     if [[ "$RC" -eq 2 && "$(_field .hookSpecificOutput.permissionDecisionReason)" == *ZED001* \
-        && "$(_field .hookSpecificOutput.permissionDecisionReason)" != *"Fix checked"* \
-        && -z "$(_field .hookSpecificOutput.updatedInput)" && "$ERR" != *"could not run"* ]]; then
+        && "$(_field .hookSpecificOutput.permissionDecisionReason)" != *"Fix checked"* && "$ERR" != *"could not run"* ]]; then
         log_pass "$2"
     else
         log_fail "$2" "rc=$RC out=$OUT err=$ERR"

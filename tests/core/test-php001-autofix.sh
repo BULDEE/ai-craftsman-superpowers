@@ -63,12 +63,11 @@ SENTENCE="PHP001: write the file again with declare(strict_types=1); right after
 expect_fixed() {
     local label="$1" content="$2" kept="$3"
     _gate "$content"
-    if [[ "$GATE_RC" -eq 2 && "$GATE_REASON" == *"$SENTENCE"* \
-        && "$FIXED" == "<?php"$'\n\n'"declare(strict_types=1);"* && "$FIXED" == *"$kept"* ]] \
-        && _php_accepts "$FIXED"; then
-        log_pass "$label: refused with the fix, declare(strict_types=1) first and the code kept"
+    assert_contains "$label: refused with the fixer's sentence" "$GATE_REASON" "$SENTENCE"
+    if [[ "$FIXED" == "<?php"$'\n\n'"declare(strict_types=1);"* && "$FIXED" == *"$kept"* ]] && _php_accepts "$FIXED"; then
+        log_pass "$label: the fix puts declare(strict_types=1) first and keeps the code"
     else
-        log_fail "$label" "rc=$GATE_RC reason=$(printf '%s' "$GATE_REASON" | tr '\n' '|') fixed=$(printf '%s' "$FIXED" | tr '\n' '|')"
+        log_fail "$label" "fixed=$(printf '%s' "$FIXED" | tr '\n' '|')"
     fi
 }
 

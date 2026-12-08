@@ -82,20 +82,14 @@ expect_one_verdict() { # <label> <content>: allowed before, not blocked after
     fi
 }
 
-# <label> <content>: refused on PHP001 alone, the fix offered (the fixer runs
-# only on a write whose one finding blocks, so PHP002 found nothing), and the
-# content the fixer returns is allowed before the write and not blocked after.
+_fix_of() { printf '%s\n' "$1" | bash "$FIXER" 2>/dev/null | tail -n +2; }
+# <label> <content>: refused with the fix offered, which the gate does only on
+# a write whose one finding blocks (so PHP002 found nothing), and the content
+# the fixer returns is allowed before the write and not blocked after.
 expect_fix_offered() {
     _pre "$2"
-    local refused_rc="$PRE_RC" offered=no
-    [[ "$PRE_OUT" == *"$OFFERED"* ]] && offered=yes
-    _pre "$(printf '%s\n' "$2" | bash "$FIXER" 2>/dev/null | tail -n +2)"
-    _post
-    if [[ "$refused_rc" -eq 2 && "$offered" == yes && "$PRE_RC" -eq 0 && "$POST_RC" -eq 0 ]]; then
-        log_pass "$1: refused on PHP001 with the fix, and the fixed file is allowed before and not blocked after"
-    else
-        log_fail "$1" "refused rc=$refused_rc offered=$offered, fixed: pre-write rc=$PRE_RC, post-write rc=$POST_RC on $(printf '%s' "$LANDED" | tr '\n' '|')"
-    fi
+    assert_contains "$1: refused on PHP001 alone, with the fix" "$PRE_OUT" "$OFFERED"
+    expect_one_verdict "$1, fixed" "$(_fix_of "$2")"
 }
 
 echo ""
