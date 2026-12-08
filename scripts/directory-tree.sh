@@ -26,10 +26,11 @@ RUNTIME_PATHS=(
 # adapters (the ci skill and `craftsman-ci init` point at the repository's
 # copy), the factory's Linear API transport, which reads an API key from the
 # environment (the Linear tools the user connected serve that queue here), and
-# the Grok installer, another host's. The rest of ci/ stays: the
+# the Grok installer and the hook export to other hosts (ci/host_hooks.py),
+# which a Claude Code install never runs. The rest of ci/ stays: the
 # factory's gate and the setup skill's baseline run ci/craftsman-ci.sh, and
 # the session context sources ci/doctrine-export.sh.
-EXCLUDED_PATHS=(ci/adapters ci/templates bin/craftsman-grok-install
+EXCLUDED_PATHS=(ci/adapters ci/templates ci/host_hooks.py bin/craftsman-grok-install
     packs/factory/connectors/linear.yml packs/factory/scripts/factorylib/linear_api.py)
 README_SOURCE="docs/directory/README.md"
 MAX_FILES=512

@@ -37,7 +37,7 @@ for kept in .claude-plugin/plugin.json .claude-plugin/icon.png README.md hooks/h
     [[ -f "$TREE/$kept" ]] && log_pass "the tree holds $kept" || log_fail "missing from the tree" "$kept"
 done
 
-for left_out in bin/craftsman-grok-install ci/adapters ci/templates \
+for left_out in bin/craftsman-grok-install ci/adapters ci/templates ci/host_hooks.py \
     packs/factory/connectors/linear.yml packs/factory/scripts/factorylib/linear_api.py; do
     [[ ! -e "$TREE/$left_out" ]] && log_pass "the tree leaves out $left_out" || log_fail "still in the tree" "$left_out"
 done

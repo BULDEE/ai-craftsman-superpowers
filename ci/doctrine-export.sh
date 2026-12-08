@@ -172,6 +172,11 @@ _doctrine_write_host_hooks() {
     local host="$1" here root into="${EXPORT_INTO:-}" out rel note
     here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
     root="$(cd "$here/.." && pwd)"
+    # A Claude directory install leaves the other hosts' exporter out (CR-422).
+    if [[ ! -f "${CI_LIB_DIR:-$here}/host_hooks.py" ]]; then
+        echo "craftsman-ci: this install does not carry the export to other hosts. Run it from a checkout of the BULDEE/ai-craftsman-superpowers repository on GitHub." >&2
+        return 2
+    fi
     rel=$(python3 "${CI_LIB_DIR:-$here}/host_hooks.py" --gate-rel "$root" "$host")
     [[ -z "$into" ]] && into=$(dirname "${rel:-.}")
     out="${into%/}/$(basename "${rel:-craftsman.json}")"

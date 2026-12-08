@@ -24,15 +24,20 @@ while [[ -L "$_self" ]]; do
     [[ "$_target" == /* ]] && _self="$_target" || _self="$(dirname "$_self")/$_target"
 done
 ROOT="$(cd "$(dirname "$_self")/.." && pwd)"
-# A path inside the plugin, never the root alone, never one that climbs out
-# with `..`, and never one into mods/: Claude Code loads the mod's files
-# itself, and a command handed their path could change them after the Claude
-# directory reviewed them (CR-422).
-relative="${1:-}"
-case "/${relative#/}/" in
-    //|*/../*|/mods/*)
-        echo "craftsman-path: give a path inside the plugin, outside mods/ and without '..' (got '${relative}')" >&2
-        exit 2
+# A path under one of the folders skills read, never the root alone, never one
+# that climbs out with `..`: Claude Code loads the mod's files itself, and a
+# command handed their path could change them after the Claude directory
+# reviewed them (CR-422). The folders are named, not matched by a pattern.
+relative="${1#/}"
+IFS=/ read -r top _ <<< "$relative"
+if [[ "$relative" == "$top" || "$relative" != "${relative/../}" ]]; then
+    top=""
+fi
+case "$top" in
+    agents|bin|ci|hooks|knowledge|packs|scripts|skills|teams)
+        printf '%s\n' "${ROOT%/}/${relative}"
+        exit 0
         ;;
 esac
-printf '%s\n' "${ROOT%/}/${relative#/}"
+echo "craftsman-path: give a file under agents, bin, ci, hooks, knowledge, packs, scripts, skills or teams, without '..' (got '${1:-}')" >&2
+exit 2
