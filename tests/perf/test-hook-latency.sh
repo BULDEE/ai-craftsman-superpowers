@@ -318,15 +318,16 @@ judge_ratio() {
 }
 
 # report_row <label> <fastest ms> "<first ratio> <before ms> <after ms>" <ceiling> <verdict>
-# A confirmed crossing names both ratios and the three readings behind each.
+# Every verdict names the readings behind its ratios, a confirmed crossing
+# both measures' three.
 report_row() {
     local label="$1" fastest="$2" ceiling="$4" first before after verdict second again_before again_after
     read -r first before after <<< "$3"
     read -r verdict second again_before again_after <<< "$5"
     if [[ "$verdict" == "under" ]]; then
-        log_pass "$label stays under ${ceiling}x the baseline (${fastest}ms, ${first}x)"
+        log_pass "$label stays under ${ceiling}x the baseline (${fastest}ms, ${first}x at calibrations ${FLOOR_MS}, ${before}, ${after}ms)"
     elif [[ "$verdict" == "pass" ]]; then
-        log_pass "$label stays under ${ceiling}x on a second measure (first ${first}x, second ${second}x, ceiling ${ceiling}x)"
+        log_pass "$label stays under ${ceiling}x on a second measure (first ${first}x at calibrations ${FLOOR_MS}, ${before}, ${after}ms, second ${second}x at ${FLOOR_MS}, ${again_before}, ${again_after}ms, ceiling ${ceiling}x)"
     else
         log_fail "$label crossed its ceiling" \
             "${first}x at calibrations ${FLOOR_MS}, ${before}, ${after}ms then ${second}x on a fresh measure at calibrations ${FLOOR_MS}, ${again_before:-none}, ${again_after:-none}ms, ceiling is ${ceiling}x"
