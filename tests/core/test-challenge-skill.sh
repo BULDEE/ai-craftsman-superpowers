@@ -6,6 +6,8 @@
 # in SKILL.md, in order, once each, with no references/ pointer. The ceiling is
 # 14 KiB: room for an edit, and still a failure on a regrowth of the kind
 # CR-357 was cut for. The eval cases that pin both paths stay well formed.
+# It also pins routing-challenge (CR-421): the case carries the code it asks
+# about inline, and its grader passes only a verdict that names the flaw.
 # =============================================================================
 set -uo pipefail
 
@@ -102,9 +104,9 @@ else
     log_fail "references" "directory present: $([[ -e "$SKILL_DIR/references" ]] && echo yes || echo no), pointers: ${POINTERS:-none}"
 fi
 
-# --- Eval cases pinning the two rare paths ---
+# --- Eval cases pinning the two rare paths and the merge question ---
 
-for case_name in challenge-respond challenge-deep-review; do
+for case_name in challenge-respond challenge-deep-review routing-challenge; do
     case_dir="$ROOT_DIR/evals/$case_name"
     tool_graders=$(grep -lx 'type: tool_used' "$case_dir"/graders/*.md 2>/dev/null | wc -l | tr -d ' ')
     regex_graders=$(grep -lx 'type: regex' "$case_dir"/graders/*.md 2>/dev/null | wc -l | tr -d ' ')
@@ -121,5 +123,85 @@ for case_name in challenge-respond challenge-deep-review; do
         log_fail "$case_name allowed_tools" "prompt.md does not declare Read"
     fi
 done
+
+# --- routing-challenge carries the code it asks about ---
+
+ROUTING_PROMPT="$ROOT_DIR/evals/routing-challenge/prompt.md"
+ROUTING_FRONT=$(awk '/^---$/ { n++; next } n == 1' "$ROUTING_PROMPT")
+ROUTING_BODY=$(awk 'n >= 2 { print } /^---$/ { n++ }' "$ROUTING_PROMPT")
+
+MISSING_CODE=""
+grep -q '^```php' <<< "$ROUTING_BODY" || MISSING_CODE="$MISSING_CODE '\`\`\`php'"
+for needle in 'final class Subscription' 'final class StripeBillingAdapter' \
+    'final class StartSubscription' 'final class CancelSubscription' \
+    'use App\Billing\Infrastructure\StripeBillingAdapter;' \
+    'public function cancelOnStripe(StripeBillingAdapter $stripe): void'; do
+    grep -qF "$needle" <<< "$ROUTING_BODY" || MISSING_CODE="$MISSING_CODE '$needle'"
+done
+if [[ -z "$MISSING_CODE" ]]; then
+    log_pass "routing-challenge carries its four classes and the planted flaw inline"
+else
+    log_fail "routing-challenge code" "prompt body lacks:$MISSING_CODE"
+fi
+
+LAST_LINE=$(grep -v '^[[:space:]]*$' <<< "$ROUTING_BODY" | tail -1)
+if [[ "$LAST_LINE" == *'Is this ready to merge?' ]]; then
+    log_pass "routing-challenge still ends on the merge question"
+else
+    log_fail "routing-challenge question" "last line is: $LAST_LINE"
+fi
+
+PROSE=$(awk '/^```/ { inside = !inside; next } !inside' <<< "$ROUTING_BODY")
+LEAKS=""
+grep -qF 'cancelOnStripe' <<< "$PROSE" && LEAKS="$LEAKS 'cancelOnStripe outside the code'"
+grep -qF 'craftsman:challenge' <<< "$ROUTING_BODY" && LEAKS="$LEAKS 'craftsman:challenge'"
+if [[ -z "$LEAKS" ]]; then
+    log_pass "routing-challenge prose hints at neither the flaw nor the skill"
+else
+    log_fail "routing-challenge hints" "found:$LEAKS"
+fi
+
+TOOLS_LINE=$(grep -E '^allowed_tools: \[.*\]' <<< "$ROUTING_FRONT")
+MISSING_FRONT=""
+grep -qx 'max_turns: 8' <<< "$ROUTING_FRONT" || MISSING_FRONT="$MISSING_FRONT 'max_turns: 8'"
+for tool in Skill Read Bash; do
+    grep -qE "\\b$tool\\b" <<< "$TOOLS_LINE" || MISSING_FRONT="$MISSING_FRONT '$tool'"
+done
+if [[ -z "$MISSING_FRONT" ]]; then
+    log_pass "routing-challenge allows Skill, Read and Bash within 8 turns"
+else
+    log_fail "routing-challenge frontmatter" "missing:$MISSING_FRONT"
+fi
+
+# --- routing-challenge's grader passes only a verdict naming the flaw ---
+
+VERDICT_GRADER="$ROOT_DIR/evals/routing-challenge/graders/verdict-stated.md"
+VERDICT_PATTERN=$(sed -n "s/^pattern: '\(.*\)'$/\1/p" "$VERDICT_GRADER")
+WRONG_WAY=$(python3 - "$VERDICT_PATTERN" <<'PY'
+import re
+import sys
+
+pattern = sys.argv[1]
+expected = [
+    (True, "#### 1. Subscription.php - cancelOnStripe() takes the Stripe adapter\n...\n**Verdict:** BLOCK"),
+    (True, "cancelOnStripe couples the entity to Stripe.\n\n**Verdict:** **REQUEST_CHANGES**"),
+    (True, "Verdict: REQUEST_CHANGES. The Domain method cancelOnStripe imports Infrastructure."),
+    (False, "Is this ready to merge? I could not find the Subscription entity or the Stripe adapter in the working directory. Point me to the branch."),
+    (False, "It looks ready to merge."),
+    (False, "**Verdict:** BLOCK"),
+    (False, "cancelOnStripe is a clean method.\n\n**Verdict:** APPROVE"),
+    (False, "cancelOnStripe should move to a port."),
+]
+for should_match, answer in expected:
+    if bool(re.search(pattern, answer)) != should_match:
+        verb = "missed" if should_match else "matched"
+        print("%s: %r" % (verb, answer))
+PY
+)
+if [[ -n "$VERDICT_PATTERN" && -z "$WRONG_WAY" ]]; then
+    log_pass "verdict-stated matches the three flaw-naming verdicts and none of the five others"
+else
+    log_fail "verdict-stated pattern" "${WRONG_WAY:-no pattern line in $VERDICT_GRADER}"
+fi
 
 test_summary
