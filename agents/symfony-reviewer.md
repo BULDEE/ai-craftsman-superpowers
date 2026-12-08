@@ -93,11 +93,11 @@ namespace App\Domain;
 ### Setter Abuse
 
 ```php
-// ❌ BAD
-$user->setStatus('verified');
+// ❌ BAD: the caller writes the state
+public function confirm(User $user): void { $user->setStatus('verified'); }
 
-// ✅ GOOD
-$user->verify();
+// ✅ GOOD: the entity owns the transition
+public function confirm(User $user): void { $user->verify(); }
 ```
 
 ### Primitive Obsession

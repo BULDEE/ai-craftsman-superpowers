@@ -15,10 +15,10 @@ User input or variable content can inject arbitrary commands.
 
 ## Bad
 
-```bash
-user_input="file.txt; rm -rf /"
-eval "cat $user_input"    # Executes: cat file.txt; rm -rf /
-```
+Handing `eval` a string that holds user input. With the input
+`file.txt; touch owned`, an `eval` of `cat` followed by that input prints
+`file.txt`, then runs `touch owned`: the semicolon in the data became a
+second command.
 
 ## Good
 

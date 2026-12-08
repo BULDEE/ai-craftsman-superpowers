@@ -32,7 +32,7 @@ COUNT=$(find "$TREE" -type f | wc -l | tr -d ' ')
 [[ "$COUNT" -gt 0 && "$COUNT" -le 512 ]] && log_pass "the tree holds $COUNT files, within the 512 the directory reads" \
     || log_fail "file count" "$COUNT files: $BUILD_OUT"
 
-for kept in .claude-plugin/plugin.json .claude-plugin/icon.png README.md hooks/hooks.json \
+for kept in .claude-plugin/plugin.json README.md hooks/hooks.json \
     ci/craftsman-ci.sh bin/craftsman-ci ci/doctrine-export.sh; do
     [[ -f "$TREE/$kept" ]] && log_pass "the tree holds $kept" || log_fail "missing from the tree" "$kept"
 done
@@ -156,9 +156,9 @@ CASE=$(_seeded oversized)
 head -c 307200 /dev/zero | tr '\0' 'a' > "$CASE/knowledge/oversized.md"
 _expect_refused "a 300 KiB text file is refused" "$CASE" "over 256 KiB: knowledge/oversized.md"
 
-CASE=$(_seeded no-icon)
-rm -f "$CASE/.claude-plugin/icon.png"
-_expect_refused "a tree without its icon is refused" "$CASE" "no icon: .claude-plugin/icon.png"
+CASE=$(_seeded image)
+cp "$ROOT_DIR/.claude-plugin/icon.png" "$CASE/.claude-plugin/icon.png"
+_expect_refused "an image in the tree is refused" "$CASE" "image or font the directory holds: .claude-plugin/icon.png"
 
 CASE=$(_seeded crowded)
 mkdir -p "$CASE/filler"

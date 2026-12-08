@@ -15,8 +15,11 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# No image: the directory refuses one a script could reach, and its validator
+# counts every hook that runs an interpreter on a path it cannot resolve as
+# one that could (CR-422). Its checklist asks for no icon.
 RUNTIME_PATHS=(
-    .claude-plugin/plugin.json .claude-plugin/icon.png
+    .claude-plugin/plugin.json
     hooks skills agents knowledge packs bin mods rules schemas teams ci LICENSE
 )
 # What a directory install never runs, left out (CR-419): the pipeline's
@@ -83,7 +86,9 @@ tree_findings() {
     find "$dir" -type f \( -iname 'claude.md' -o -iname 'claude.local.md' -o -iname 'agents.md' \) | sed "s|^$dir/|instruction file the directory refuses: |"
     find "$dir" -name '.DS_Store' -o -name 'Thumbs.db' -o -name '__MACOSX' | sed "s|^$dir/|system file: |"
     oversized_text "$dir"
-    [[ -f "$dir/.claude-plugin/icon.png" ]] || echo "no icon: .claude-plugin/icon.png"
+    find "$dir" -type f \( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.gif' \
+        -o -iname '*.webp' -o -iname '*.ico' -o -iname '*.ttf' -o -iname '*.otf' -o -iname '*.woff' \
+        -o -iname '*.woff2' \) | sed "s|^$dir/|image or font the directory holds: |"
     [[ -f "$dir/README.md" ]] || echo "no README.md"
     return 0
 }
