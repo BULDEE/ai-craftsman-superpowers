@@ -18,17 +18,17 @@ set -uo pipefail
 
 GIT_HOOK_MARKER="craftsman-git-hook v1"
 
-_git_hook_body() { # <hook name> <plugin root>
-    local hook="$1" root="$2"
+_git_hook_body() { # <hook name> <plugin ci folder>
+    local hook="$1" ci="$2"
     cat <<EOF
 #!/usr/bin/env bash
 # ${GIT_HOOK_MARKER}: written by craftsman-ci install-hooks, safe to delete.
 set -uo pipefail
-plugin_at='${root}'
+ci_at='${ci}'
 _craftsman_ci() {
     local newest
-    [[ -f "\$plugin_at/ci/craftsman-ci.sh" ]] && { echo "\$plugin_at/ci/craftsman-ci.sh"; return; }
-    newest=\$(ls -d "\$(dirname "\$plugin_at")"/*/ci/craftsman-ci.sh 2>/dev/null | sort -V | tail -1)
+    [[ -f "\$ci_at/craftsman-ci.sh" ]] && { echo "\$ci_at/craftsman-ci.sh"; return; }
+    newest=\$(ls -d "\$(dirname "\$(dirname "\$ci_at")")"/*/ci/craftsman-ci.sh 2>/dev/null | sort -V | tail -1)
     [[ -n "\$newest" ]] && { echo "\$newest"; return; }
     command -v craftsman-ci 2>/dev/null
 }
@@ -80,7 +80,7 @@ EOF
     fi
 }
 
-_git_hook_install_one() { # <hooks dir> <hook name> <plugin root> <force>
+_git_hook_install_one() { # <hooks dir> <hook name> <plugin ci folder> <force>
     local target="$1/$2"
     if [[ -f "$target" ]] && ! grep -q "$GIT_HOOK_MARKER" "$target" 2>/dev/null; then
         if [[ "$4" != true ]]; then
@@ -92,8 +92,8 @@ _git_hook_install_one() { # <hooks dir> <hook name> <plugin root> <force>
     _git_hook_body "$2" "$3" > "$target" && chmod +x "$target" && echo "Installed $target"
 }
 
-git_hooks_install() { # <plugin root> [--force]
-    local root="$1" force=false hooks_dir status=0 hook
+git_hooks_install() { # <plugin ci folder> [--force]
+    local ci="$1" force=false hooks_dir status=0 hook
     [[ "${2:-}" == "--force" ]] && force=true
     hooks_dir=$(git rev-parse --git-path hooks 2>/dev/null) || {
         echo "craftsman-ci: install-hooks needs a git repository, and this is not one." >&2
@@ -101,7 +101,7 @@ git_hooks_install() { # <plugin root> [--force]
     }
     mkdir -p "$hooks_dir" || return 2
     for hook in pre-commit pre-push; do
-        _git_hook_install_one "$hooks_dir" "$hook" "$root" "$force" || status=2
+        _git_hook_install_one "$hooks_dir" "$hook" "$ci" "$force" || status=2
     done
     return "$status"
 }

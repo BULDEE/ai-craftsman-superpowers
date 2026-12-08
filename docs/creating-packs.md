@@ -256,10 +256,13 @@ in the test. The contract, stated once:
 
 - the pack blanks its own strings and comments before `walk_braces` (offsets
   preserved), and resolves the engine where the module actually is: under
-  `CLAUDE_PLUGIN_ROOT`, which the three front-ends export (hooks, CI, Hermes
-  through CI), then beside the pack for a pack inside the plugin tree. A
-  scanner that finds it nowhere must say so and exit 2, and the validator
-  must report a scan that did not run rather than a clean file;
+  `CLAUDE_PLUGIN_ROOT` when the caller sets it (Claude Code's hooks, the
+  exported gates, the Hermes write gate), then beside the pack for a pack
+  inside the plugin tree. `craftsman-ci` no longer sets it (CR-422), so a
+  pack outside the plugin tree, run by the pipeline, needs it from whoever
+  starts the pipeline. A scanner that finds it nowhere must say so and exit
+  2, and the validator must report a scan that did not run rather than a
+  clean file;
 - a header runs from the previous brace and is classified function, then
   container, then control; a language whose declarations end without a brace
   (expression-bodied functions, `;`-terminated trait items) narrows it with

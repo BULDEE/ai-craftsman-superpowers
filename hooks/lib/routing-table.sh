@@ -12,6 +12,7 @@
 
 _ROUTE_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 type skill_locked_files >/dev/null 2>&1 || source "${_ROUTE_LIB_DIR}/skill-frontmatter.sh"
+declare -F plugin_dirs_resolve >/dev/null || source "${_ROUTE_LIB_DIR}/plugin-dirs.sh"
 
 _register_core_routes() {
     echo "
@@ -46,7 +47,8 @@ _register_pack_routes() {
     local packs="${1:-}"
     local routes="" pack_dir manifest trigger command
     [[ -z "$packs" ]] && { echo ""; return 0; }
-    for pack_dir in "${CLAUDE_PLUGIN_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"/packs/*/; do
+    plugin_dirs_resolve
+    for pack_dir in "$PLUGIN_PACKS_DIR"/*/; do
         manifest="${pack_dir}pack.yml"
         [[ -f "$manifest" ]] || continue
         # Only packs the stack admitted, same gate as dispatch and doctrine.
@@ -101,14 +103,14 @@ SYNERGY: Superpowers detected. It runs the workflow, Craftsman gates every write
 # commands are one line, each command once (CR-353): thirteen trigger lines
 # cost a third of the session context for a list the model only relays.
 _route_skill_file() {
-    local name="$1" root candidate
-    root="${CLAUDE_PLUGIN_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
-    if [[ -f "$root/skills/$name/SKILL.md" ]]; then
-        printf '%s' "$root/skills/$name/SKILL.md"
+    local name="$1" candidate
+    plugin_dirs_resolve
+    if [[ -f "$PLUGIN_SKILLS_DIR/$name/SKILL.md" ]]; then
+        printf '%s' "$PLUGIN_SKILLS_DIR/$name/SKILL.md"
         return 0
     fi
     # A pack command before pack_sync_symlinks has linked it into skills/.
-    for candidate in "$root"/packs/*/commands/"$name".md; do
+    for candidate in "$PLUGIN_PACKS_DIR"/*/commands/"$name".md; do
         [[ -f "$candidate" ]] || continue
         printf '%s' "$candidate"
         return 0
@@ -120,9 +122,9 @@ _route_skill_file() {
 # newlines so a path is tested whole. _route_is_model_invocable reads it.
 _ROUTE_LOCKED=""
 _route_load_locks() {
-    local root file files=()
-    root="${CLAUDE_PLUGIN_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
-    for file in "$root"/skills/*/SKILL.md "$root"/packs/*/commands/*.md; do
+    local file files=()
+    plugin_dirs_resolve
+    for file in "$PLUGIN_SKILLS_DIR"/*/SKILL.md "$PLUGIN_PACKS_DIR"/*/commands/*.md; do
         [[ -f "$file" ]] && files+=("$file")
     done
     _ROUTE_LOCKED=$'\n'"$(skill_locked_files ${files[@]+"${files[@]}"})"$'\n'

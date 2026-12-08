@@ -64,6 +64,36 @@ printf 'import subprocess\nsubprocess.run(["uvx", "ruff"])\n' > "$WORK/launchers
 [[ "$(_launcher_runs "$WORK/launchers" | grep -c .)" -eq 2 ]] && log_pass "control: the scan catches a launcher run from bash and from Python argv" \
     || log_fail "launcher scan control" "$(_launcher_runs "$WORK/launchers")"
 
+# No shipped script names the plugin root alone (CR-422). The root holds the
+# mod's files (mods/), and the directory refuses a word that names it alone
+# or follows it with a value set at run time: such a word could reach them
+# after the directory checked them. Judged: an expansion of a variable whose
+# name ends in PLUGIN_ROOT with a default, with nothing after it, or with a
+# slash and a value set at run time. A literal folder after the slash passes,
+# and so does ":+", which expands to its own word, never to the root. Shell
+# scripts only (*.sh and bin/), comment lines skipped.
+ROOT_WORD='\$\{?[A-Za-z_]*PLUGIN_ROOT(:[-=?]|-|\}?$|\}?[^A-Za-z0-9_/:}]|\}?/($|[^A-Za-z0-9._]))'
+_root_words() { # <tree>: the shell lines with a word naming the root alone
+    grep -rnE --include='*.sh' "$ROOT_WORD" "$1" | grep -vE '^[^:]+:[0-9]+:[[:space:]]*#' || true
+    grep -nE "$ROOT_WORD" "$1"/bin/* 2>/dev/null | grep -vE '^[^:]+:[0-9]+:[[:space:]]*#' || true
+}
+ROOT_WORDS=$(_root_words "$TREE")
+[[ -z "$ROOT_WORDS" ]] && log_pass "no shipped script names the plugin root alone or follows it with a value set at run time" \
+    || log_fail "a script names the plugin root alone" "$(head -3 <<< "$ROOT_WORDS" | sed "s|$TREE/||")"
+mkdir -p "$WORK/root-words/bin"
+cat > "$WORK/root-words/seeded.sh" <<'SEEDED'
+export CLAUDE_PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT:-$PLUGIN_ROOT}"
+LIB_DIR="${CLAUDE_PLUGIN_ROOT:-${KIMI_PLUGIN_ROOT:-$(pwd)}}/hooks/lib"
+_plugin_root="${CLAUDE_PLUGIN_ROOT:-${KIMI_PLUGIN_ROOT:-}}"
+git_hooks_install "$PLUGIN_ROOT" "$1"
+source "${CLAUDE_PLUGIN_ROOT}/$lib"
+source "${CLAUDE_PLUGIN_ROOT}/hooks/lib/config.sh"
+[[ -n "${KIMI_PLUGIN_ROOT:+set}" ]] && dir="${KIMI_PLUGIN_ROOT}/packs"
+SEEDED
+printf '#!/usr/bin/env bash\ncd "$CLAUDE_PLUGIN_ROOT" || exit 2\n' > "$WORK/root-words/bin/tool"
+[[ "$(_root_words "$WORK/root-words" | grep -c .)" -eq 6 ]] && log_pass "control: the scan catches the six root-alone words and passes a literal folder and :+" \
+    || log_fail "root word scan control" "$(_root_words "$WORK/root-words")"
+
 echo ""
 echo "=== The pipeline script the tree keeps still runs ==="
 

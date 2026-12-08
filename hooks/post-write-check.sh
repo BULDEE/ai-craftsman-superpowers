@@ -47,6 +47,7 @@ source "${SCRIPT_DIR}/lib/static-analysis.sh"
 source "${SCRIPT_DIR}/lib/precedence.sh"
 source "${SCRIPT_DIR}/lib/config.sh"
 source "${SCRIPT_DIR}/lib/rules-engine.sh"
+source "${SCRIPT_DIR}/lib/plugin-dirs.sh"
 source "${SCRIPT_DIR}/lib/pack-loader.sh"
 source "${SCRIPT_DIR}/lib/structural.sh"
 rules_init "$PWD" "$(rules_global_dir)"
@@ -798,8 +799,9 @@ if [[ $CRITICAL_COUNT -gt 0 ]]; then
     # concept that explains it - deterministic frontmatter match, no index.
     FIRST_RULE=$(echo -e "$CRITICAL_VIOLATIONS" | head -1 | cut -d: -f1)
     if [[ -n "$FIRST_RULE" ]] && command -v python3 >/dev/null 2>&1; then
+        plugin_dirs_resolve
         DOCTRINE=$(python3 "${SCRIPT_DIR}/lib/knowledge_lookup.py" \
-            "${CLAUDE_PLUGIN_ROOT:-${KIMI_PLUGIN_ROOT:-$(dirname "$SCRIPT_DIR")}}/knowledge" by-rule "$FIRST_RULE" 2>/dev/null | head -2)
+            "$PLUGIN_KNOWLEDGE_DIR" by-rule "$FIRST_RULE" 2>/dev/null | head -2)
         if [[ -n "$DOCTRINE" ]]; then
             echo "Doctrine (knowledge/):" >&2
             echo "$DOCTRINE" | sed 's/^/  → /' >&2
