@@ -9,10 +9,13 @@ builder would commit. Everything else is the real code path, including
 Run through tests/packs/test-factory.sh, which puts the factory's package on
 PYTHONPATH.
 """
+import inspect
 import itertools
 import json
 import os
+import re
 import shlex
+import shutil
 import subprocess
 import tempfile
 import threading
@@ -233,8 +236,7 @@ class QueueAndIntakeTest(SandboxCase):
         self.assertIn('WAIT\t', self.box.factory('step', '1').stdout)
 
     def test_the_github_queue_references_an_issue_without_closing_it(self) -> None:
-        from factorylib.adapters import GithubQueue
-        self.assertEqual(GithubQueue(self.box.repo).reference_line('1'), 'Part of #1')
+        self.assertEqual(build_queue(self.box.repo, {'kind': 'github'}).reference_line('1'), 'Part of #1')
 
     def test_a_rescoped_job_references_its_issue_without_closing_it(self) -> None:
         self.box.add_issue('1')
@@ -796,8 +798,21 @@ class MarkerParityTest(unittest.TestCase):
         return {int(line.split(':', 1)[0]) for line in result.stdout.splitlines()}
 
 
+def linear_comment(author: str, body: str) -> dict:
+    return {'body': body, 'createdAt': '2026-01-01T00:00:00Z', 'user': {'name': author}}
+
+
+def linear_issue() -> dict:
+    return {'id': 'uuid-1', 'identifier': 'LIN-1', 'title': 'Add a total', 'description': 'Please.',
+            'url': 'https://example.invalid/LIN-1', 'state': {'type': 'started'}, 'creator': {'name': 'Alice'},
+            'labels': {'nodes': [{'id': 'label-factory', 'name': 'factory'}]},
+            'comments': {'nodes': [linear_comment('Alice', 'euros'), linear_comment('Mallory', INJECTION)]}}
+
+
 class LinearHandler(BaseHTTPRequestHandler):
+    """A stand-in Linear endpoint that keeps each issue's labels and comments."""
     calls: list = []
+    issue: dict = {}
 
     def do_POST(self) -> None:  # noqa: N802 - the name http.server looks for
         request = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
@@ -806,40 +821,68 @@ class LinearHandler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header('Content-Type', 'application/json')
         self.end_headers()
-        self.wfile.write(json.dumps({'data': self.answer(request['query'])}).encode())
+        self.wfile.write(json.dumps({'data': self.answer(request['query'], request['variables'])}).encode())
 
-    def answer(self, query: str) -> dict:
-        node = {'id': 'uuid-1', 'identifier': 'LIN-1', 'title': 'Add a total', 'description': 'Please.',
-                'url': 'https://example.invalid/LIN-1', 'state': {'type': 'started'}, 'creator': {'name': 'Alice'},
-                'labels': {'nodes': [{'id': 'label-1', 'name': 'factory'}]},
-                'comments': {'nodes': [{'body': 'euros', 'createdAt': '2026-01-01T00:00:00Z', 'user': {'name': 'Alice'}}]}}
-        if 'issues(' in query:
-            return {'issues': {'nodes': [{'identifier': 'LIN-1', 'title': 'Add a total'}]}}
+    def answer(self, query: str, variables: dict) -> dict:
         if 'issueLabels' in query:
-            return {'issueLabels': {'nodes': [{'id': 'label-1'}]}}
+            return {'issueLabels': {'nodes': [{'id': f'label-{variables["name"]}'}]}}
+        if 'issues(' in query:
+            return {'issues': {'nodes': self.listed(variables['filter'])}}
         if 'viewer' in query:
             return {'viewer': {'name': 'Operator'}}
-        return {'issue': node, 'commentCreate': {'success': True}, 'issueRemoveLabel': {'success': True}}
+        self.mutate(query, variables)
+        return {'issue': LinearHandler.issue, 'commentCreate': {'success': True},
+                'issueAddLabel': {'success': True}, 'issueRemoveLabel': {'success': True}}
+
+    def mutate(self, query: str, variables: dict) -> None:
+        issue = LinearHandler.issue
+        held = issue['labels']['nodes']
+        if 'commentCreate' in query:
+            issue['comments']['nodes'].append(linear_comment('Operator', variables['input']['body']))
+        if 'issueAddLabel' in query:
+            held.append({'id': variables['label'], 'name': variables['label'].replace('label-', '', 1)})
+        if 'issueRemoveLabel' in query:
+            issue['labels']['nodes'] = [entry for entry in held if entry['id'] != variables['label']]
+
+    def listed(self, issue_filter: dict) -> list:
+        issue = LinearHandler.issue
+        wanted = issue_filter['labels']['name']['eq']
+        held = [entry['name'] for entry in issue['labels']['nodes']]
+        return [{'identifier': issue['identifier'], 'title': issue['title']}] if wanted in held else []
 
     def log_message(self, *arguments: object) -> None:
         return
 
 
+def serve_linear(case: unittest.TestCase) -> None:
+    """A fresh stand-in Linear issue behind a local server, and the environment that points at it."""
+    LinearHandler.calls = []
+    LinearHandler.issue = linear_issue()
+    server = HTTPServer(('127.0.0.1', 0), LinearHandler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    case.addCleanup(server.server_close)
+    case.addCleanup(server.shutdown)
+    patcher = mock.patch.dict(os.environ, {
+        'CRAFTSMAN_FACTORY_LINEAR_URL': f'http://127.0.0.1:{server.server_port}/graphql',
+        'LINEAR_API_KEY': 'test-key'})
+    patcher.start()
+    case.addCleanup(patcher.stop)
+
+
+def build_queue(repo: Path, queue: dict) -> object:
+    from factorylib.adapters import queue_for
+    return queue_for(repo, {'queue': queue})
+
+
 class LinearTest(unittest.TestCase):
     def setUp(self) -> None:
-        LinearHandler.calls = []
-        self.server = HTTPServer(('127.0.0.1', 0), LinearHandler)
-        threading.Thread(target=self.server.serve_forever, daemon=True).start()
-        self.addCleanup(self.server.server_close)
-        self.addCleanup(self.server.shutdown)
-        os.environ['CRAFTSMAN_FACTORY_LINEAR_URL'] = f'http://127.0.0.1:{self.server.server_port}/graphql'
-        os.environ['LINEAR_API_KEY'] = 'test-key'
-        self.addCleanup(os.environ.pop, 'LINEAR_API_KEY', None)
-        self.addCleanup(os.environ.pop, 'CRAFTSMAN_FACTORY_LINEAR_URL', None)
+        serve_linear(self)
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.repo = Path(temporary.name)
 
     def test_the_api_adapter_speaks_the_same_shape_as_github(self) -> None:
-        from factorylib.adapters import LinearQueue
-        queue = LinearQueue('ENG')
+        queue = build_queue(self.repo, {'kind': 'linear', 'linear': {'team': 'ENG'}})
         self.assertEqual(queue.list_open('factory'), [{'ref': 'LIN-1', 'title': 'Add a total'}])
         issue = queue.fetch('LIN-1')
         self.assertEqual((issue['ref'], issue['author'], issue['state'], issue['labels']),
@@ -853,33 +896,341 @@ class LinearTest(unittest.TestCase):
         self.assertEqual(LinearHandler.calls[0]['variables']['filter']['team'], {'key': {'eq': 'ENG'}})
 
     def test_without_a_key_the_api_adapter_says_what_to_do(self) -> None:
-        from factorylib.adapters import LinearQueue
         from factorylib.base import Refused
         del os.environ['LINEAR_API_KEY']
         with self.assertRaises(Refused) as refusal:
-            LinearQueue('ENG')
+            build_queue(self.repo, {'kind': 'linear', 'linear': {'team': 'ENG'}})
         self.assertIn('LINEAR_API_KEY', str(refusal.exception))
 
     def test_the_mcp_transport_reads_an_inbox_and_writes_an_outbox(self) -> None:
-        from factorylib.adapters import LinearInboxQueue
         from factorylib.base import Refused
-        with tempfile.TemporaryDirectory() as temporary:
-            queue = LinearInboxQueue(Path(temporary))
-            with self.assertRaises(Refused) as refusal:
-                queue.list_open('factory')
-            self.assertIn('FETCH-QUEUE', str(refusal.exception))
-            inbox = Path(temporary) / '.craftsman-factory' / 'inbox'
-            inbox.mkdir(parents=True)
-            (inbox / 'queue.json').write_text(json.dumps([{'ref': 'LIN-1', 'title': 'Add a total'}]))
-            (inbox / 'LIN-1.json').write_text(json.dumps({'title': 'Add a total', 'body': 'Please.', 'author': 'Alice'}))
-            self.assertEqual(queue.list_open('factory')[0]['ref'], 'LIN-1')
-            self.assertEqual(queue.fetch('LIN-1')['state'], 'open')
-            queue.comment('LIN-1', 'hello')
-            queue.add_label('LIN-1', 'factory:needs-info')
-            self.assertEqual(queue.reference_line('LIN-1'), 'Part of LIN-1')
-            self.assertEqual(queue.closing_line('LIN-1'), 'Fixes LIN-1')
-            actions = [json.loads(line) for line in (inbox.parent / 'outbox.jsonl').read_text().splitlines()]
-            self.assertEqual([action['action'] for action in actions], ['comment', 'add_label'])
+        queue = build_queue(self.repo, {'kind': 'linear', 'linear': {'transport': 'mcp'}})
+        with self.assertRaises(Refused) as refusal:
+            queue.list_open('factory')
+        self.assertIn('FETCH-QUEUE', str(refusal.exception))
+        inbox = self.repo / '.craftsman-factory' / 'inbox'
+        inbox.mkdir(parents=True)
+        (inbox / 'queue.json').write_text(json.dumps([{'ref': 'LIN-1', 'title': 'Add a total'}]))
+        (inbox / 'LIN-1.json').write_text(json.dumps({'title': 'Add a total', 'body': 'Please.', 'author': 'Alice'}))
+        self.assertEqual(queue.list_open('factory')[0]['ref'], 'LIN-1')
+        self.assertEqual(queue.fetch('LIN-1')['state'], 'open')
+        queue.comment('LIN-1', 'hello')
+        queue.add_label('LIN-1', 'factory:needs-info')
+        self.assertEqual(queue.reference_line('LIN-1'), 'Part of LIN-1')
+        self.assertEqual(queue.closing_line('LIN-1'), 'Fixes LIN-1')
+        actions = [json.loads(line) for line in (inbox.parent / 'outbox.jsonl').read_text().splitlines()]
+        self.assertEqual([action['action'] for action in actions], ['comment', 'add_label'])
+
+
+SHIPPED_CONNECTORS = ROOT / 'packs' / 'factory' / 'connectors'
+FACTORYLIB = ROOT / 'packs' / 'factory' / 'scripts' / 'factorylib'
+COURIER_FIXTURES = FAKE_GH / 'inbox'
+SIGNAL_LABELS = ('factory', 'factory:needs-info', 'factory:needs-human')
+ISSUE_KEYS = {'ref', 'title', 'body', 'author', 'url', 'state', 'labels', 'comments'}
+TRACKER_NAMES = re.compile('github|linear|jira', re.IGNORECASE)
+LINKS = "links:\n  closes: 'Fixes {ref}'\n  references: 'Part of {ref}'\n"
+COURIER_MANIFEST = "transport: courier\n" + LINKS + "profile:\n  queued: 'open issues labelled {label}'\n"
+SCRIPT_MANIFEST = "transport: script\nclass: GithubQueue\n" + LINKS
+
+
+def shipped_names() -> list:
+    return sorted(path.stem for path in SHIPPED_CONNECTORS.glob('*.yml'))
+
+
+class ConnectorCase(unittest.TestCase):
+    def setUp(self) -> None:
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.repo = Path(temporary.name).resolve()
+        self.project = self.repo / '.craftsman-factory' / 'connectors'
+        self.project.mkdir(parents=True)
+
+    def manifest(self, name: str, text: str) -> Path:
+        path = self.project / f'{name}.yml'
+        path.write_text(text)
+        return path
+
+    def refusal(self, text: str) -> str:
+        from factorylib import connectors
+        from factorylib.base import Refused
+        path = self.manifest('broken', text)
+        with self.assertRaises(Refused) as refusal:
+            connectors.load(path, shipped=False)
+        self.assertIn(str(path), str(refusal.exception))
+        return str(refusal.exception)
+
+    def configure(self, override: dict) -> None:
+        (self.repo / '.craftsman-factory' / 'config.json').write_text(json.dumps(override))
+
+
+class ConnectorManifestTest(ConnectorCase):
+
+    def test_the_shipped_connectors_are_found_with_one_default(self) -> None:
+        from factorylib import connectors
+        found = connectors.find(self.repo)
+        self.assertEqual(sorted(found), ['github', 'jira', 'linear', 'linear-mcp'])
+        self.assertEqual([name for name, connector in found.items() if connector.default], ['github'])
+
+    def test_a_project_manifest_replaces_the_shipped_one_of_the_same_name(self) -> None:
+        self.manifest('github', SCRIPT_MANIFEST.replace("'Fixes {ref}'", "'Resolves #{ref}'"))
+        self.assertEqual(build_queue(self.repo, {'kind': 'github'}).closing_line('1'), 'Resolves #1')
+
+    def test_an_unknown_connector_is_refused_with_the_names_found(self) -> None:
+        from factorylib.base import Refused
+        with self.assertRaises(Refused) as refusal:
+            build_queue(self.repo, {'kind': 'nope'})
+        self.assertIn("unknown queue connector 'nope'", str(refusal.exception))
+        self.assertIn('github, jira, linear, linear-mcp', str(refusal.exception))
+
+    def test_a_kind_is_never_joined_into_a_path(self) -> None:
+        from factorylib.base import Refused
+        read = []
+        original = Path.read_text
+
+        def recording(path: Path, *arguments: object, **options: object) -> str:
+            read.append(Path(path).resolve().parent)
+            return original(path, *arguments, **options)
+        with mock.patch.object(Path, 'read_text', recording), self.assertRaises(Refused) as refusal:
+            build_queue(self.repo, {'kind': '../../etc/passwd'})
+        self.assertIn('unknown queue connector', str(refusal.exception))
+        self.assertTrue(read)
+        self.assertEqual(set(read) - {SHIPPED_CONNECTORS.resolve(), self.project.resolve()}, set())
+
+    def test_a_line_outside_the_subset_is_refused_with_its_line(self) -> None:
+        defects = {
+            'a list item': ('transport: courier\n- item\n', 2),
+            'a two-level map': ('transport: courier\nprofile:\n  queued:\n    deeper: x\n', 3),
+            'a double-quoted value': ('transport: "courier"\n', 1),
+        }
+        for defect, (text, line) in defects.items():
+            with self.subTest(defect=defect):
+                self.assertIn(f'broken.yml:{line}', self.refusal(text))
+
+    def test_a_manifest_that_breaks_a_key_rule_is_refused_by_name(self) -> None:
+        defects = {
+            'an unknown key': (COURIER_MANIFEST + 'colour: blue\n', 'colour'),
+            'an unknown transport': (COURIER_MANIFEST.replace('courier', 'ftp'), 'ftp'),
+            'a script without a class': (SCRIPT_MANIFEST.replace('class: GithubQueue\n', ''), 'class'),
+            'a class path': (SCRIPT_MANIFEST.replace('GithubQueue', 'os.system'), 'os.system'),
+            'a class trackers.py does not define': (SCRIPT_MANIFEST.replace('GithubQueue', 'Refused'), 'Refused'),
+            'a courier without a queued query': (COURIER_MANIFEST.replace('queued', 'listed'), 'queued'),
+            'a closing line without its ref': (COURIER_MANIFEST.replace("'Fixes {ref}'", "'Fixes'"), 'closes'),
+            'a project default': (COURIER_MANIFEST + 'default: true\n', 'default'),
+        }
+        for defect, (text, named) in defects.items():
+            with self.subTest(defect=defect):
+                self.assertIn(named, self.refusal(text))
+
+    def test_a_placeholder_is_never_a_template(self) -> None:
+        refused = self.refusal(COURIER_MANIFEST.replace("'Fixes {ref}'", "'Closes {ref.__class__}'"))
+        self.assertIn('{ref}', refused)
+        for module in ('adapters.py', 'trackers.py', 'connectors.py'):
+            with self.subTest(module=module):
+                self.assertNotIn('.format(', (FACTORYLIB / module).read_text())
+
+
+class ConnectorResolutionTest(ConnectorCase):
+
+    def test_an_existing_config_keeps_its_queue(self) -> None:
+        from factorylib.base import load_config
+        cases = [
+            ({}, 'github', 'GithubQueue'),
+            ({'queue': {'kind': 'github'}}, 'github', 'GithubQueue'),
+            ({'queue': {'kind': 'linear', 'linear': {'transport': 'api', 'team': 'ENG'}}}, 'linear', 'LinearQueue'),
+            ({'queue': {'kind': 'linear', 'linear': {'transport': 'mcp', 'team': 'ENG'}}}, 'linear-mcp', 'CourierQueue'),
+        ]
+        for override, name, class_name in cases:
+            with self.subTest(config=override), mock.patch.dict(os.environ, {'LINEAR_API_KEY': 'test-key'}):
+                self.configure(override)
+                queue = build_queue(self.repo, load_config(self.repo)['queue'])
+                self.assertEqual((queue.kind, type(queue).__name__), (name, class_name))
+        self.assertEqual(queue.settings.get('team'), 'ENG')
+
+    def test_the_api_transport_keeps_its_team(self) -> None:
+        with mock.patch.dict(os.environ, {'LINEAR_API_KEY': 'test-key'}):
+            queue = build_queue(self.repo, {'kind': 'linear', 'linear': {'transport': 'api', 'team': 'ENG'}})
+        self.assertEqual(queue.team, 'ENG')
+
+    def test_a_declared_signal_replaces_the_config_key(self) -> None:
+        from factorylib.jobs import Jobs
+        self.manifest('tracker', COURIER_MANIFEST + "signals:\n  needs_info: 'blocked'\n")
+        self.configure({'queue': {'kind': 'tracker'}})
+        self.assertEqual(Jobs(self.repo).config['queue']['needs_info_label'], 'blocked')
+        self.configure({'queue': {'kind': 'github'}})
+        self.assertEqual(Jobs(self.repo).config['queue']['needs_info_label'], 'factory:needs-info')
+
+
+class GithubDriver:
+    """The `gh` stand-in, holding one labelled issue with a comment from a stranger."""
+    ref, closes, references = '1', 'Closes #1', 'Part of #1'
+
+    def __init__(self, case: unittest.TestCase, repo: Path) -> None:
+        self.repo = repo
+        self.queue = {'kind': 'github'}
+        comments = [{'author': {'login': login}, 'body': body, 'createdAt': '2026-01-01T00:00:00Z'}
+                    for login, body in (('alice', 'euros'), ('mallory', INJECTION))]
+        issue = {'number': 1, 'title': 'Add a total', 'body': 'Please.', 'author': {'login': 'alice'},
+                 'url': 'https://example.invalid/issues/1', 'state': 'OPEN', 'labels': [{'name': 'factory'}],
+                 'comments': comments}
+        state = repo / 'gh-state.json'
+        state.write_text(json.dumps({'user': 'operator', 'issues': {'1': issue}, 'prs': {}, 'labels': [], 'calls': []}))
+        patcher = mock.patch.dict(os.environ, {'PATH': f'{FAKE_GH}:{os.environ.get("PATH", os.defpath)}',
+                                               'FAKE_GH_STATE': str(state)})
+        patcher.start()
+        case.addCleanup(patcher.stop)
+
+    def deliver(self) -> None:
+        return
+
+
+class LinearDriver(GithubDriver):
+    """The stateful stand-in Linear endpoint."""
+    ref, closes, references = 'LIN-1', 'Fixes LIN-1', 'Part of LIN-1'
+
+    def __init__(self, case: unittest.TestCase, repo: Path) -> None:
+        self.repo = repo
+        self.queue = {'kind': 'linear', 'linear': {'team': 'ENG'}}
+        serve_linear(case)
+
+
+class CourierDriver:
+    """Inbox fixture files, and the test playing `factory-fetch` on the outbox."""
+    name = ''
+
+    def __init__(self, case: unittest.TestCase, repo: Path) -> None:
+        self.repo = repo
+        self.state = repo / '.craftsman-factory'
+        shutil.copytree(str(COURIER_FIXTURES / self.name), str(self.state / 'inbox'))
+
+    def deliver(self) -> None:
+        outbox = self.state / 'outbox.jsonl'
+        for line in outbox.read_text().splitlines() if outbox.is_file() else []:
+            self.apply(json.loads(line))
+        outbox.write_text('')
+
+    def apply(self, action: dict) -> None:
+        target = self.state / 'inbox' / f'{action["ref"]}.json'
+        issue = json.loads(target.read_text())
+        operator = json.loads((self.state / 'inbox' / 'operator.json').read_text())['name']
+        if action['action'] == 'comment':
+            issue['comments'].append({'author': operator, 'body': action['body'], 'created': '2099-01-01T00:00:00Z'})
+        kept = [label for label in issue['labels'] if label != action.get('label')]
+        if action['action'] != 'comment':
+            issue['labels'] = kept + ([action['label']] if action['action'] == 'add_label' else [])
+        target.write_text(json.dumps(issue))
+
+
+class LinearMcpDriver(CourierDriver):
+    name, ref, closes, references = 'linear-mcp', 'LIN-1', 'Fixes LIN-1', 'Part of LIN-1'
+    queue = {'kind': 'linear', 'linear': {'transport': 'mcp', 'team': 'ENG'}}
+
+
+class JiraDriver(CourierDriver):
+    name, ref, closes, references = 'jira', 'FAC-1', 'Fixes FAC-1', 'Part of FAC-1'
+    queue = {'kind': 'jira'}
+
+
+CONTRACT_DRIVERS = {'github': GithubDriver, 'linear': LinearDriver, 'linear-mcp': LinearMcpDriver, 'jira': JiraDriver}
+
+
+class ConnectorContractTest(ConnectorCase):
+    """One scenario, played against every shipped connector's stand-in."""
+
+    def test_every_shipped_connector_has_a_contract_driver(self) -> None:
+        for name in shipped_names():
+            self.assertIn(name, CONTRACT_DRIVERS, f'connector {name} ships without a contract driver')
+
+    def test_every_shipped_connector_honours_the_queue_contract(self) -> None:
+        for name, driver_class in sorted(CONTRACT_DRIVERS.items()):
+            with self.subTest(connector=name):
+                repo = self.repo / name
+                repo.mkdir()
+                self.play(driver_class(self, repo))
+
+    def play(self, driver: object) -> None:
+        from factorylib.adapters import render_issue
+        queue = build_queue(driver.repo, driver.queue)
+        self.assertEqual(queue.list_open('factory'), [{'ref': driver.ref, 'title': 'Add a total'}])
+        self.assertEqual(set(queue.fetch(driver.ref)), ISSUE_KEYS)
+        queue.comment(driver.ref, 'contract comment')
+        driver.deliver()
+        self.assertIn('contract comment', [comment['body'] for comment in queue.fetch(driver.ref)['comments']])
+        for label in SIGNAL_LABELS:
+            self.assert_signal(queue, driver, label)
+        self.assert_links(queue, driver)
+        rendered = render_issue(queue.fetch(driver.ref), queue.operator())
+        self.assertIn('euros', rendered)
+        self.assertNotIn(INJECTION, rendered)
+
+    def assert_signal(self, queue: object, driver: object, label: str) -> None:
+        queue.add_label(driver.ref, label)
+        driver.deliver()
+        self.assertIn(label, queue.fetch(driver.ref)['labels'])
+        queue.remove_label(driver.ref, label)
+        driver.deliver()
+        self.assertNotIn(label, queue.fetch(driver.ref)['labels'])
+
+    def assert_links(self, queue: object, driver: object) -> None:
+        from factorylib import connectors
+        links = connectors.resolve(driver.repo, {'queue': driver.queue}).links
+        self.assertEqual(queue.closing_line(driver.ref), links['closes'].replace('{ref}', driver.ref))
+        self.assertEqual(queue.reference_line(driver.ref), links['references'].replace('{ref}', driver.ref))
+        self.assertEqual((queue.closing_line(driver.ref), queue.reference_line(driver.ref)),
+                         (driver.closes, driver.references))
+
+
+class CourierCommandTest(SandboxCase):
+
+    def test_the_courier_prompt_is_one_line_with_its_profile_filled(self) -> None:
+        self.box.configure({'queue': {'kind': 'linear', 'linear': {'transport': 'mcp', 'team': 'ENG'}}})
+        result = self.box.factory('courier', 'queue')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(result.stdout.splitlines()), 1)
+        self.assertTrue(result.stdout.startswith('State folder: '))
+        for expected in ('Connector: linear-mcp', 'Mission: queue', 'Label: factory', 'ENG'):
+            self.assertIn(expected, result.stdout)
+        self.assertNotIn('{label}', result.stdout)
+        self.assertNotIn('{team}', result.stdout)
+
+    def test_a_script_connector_has_no_courier(self) -> None:
+        self.box.configure({'queue': {'kind': 'github'}})
+        result = self.box.factory('courier', 'queue')
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('is not reached through a courier', result.stderr)
+
+    def test_the_jira_courier_writes_identities_as_account_ids(self) -> None:
+        self.box.configure({'queue': {'kind': 'jira'}})
+        result = self.box.factory('courier', 'issue', 'FAC-1')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('Mission: issue FAC-1', result.stdout)
+        self.assertIn('accountId', result.stdout)
+
+    def test_an_empty_courier_inbox_names_the_command_that_fills_it(self) -> None:
+        from factorylib.base import Refused
+        with self.assertRaises(Refused) as refusal:
+            build_queue(self.box.repo, {'kind': 'jira'}).list_open('factory')
+        self.assertTrue(str(refusal.exception).startswith('FETCH-QUEUE'))
+        self.assertIn('craftsman-factory courier queue', str(refusal.exception))
+
+
+class TrackerNeutralityTest(unittest.TestCase):
+    NEUTRAL = ('packs/factory/scripts/factorylib/cli.py', 'packs/factory/commands/factory.md',
+               'packs/factory/agents/factory-fetch.md', 'agents/factory-fetch.md')
+
+    def test_the_engine_names_no_tracker(self) -> None:
+        for relative in self.NEUTRAL:
+            with self.subTest(file=relative):
+                self.assertEqual(TRACKER_NAMES.findall((ROOT / relative).read_text()), [])
+
+    def test_the_queue_side_of_the_adapters_names_no_tracker(self) -> None:
+        from factorylib.adapters import queue_for
+        self.assertEqual(re.findall('linear|jira', (FACTORYLIB / 'adapters.py').read_text(), re.IGNORECASE), [])
+        self.assertEqual(TRACKER_NAMES.findall(inspect.getsource(queue_for)), [])
+
+    def test_the_defaults_hold_no_connector(self) -> None:
+        from factorylib.base import DEFAULTS
+        self.assertNotIn('kind', DEFAULTS['queue'])
+        self.assertEqual(set(DEFAULTS['queue']) & set(shipped_names()), set())
 
 
 if __name__ == '__main__':

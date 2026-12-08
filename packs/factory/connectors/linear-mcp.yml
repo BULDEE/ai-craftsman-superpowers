@@ -1,0 +1,14 @@
+# Linear through a connected MCP server, read and written by the factory-fetch courier.
+# `queue.kind: linear` with `queue.linear.transport: mcp` resolves here too.
+transport: courier
+section: linear
+links:
+  closes: 'Fixes {ref}'
+  references: 'Part of {ref}'
+profile:
+  queued: 'the open issues that carry the label {label}, in team {team} (every team when none), whose state type is neither completed nor canceled'
+  ref: 'the issue identifier, for example ENG-123'
+  fields: 'title is the issue title, body is its description, author is its creator, url is its URL, labels are its label names'
+  state: 'closed when the issue state type is completed or canceled, open otherwise'
+  identity: 'write every author, comment author and the operator as the Linear user name'
+boundary: 'Any member of the Linear workspace can label an issue, so the trust boundary is the workspace.'
