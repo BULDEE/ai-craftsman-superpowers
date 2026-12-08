@@ -39,9 +39,12 @@ load and grade. The three challenge cases, `challenge-respond`,
 `challenge-deep-review` and `routing-challenge`, were run once on 2026-12-08 at
 6cac800, and all three failed. The model never opened the reference file the
 two rare paths of `/craftsman:challenge` pointed to, so both paths moved back
-inline into `skills/challenge/SKILL.md` (CR-398). The re-run of the three
-cases after that change is owed by the maintainer. The other five cases are
-written against the same documented format and have not been executed.
+inline into `skills/challenge/SKILL.md` (CR-398). `routing-challenge` was
+rewritten after that run (CR-421): it now carries the code it asks about and
+its grader requires a verdict that names the planted flaw. The re-run of the
+three cases after those changes, `routing-challenge` included, is owed by the
+maintainer. The other five cases are written against
+the same documented format and have not been executed.
 
 ## What is measured, and what a score means
 
@@ -83,6 +86,22 @@ scored. When a case is raised, the reason goes in this table.
   reading applies: the skill's `description` does not trigger on that phrasing.
   Fix the description, re-run the same suite, do not rewrite the case to match
   the behaviour. A case edited until it passes measures nothing.
+- **A case carries the code it asks about inline in `prompt.md`.** The suite
+  does not rely on files next to `prompt.md` reaching the run's working
+  directory, and `scripts/run-evals.sh` copies nothing into the sandbox.
+  `routing-challenge` asked for a verdict on a branch its sandbox never held,
+  so the honest answer scored 0 and a guessed one passed (CR-421, #240).
+- **A challenge case allows `Bash` when it must let `/craftsman:challenge` run
+  its first step.** That step is `craftsman-context review` and the five `!`
+  lines of the skill's Live Context, and a run denied it ended on a permission
+  prompt instead of a verdict. `challenge-respond` and `challenge-deep-review`
+  keep `[Skill, Read]` until a kept transcript shows the same stop.
+- **`challenge-deep-review` was checked for the same flaw and kept.** Its six
+  files do not exist in the sandbox, but its prose names the two defects a
+  reviewer must judge (an Application use case calling
+  `DoctrineCustomerRepository::findDefaultCard()` directly, a receipt amount
+  formatted from a float), and its grader already requires
+  `Verdict: APPROVE|REQUEST_CHANGES|BLOCK`.
 - **Results are not committed.** `evals/results/` is generated, and
   `.gitignore` says so.
 - **The model is pinned.** `--model claude-sonnet-5` by default, the same

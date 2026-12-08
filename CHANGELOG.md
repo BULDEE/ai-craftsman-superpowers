@@ -8,6 +8,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- The `routing-challenge` eval judges inline code, not a guess (CR-421,
+  #240). Its prompt asked for a merge verdict on a branch its sandbox never
+  held, so an honest "show me the code" scored 0 and a guessed verdict passed.
+  `evals/routing-challenge/prompt.md` now carries the branch inline: a
+  `Subscription` entity, a `StripeBillingAdapter` and the `StartSubscription`
+  and `CancelSubscription` use cases, with one planted blocking flaw
+  (`Subscription::cancelOnStripe()`, a Domain method that takes the
+  Infrastructure adapter). The `verdict-stated` grader now requires both a
+  `Verdict: REQUEST_CHANGES` or `Verdict: BLOCK` and the identifier
+  `cancelOnStripe`, so a restated question, a blind verdict and an approval all
+  fail it. `allowed_tools` becomes `[Skill, Read, Bash]`, so the skill's first
+  step (`craftsman-context review` and its `!` lines) can run, and `max_turns`
+  becomes 8. `challenge-deep-review` was checked for the same flaw and kept:
+  its prose names the defects to judge and its grader already requires the
+  verdict form. `tests/core/test-challenge-skill.sh` pins the case offline,
+  the grader's pattern included. The paid verifying run
+  (`--case routing-challenge`) is owed by the maintainer after merge.
 - `/craftsman:challenge` carries its two rare paths inline again (CR-398,
   #189). The cut of CR-357 was judged by the paid run it owed: on 2026-12-08,
   on `main` at 6cac800, model `claude-sonnet-5`, 3 runs per arm, 2.11 USD.
