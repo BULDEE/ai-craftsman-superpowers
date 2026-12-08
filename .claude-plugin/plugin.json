@@ -10,7 +10,6 @@
   "homepage": "https://github.com/BULDEE/ai-craftsman-superpowers",
   "repository": "https://github.com/BULDEE/ai-craftsman-superpowers",
   "license": "Apache-2.0",
-  "icon": "./.claude-plugin/icon.png",
   "keywords": [
     "ddd",
     "domain-driven-design",

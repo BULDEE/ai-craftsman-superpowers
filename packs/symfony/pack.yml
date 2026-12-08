@@ -80,9 +80,10 @@ languages:
     # No conventional_names: PHPUnit's setUp and tearDown are methods with a
     # modifier, which symbol_patterns already skips.
     metrics_dialect: php-like
-    # What rewrites a write whose one blocking finding is the rule, instead of
-    # refusing it (docs/creating-packs.md, On fixers). Read by
-    # hooks/pre-write-check.sh, which re-judges what the fixer returns.
+    # What fixes a write whose one blocking finding is the rule: the refusal
+    # hands the model the fixer's sentence (docs/creating-packs.md, On
+    # fixers). Read by hooks/pre-write-check.sh, which judges what the fixer
+    # returns and offers the sentence only when that content is clean.
     fixers: ["PHP001=hooks/fix-php001.sh"]
 
 rules:
