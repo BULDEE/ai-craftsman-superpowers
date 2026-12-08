@@ -270,7 +270,8 @@ measure_hook() {
     local label="$1" ceiling_factor="$2" command="$3"
     local fastest median ratio before after
     read -r ratio fastest median before after <<< "$(measure_ratio "$command" "$RUNS")"
-    if ! _is_measurement "$fastest" || ! _is_measurement "$median" || ! _is_measurement "$ratio"; then
+    # A ratio is a number only when the fastest time was one: latency_ratio reads it.
+    if ! _is_measurement "$ratio" || ! _is_measurement "$median"; then
         # Reported as a failure and NOT carried into the verdict loop. Feeding
         # a zero through it printed `stays under 1.5x the baseline (0ms, 0x)`
         # in green beside the failure, because `0 <= 1.5` is true: a line

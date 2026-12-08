@@ -209,7 +209,7 @@
 {"complexity":2,"ignores":0,"instrument":3,"max_fn_lines":48,"path":"packs/go/knowledge/canonical/go-handler.go"},
 {"complexity":4,"ignores":0,"instrument":3,"max_fn_lines":27,"path":"packs/go/static-analysis/go-analysis.sh","reason":"CR-174: a crash or a stopped run is reported as ANALYSER001 (sa_declare_incomplete), with its witnesses"},
 {"complexity":2,"ignores":0,"instrument":3,"max_fn_lines":11,"path":"packs/python/hooks/layer-validator.sh"},
-{"complexity":6,"ignores":1,"instrument":3,"max_fn_lines":20,"path":"packs/python/hooks/python-validator.sh","reason":"CR-210: WARN-PY001 counts parameters only, not a return annotation's commas"},
+{"complexity":5,"ignores":1,"instrument":3,"max_fn_lines":15,"path":"packs/python/hooks/python-validator.sh","reason":"CR-210: WARN-PY001 counts parameters only, not a return annotation's commas"},
 {"complexity":4,"ignores":0,"instrument":3,"max_fn_lines":17,"path":"packs/python/hooks/python_ast_checks.py","reason":"new file (CR-108)"},
 {"complexity":5,"ignores":0,"instrument":3,"max_fn_lines":17,"path":"packs/python/hooks/python_names.py"},
 {"complexity":2,"ignores":0,"instrument":3,"max_fn_lines":8,"path":"packs/python/hooks/security-validator.sh"},
@@ -455,7 +455,9 @@
 {"complexity":0,"ignores":0,"instrument":3,"max_fn_lines":3,"path":"tests/packs/test-structural-parity.sh","reason":"CR-411: the structural parity golden master, marked when the repaired gate first judged it (#218)"},
 {"complexity":3,"ignores":0,"instrument":3,"max_fn_lines":10,"path":"tests/packs/test-structural.sh"},
 {"complexity":3,"ignores":0,"instrument":3,"max_fn_lines":7,"path":"tests/packs/test-symfony.sh","reason":"CR-407: php005_case (complexity 0 to 3, 7 lines) is the table helper for the cases that PHP005 reads the catch body, not the line after the catch, and PHP004 counts once per file (#165, 6c78ba0, 43994ae): one helper for every fires or silent case."},
-{"complexity":2,"ignores":0,"instrument":3,"max_fn_lines":23,"path":"tests/perf/test-hook-latency.sh","reason":"CR-179: Darwin ceilings set from thirty macOS runner readings, guarded against masking a 50 percent regression"},
+{"complexity":1,"ignores":0,"instrument":3,"max_fn_lines":7,"path":"tests/perf/latency-verdict.sh"},
+{"complexity":2,"ignores":0,"instrument":3,"max_fn_lines":22,"path":"tests/perf/test-hook-latency.sh","reason":"CR-179: Darwin ceilings set from thirty macOS runner readings, guarded against masking a 50 percent regression"},
+{"complexity":3,"ignores":0,"instrument":3,"max_fn_lines":13,"path":"tests/perf/test-latency-verdict.sh"},
 {"complexity":55,"ignores":1,"instrument":3,"max_fn_lines":127,"path":"tests/run-tests.sh","reason":"one branch per registered suite: the base already measured 54 unrecorded, CR-409 registers the PyYAML dependents suite"},
 {"complexity":0,"ignores":0,"instrument":3,"max_fn_lines":5,"path":"tests/templates/test-templates.sh"}
 ]

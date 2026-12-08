@@ -79,6 +79,9 @@ _check_php005() {
     _php_lexical_emit "PHP005" add_warning
 }
 
+# A controller by its path, tested in this shell rather than by `echo | grep`.
+_PHP_CONTROLLER_PATH='Controller\.php$|/Controller/'
+
 # NEST001/LOC001/GOD001/PARAM001 (brace-aware) + CTRL001 (controller logic leak)
 _check_php_structure() {
     local file="$1"
@@ -87,8 +90,7 @@ _check_php_structure() {
         structural_check_file "$file"
     fi
 
-    local controller_path='Controller\.php$|/Controller/'
-    [[ "$file" =~ $controller_path ]] \
+    [[ "$file" =~ $_PHP_CONTROLLER_PATH ]] \
         || grep -qE "extends AbstractController" "$file" 2>/dev/null \
         || return 0
     # Alternation starts with a non-dash token so grep/ugrep never reads the
