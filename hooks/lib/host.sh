@@ -101,7 +101,7 @@ _host_from_environment() {
     _host_named_by grok GROK_SESSION_ID GROK_HOOK_EVENT && return 0
     _host_named_by codex CODEX_SESSION_ID CODEX_THREAD_ID && return 0
     [[ "${CLAUDECODE:-}" == "1" || -n "${CLAUDE_CODE_SESSION_ID:-}" ]] && { echo claude-code; return 0; }
-    [[ -n "${PLUGIN_ROOT:+set}" && -z "${CLAUDE_PROJECT_DIR:-}" ]] && { echo codex; return 0; }
+    [[ "${PLUGIN_ROOT:-}/hooks" != "/hooks" && -z "${CLAUDE_PROJECT_DIR:-}" ]] && { echo codex; return 0; }
     echo unknown
 }
 

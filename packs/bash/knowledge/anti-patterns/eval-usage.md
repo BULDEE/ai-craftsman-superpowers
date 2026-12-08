@@ -15,17 +15,16 @@ User input or variable content can inject arbitrary commands.
 
 ## Bad
 
-Handing `eval` a string that holds user input. With the input
-`file.txt; touch owned`, an `eval` of `cat` followed by that input prints
-`file.txt`, then runs `touch owned`: the semicolon in the data became a
-second command.
+Handing `eval` a string that holds user input. A file name typed as
+`report.txt; touch owned` ends the intended command at the semicolon, and
+`eval` runs `touch owned` after it: the data became a second command.
 
 ## Good
 
 ```bash
-# Use arrays for dynamic commands
-declare -a command_parts=("cat" "$user_input")
-"${command_parts[@]}"
+# Build the arguments as an array, and run a fixed command on them
+declare -a args=(-l -- "$user_input")
+wc "${args[@]}"
 
 # Use indirect variable references instead of eval
 declare -n ref="$variable_name"
