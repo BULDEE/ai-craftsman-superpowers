@@ -23,6 +23,7 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(dirname "$(dirname "$SCRIPT_DIR")")"
 source "$SCRIPT_DIR/../lib/test-helpers.sh"
+source "$SCRIPT_DIR/latency-verdict.sh"
 
 RUNS="${CRAFTSMAN_PERF_RUNS:-7}"
 REPORT_ONLY=false
@@ -147,7 +148,8 @@ CALIBRATION_PYTHON_STARTS=3
 CALIBRATION_WORKLOAD="for _ in \$(seq 1 $CALIBRATION_FORKS); do /bin/echo x >/dev/null; done; for _ in \$(seq 1 $CALIBRATION_PYTHON_STARTS); do python3 -c pass; done; cat '$PROJECT/src/A.php' >/dev/null"
 
 # _calibrate -> the calibration's fastest run in ms, never 0: a ratio divides
-# by it. The first measure and the second one both start here.
+# by it. FLOOR_MS is the run's opening reading, and every row takes two more,
+# one on each side of its timing (measure_ratio below).
 _calibrate() {
     local floor
     floor="$(_median_ms "$CALIBRATION_WORKLOAD" 7)"
@@ -245,80 +247,89 @@ if [[ -f "$CALIBRATION_FLOOR_FILE" ]]; then
     _is_measurement "${_stored:-}" && CALIBRATION_MEMORY="$_stored"
 fi
 
+# One low calibration reading set the verdict alone (CR-418, issue #234): the
+# hook held at 512 to 538ms while the opening calibration moved from 147.6 to
+# 157.3ms, and the run that crossed 3.55x was the one with the lowest reading.
+# So a ratio divides by the median of three readings, each the fastest of 7:
+# the run's opening one, one taken just before the row's timing and one just
+# after. One low reading among three cannot set the median, and the median
+# sits where a single fastest-of-7 sat, so no ceiling set from earlier
+# readings shifts. The bracket is per row and costs two calibrations a row.
+# Every ratio of the verdict, the self-checks' included, is measured here.
+# measure_ratio <command> <runs> -> "<ratio> <fastest> <median> <before> <after>"
+measure_ratio() {
+    local before pair after ratio
+    before="$(_calibrate)"
+    pair="$(_min_ms "$1" "$2")"
+    after="$(_calibrate)"
+    ratio="$(latency_ratio "${pair%% *}" "$FLOOR_MS" "$before" "$after")"
+    printf '%s %s %s %s' "${ratio:-unmeasured}" "${pair:-none none}" "${before:-none}" "${after:-none}"
+}
+
 measure_hook() {
     local label="$1" ceiling_factor="$2" command="$3"
-    local pair fastest median ratio
-    pair="$(_min_ms "$command" "$RUNS")"
-    fastest="${pair%% *}"
-    median="${pair##* }"
-    if ! _is_measurement "$fastest" || ! _is_measurement "$median"; then
+    local fastest median ratio before after
+    read -r ratio fastest median before after <<< "$(measure_ratio "$command" "$RUNS")"
+    if ! _is_measurement "$fastest" || ! _is_measurement "$median" || ! _is_measurement "$ratio"; then
         # Reported as a failure and NOT carried into the verdict loop. Feeding
         # a zero through it printed `stays under 1.5x the baseline (0ms, 0x)`
         # in green beside the failure, because `0 <= 1.5` is true: a line
         # asserting a hook respects its ceiling when nothing was measured is
         # the same defect this whole file exists to remove, committed by the
         # file itself.
-        log_fail "$label was measured" "the timing came back '$pair', so nothing was measured"
+        log_fail "$label was measured" \
+            "the timing came back '$fastest $median' at calibrations ${FLOOR_MS}, ${before}, ${after}ms, so nothing was measured"
         printf '%-26s %9s %10s %9s %8sx\n' "$label" "not" "measured" "-" "$ceiling_factor"
         return 0
     fi
-    ratio="$(python3 -c "print('%.2f' % ($fastest / $FLOOR_MS))")"
     # Both: the gap between the fastest run and the median says the machine was busy.
     printf '%-26s %9sms %10sms %9sx %8sx\n' "$label" "$fastest" "$median" "$ratio" "$ceiling_factor"
-    RESULTS="${RESULTS}${label}|${fastest}|${ratio}|${ceiling_factor}"$'\n'
+    RESULTS="${RESULTS}${label}|${fastest}|${ratio}|${ceiling_factor}|${before}|${after}"$'\n'
     ROW_COMMANDS+=("$command")
 }
 
 # A crossing is measured a second time before it fails the suite, from
-# scratch: a fresh calibration and a fresh timing, back to back. One loaded run
+# scratch: a fresh timing between two fresh calibrations, divided by their
+# median with FLOOR_MS, through the same measure_ratio. One loaded run
 # read 3.63x against a 3.55x ceiling on unchanged code because its baseline was
 # taken once, at the start, before the load (CR-413). A real regression crosses
 # both times, so no ceiling moves and none loses sensitivity: only a crossing
 # pays for the extra measure.
-# second_measure <command> <runs> -> "<ratio> <calibration ms>"
+# second_measure <command> <runs> -> "<ratio> <before ms> <after ms>"
 second_measure() {
-    local floor pair ratio
-    floor="$(_calibrate)"
-    pair="$(_min_ms "$1" "$2")"
-    if ! _is_measurement "$floor" || ! _is_measurement "${pair%% *}"; then
-        printf 'unmeasured %s' "${floor:-none}"
-        return 0
-    fi
-    ratio="$(python3 -c "print('%.2f' % (${pair%% *} / $floor))")"
-    printf '%s %s' "$ratio" "$floor"
-}
-
-# _at_most <ratio> <ceiling> - decimals, so python compares them. Anything
-# that is not a number fails the comparison.
-_at_most() {
-    python3 -c "import sys; sys.exit(0 if $1 <= $2 else 1)" 2>/dev/null
+    local ratio before after
+    read -r ratio _ _ before after <<< "$(measure_ratio "$1" "$2")"
+    _is_measurement "$ratio" || ratio="unmeasured"
+    printf '%s %s %s' "$ratio" "$before" "$after"
 }
 
 # judge_ratio <first ratio> <ceiling> <command> <runs>
-# Prints `under`, or `pass|confirmed <second ratio> <second calibration ms>`.
+# Prints `under`, or `pass|confirmed <second ratio> <before ms> <after ms>`.
 # No second number is no verdict, and no verdict is a confirmed crossing.
 judge_ratio() {
     local second verdict="confirmed"
-    if _at_most "$1" "$2"; then
+    if latency_at_most "$1" "$2"; then
         printf 'under'
         return 0
     fi
     second="$(second_measure "$3" "$4")"
-    _at_most "${second%% *}" "$2" && verdict="pass"
+    latency_at_most "${second%% *}" "$2" && verdict="pass"
     printf '%s %s' "$verdict" "$second"
 }
 
-# report_row <label> <fastest ms> <first ratio> <ceiling> <verdict>
+# report_row <label> <fastest ms> "<first ratio> <before ms> <after ms>" <ceiling> <verdict>
+# A confirmed crossing names both ratios and the three readings behind each.
 report_row() {
-    local label="$1" fastest="$2" first="$3" ceiling="$4" verdict second floor
-    read -r verdict second floor <<< "$5"
+    local label="$1" fastest="$2" ceiling="$4" first before after verdict second again_before again_after
+    read -r first before after <<< "$3"
+    read -r verdict second again_before again_after <<< "$5"
     if [[ "$verdict" == "under" ]]; then
         log_pass "$label stays under ${ceiling}x the baseline (${fastest}ms, ${first}x)"
     elif [[ "$verdict" == "pass" ]]; then
         log_pass "$label stays under ${ceiling}x on a second measure (first ${first}x, second ${second}x, ceiling ${ceiling}x)"
     else
         log_fail "$label crossed its ceiling" \
-            "${first}x then ${second}x on a fresh measure, calibrations ${FLOOR_MS}ms then ${floor}ms, ceiling is ${ceiling}x"
+            "${first}x at calibrations ${FLOOR_MS}, ${before}, ${after}ms then ${second}x on a fresh measure at calibrations ${FLOOR_MS}, ${again_before:-none}, ${again_after:-none}ms, ceiling is ${ceiling}x"
     fi
 }
 
@@ -456,7 +467,7 @@ if [[ "$REPORT_ONLY" == true ]]; then
 fi
 
 row=0
-while IFS='|' read -r label median ratio ceiling; do
+while IFS='|' read -r label median ratio ceiling before after; do
     [[ -z "$label" ]] && continue
     command="${ROW_COMMANDS[$row]}"
     row=$((row + 1))
@@ -472,7 +483,7 @@ while IFS='|' read -r label median ratio ceiling; do
             "${median}ms, backstop is ${CEILING_MS_BACKSTOP}ms, whatever the ratio says"
         continue
     fi
-    report_row "$label" "$median" "$ratio" "$ceiling" "$(judge_ratio "$ratio" "$ceiling" "$command" "$RUNS")"
+    report_row "$label" "$median" "$ratio $before $after" "$ceiling" "$(judge_ratio "$ratio" "$ceiling" "$command" "$RUNS")"
 done <<< "$RESULTS"
 
 # The instrument, seen red on purpose, in the same run that trusts it. A
@@ -495,15 +506,15 @@ done <<< "$RESULTS"
 # A row the suite does not ship, judged against the tightest ceiling. Only the
 # wrong outcome counts as a failure.
 check_synthetic_row() {
-    local label="$1" command="$2" expected="$3" first verdict second floor outcome="a pass"
+    local label="$1" command="$2" expected="$3" first verdict second before after outcome="a pass"
     [[ "$expected" == "confirmed" ]] && outcome="a confirmed crossing"
-    first="$(python3 -c "print('%.2f' % ($(_median_ms "$command" 3) / $FLOOR_MS))" 2>/dev/null || echo 0)"
-    read -r verdict second floor <<< "$(judge_ratio "$first" "$SMALLEST_CEILING" "$command" 3)"
+    read -r first _ _ _ _ <<< "$(measure_ratio "$command" 3)"
+    read -r verdict second before after <<< "$(judge_ratio "$first" "$SMALLEST_CEILING" "$command" 3)"
     if [[ "$verdict" == "$expected" ]]; then
-        log_pass "self-check '$label' ends as ${outcome} after its second measure (first ${first}x, second ${second}x at a ${floor}ms calibration, ceiling ${SMALLEST_CEILING}x)"
+        log_pass "self-check '$label' ends as ${outcome} after its second measure (first ${first}x, second ${second}x at calibrations ${FLOOR_MS}, ${before}, ${after}ms, ceiling ${SMALLEST_CEILING}x)"
     else
         log_fail "self-check '$label' should end as ${outcome}" \
-            "got '${verdict} ${second:-} ${floor:-}' (first ${first}x, ceiling ${SMALLEST_CEILING}x)"
+            "got '${verdict} ${second:-} ${before:-} ${after:-}' (first ${first}x, ceiling ${SMALLEST_CEILING}x)"
     fi
 }
 
@@ -525,9 +536,13 @@ if _is_measurement "$FLOOR_MS" && [[ "$FLOOR_MS" != "0" ]] && [[ "$SMALLEST_CEIL
     UNDER_WORKLOAD="for _ in \$(seq 1 ${UNDER_WORK% *}); do /bin/echo x >/dev/null; done; for _ in \$(seq 1 ${UNDER_WORK#* }); do python3 -c pass; done"
     OVER_MS="$(_median_ms "sleep $OVER_SECONDS" 3)"
     UNDER_MS="$(_median_ms "$UNDER_WORKLOAD" 3)"
-    OVER_RATIO="$(python3 -c "print('%.2f' % ($OVER_MS / $FLOOR_MS))" 2>/dev/null || echo 0)"
-    UNDER_RATIO="$(python3 -c "print('%.2f' % ($UNDER_MS / $FLOOR_MS))" 2>/dev/null || echo 0)"
-    both=$(python3 -c "print(1 if $OVER_RATIO > $SMALLEST_CEILING and $UNDER_RATIO <= $SMALLEST_CEILING else 0)" 2>/dev/null || echo 0)
+    OVER_RATIO="$(latency_divide "$OVER_MS" "$FLOOR_MS")"
+    UNDER_RATIO="$(latency_divide "$UNDER_MS" "$FLOOR_MS")"
+    both=0
+    if _is_measurement "$OVER_RATIO" && ! latency_at_most "$OVER_RATIO" "$SMALLEST_CEILING" \
+        && latency_at_most "$UNDER_RATIO" "$SMALLEST_CEILING"; then
+        both=1
+    fi
     if [[ "$both" -eq 1 ]]; then
         log_pass "the tightest ceiling (${SMALLEST_CEILING}x) refuses a run above it (${OVER_RATIO}x) and accepts one below (${UNDER_RATIO}x)"
     else
