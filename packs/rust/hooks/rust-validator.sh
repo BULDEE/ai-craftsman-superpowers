@@ -37,7 +37,7 @@ _rust_pack_has_python3() {
     return 1
 }
 
-_RUST_PACK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+_RUST_PACK_DIR="$(cd "${BASH_SOURCE[0]%/*}" && pwd)"
 _RUST_STRUCTURE_PY="${_RUST_PACK_DIR}/rust_structure.py"
 
 # Which rules are reported as findings and which as advice. Severity itself is

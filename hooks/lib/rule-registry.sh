@@ -20,12 +20,12 @@
 #   rules_in_group NAME      → rule ids of that group, declaration order
 # =============================================================================
 
-source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/session-files.sh"
+source "$(cd "${BASH_SOURCE[0]%/*}" && pwd)/session-files.sh"
 
 _RULE_REGISTRY_FILE=""
 
 _rule_registry_builder() {
-    printf '%s' "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/rule_registry.py"
+    printf '%s' "$(cd "${BASH_SOURCE[0]%/*}" && pwd)/rule_registry.py"
 }
 
 _rule_registry_is_stale() {

@@ -17,7 +17,7 @@
 # literally let every project with another root (Acme\, a monorepo package)
 # pass LAYER004 outside a /Domain/ path.
 # shellcheck source=./php-namespace.sh
-source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/php-namespace.sh"
+source "$(cd "${BASH_SOURCE[0]%/*}" && pwd)/php-namespace.sh"
 
 _persistence_php_is_domain() {
     local file="$1" ns

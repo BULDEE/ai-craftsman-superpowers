@@ -27,7 +27,7 @@ _sh_pack_has_python3() {
     return 1
 }
 
-_SH_PACK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+_SH_PACK_DIR="$(cd "${BASH_SOURCE[0]%/*}" && pwd)"
 
 # Conventional short variable names allowed in shell scripts
 _SH_ALLOWED_SHORT_VARS='(i|j|k|n|f|s|v|fd|IFS|FS|NR|NF|RS|OFS|ORS|OPTARG|OPTIND)'

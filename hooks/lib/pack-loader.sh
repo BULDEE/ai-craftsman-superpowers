@@ -20,13 +20,13 @@ _PACK_MANIFESTS_ALL=""
 # source of truth about languages. Sourced here so every caller of
 # pack_loader_init gets lang_for_file and pack_dispatch_file for free.
 # shellcheck source=./lang-registry.sh
-source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lang-registry.sh"
+source "$(cd "${BASH_SOURCE[0]%/*}" && pwd)/lang-registry.sh"
 # shellcheck source=./rule-registry.sh
-source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/rule-registry.sh"
+source "$(cd "${BASH_SOURCE[0]%/*}" && pwd)/rule-registry.sh"
 # The credential shapes SEC001 reads in every pack: one list, so a new key
 # prefix reaches each language at once (CR-257).
 # shellcheck source=./secret-patterns.sh
-source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/secret-patterns.sh"
+source "$(cd "${BASH_SOURCE[0]%/*}" && pwd)/secret-patterns.sh"
 
 _pack_reset() {
     _LOADED_PACKS=""
@@ -460,7 +460,7 @@ _pack_build_registry() {
 # structural rules belong to no pack and a React-only project still needs them.
 _pack_build_rule_registry() {
     local core_rules
-    core_rules="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/rules/core.yml"
+    core_rules="$(cd "${BASH_SOURCE[0]%/*}/../.." && pwd)/rules/core.yml"
     local sources=()
     [[ -f "$core_rules" ]] && sources+=("$core_rules")
     local manifest

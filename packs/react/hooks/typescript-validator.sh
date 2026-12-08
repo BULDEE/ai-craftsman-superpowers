@@ -9,7 +9,7 @@
 # craftsman-ignore: SH001 (wrong: a sourced library runs under its caller's set -u)
 # =============================================================================
 
-_TS_LEXICAL_CHECKS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/typescript_lexical_checks.py"
+_TS_LEXICAL_CHECKS="$(cd "${BASH_SOURCE[0]%/*}" && pwd)/typescript_lexical_checks.py"
 
 _check_ts001() {
     local file="$1"

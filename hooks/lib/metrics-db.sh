@@ -10,7 +10,7 @@
 #   metrics_record_session 120 '["design","entity"]' '[]' 3 2
 # =============================================================================
 
-METRICS_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+METRICS_LIB_DIR="$(cd "${BASH_SOURCE[0]%/*}" && pwd)"
 # The violations queue flushes itself when the shell that opened it exits.
 declare -F exit_actions_add >/dev/null || source "${METRICS_LIB_DIR}/exit-actions.sh"
 if [[ "${_CRAFTSMAN_SESSION_DATA_DIR+x}" == x ]]; then

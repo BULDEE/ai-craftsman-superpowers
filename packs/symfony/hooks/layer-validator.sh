@@ -14,7 +14,7 @@
 # composer.json (see php-namespace.sh); "App" remains the fallback
 # when there is no composer.json to read.
 # shellcheck source=./php-namespace.sh
-source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/php-namespace.sh"
+source "$(cd "${BASH_SOURCE[0]%/*}" && pwd)/php-namespace.sh"
 
 _layer_ns_regex() {
     php_namespace_root_regex "$1"

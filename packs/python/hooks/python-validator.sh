@@ -27,7 +27,7 @@ _py_pack_has_python3() {
     return 1
 }
 
-_PY_PACK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+_PY_PACK_DIR="$(cd "${BASH_SOURCE[0]%/*}" && pwd)"
 _PY_AST_CHECKS="${_PY_PACK_DIR}/python_ast_checks.py"
 
 # Parse once before any other rule. A syntax error used to make every AST

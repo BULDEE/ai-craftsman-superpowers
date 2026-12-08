@@ -34,7 +34,7 @@ _go_pack_has_python3() {
     return 1
 }
 
-_GO_PACK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+_GO_PACK_DIR="$(cd "${BASH_SOURCE[0]%/*}" && pwd)"
 _GO_STRUCTURE_PY="${_GO_PACK_DIR}/go_structure.py"
 
 # Which rules are reported as findings and which as advice. Severity itself is
