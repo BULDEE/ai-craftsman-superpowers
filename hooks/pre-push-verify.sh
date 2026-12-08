@@ -64,7 +64,7 @@ echo "WARNING: Session not verified. Run the project tests before pushing, or as
 jq -n '{
     hookSpecificOutput: {
         hookEventName: "PreToolUse",
-        additionalContext: "WARNING: Session not verified. Run the project tests before pushing, or ask the user to run /craftsman:verify. Push allowed."
+        additionalContext: "WARNING: Session not verified. Run the project tests before pushing, or ask the user to run /craftsman:verify. The push goes ahead."
     }
 }'
 exit 0

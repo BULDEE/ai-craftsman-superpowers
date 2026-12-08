@@ -158,11 +158,12 @@ while IFS= read -r FILE_PATH; do
 done <<< "$FILE_PATHS"
 _ask_if_pending() {
     [[ -n "$ASK_FILE" ]] || return 0
-    jq -n --arg file "$ASK_FILE" '{
+    local reason="${ASK_FILE} configures the quality gate itself (rule scope, strictness, or the debt baseline). Scoping a rule is the user's decision: they answer this prompt, or edit the file themselves."
+    jq -n --arg reason "$reason" '{
         hookSpecificOutput: {
             hookEventName: "PreToolUse",
             permissionDecision: "ask",
-            permissionDecisionReason: ($file + " configures the quality gate itself (rule scope, strictness, or the debt baseline). Scoping a rule is the user'"'"'s decision: approve it here, or edit the file yourself.")
+            permissionDecisionReason: $reason
         }
     }'
     exit 0

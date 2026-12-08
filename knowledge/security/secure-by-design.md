@@ -16,7 +16,7 @@ Three of those boundaries are enforced by the gate (SEC001, SEC002, SEC003). The
 
 A credential written in a source file is not "temporary". It is committed, pushed, mirrored to every clone, and archived in every fork within the hour.
 
-- **Read secrets at the edge only.** Infrastructure and configuration resolve `API_KEY` from the environment or the vault client and inject the resolved value. Domain and Application code receive a typed dependency, never a variable name to look up. A domain object that knows how to read `getenv()` has an I/O dependency it should not have.
+- **Read secrets at the edge only.** Infrastructure and configuration resolve credentials from the environment or the vault client and inject the resolved value. Domain and Application code receive a typed dependency, never a variable name to look up. A domain object that knows how to read `getenv()` has an I/O dependency it should not have.
 - **Local means `.env` and `.env` is gitignored.** `.env.example` is committed with the key names and no values, so onboarding stays one command.
 - **CI and production mean a secret store**, not a variable pasted into a pipeline definition file.
 - **A secret that was ever committed is burned.** Deleting the line does not remove it from history, forks, or the attacker's scraper. Rotate first, remove second, then scan the history (`gitleaks detect`) for the rest of the family.
