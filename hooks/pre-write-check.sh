@@ -356,11 +356,14 @@ _split_fix_output() {
 # again is counted here, where _pre_emit records it before its de-duplication.
 # The judging loop's last read emptied MIRROR_REL, and _pre_emit keys every
 # finding by it: restored from the one mirror file, so the original rule found
-# again is the same finding and a new one names its file.
+# again is the same finding and a new one names its file. The content is laid
+# down by the mirror helper, which writes only inside the mirror and refuses
+# any other path (CR-419): a refusal is a fix that was not judged, so not clean.
 _fix_judged_clean() {
     local seen_before="$_SEEN_FINDINGS"
     MIRROR_REL="${MIRROR_FILE#"$MIRROR"/}"
-    printf '%s' "$FIX_CONTENT" > "$MIRROR_FILE"
+    printf '%s' "$FIX_CONTENT" | python3 "${SCRIPT_DIR}/lib/write_mirror.py" --rewrite "$MIRROR" "$MIRROR_REL" 2>/dev/null \
+        || return 1
     FILE_PATH="$MIRROR_FILE"
     pack_dispatch_file "$MIRROR_FILE"
     rules_check_custom "$MIRROR_FILE" "$LANG_ID"

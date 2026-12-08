@@ -30,6 +30,14 @@ the patch, since the host applies it atomically).
            op in add|update|delete|move) and nothing else. What the
            config gate and the post-write hook read to know which files a
            call touches without building a mirror.
+  --rewrite <mirror> <relative>
+           write stdin, byte for byte, over `<mirror>/<relative>`: exit 0
+           written, 1 refused because the path would land outside the mirror
+           (an absolute path, a `..` component, a link out of it). What the
+           pre-write gate lays a fixer's content down with (CR-419).
+
+Every file this helper writes lands inside the mirror it was given, checked on
+the resolved paths before anything is written (`_inside`).
 
 Beside the file, the mirror carries what the engine reads for it: every
 `.craft-config.yml`/`.craft-rules.yml` on the ancestor chain, the workspace's
@@ -287,21 +295,54 @@ def changes_of(payload: dict, paths_only: bool = False) -> list:
     return [Change("update" if tool_kind(tool) == "edit" else "add", target, None, _would_be_content(tool, args, target))]
 
 
-def _place(mirror: str, workspace: str, relative: str, content: str) -> None:
+def _inside(mirror: str, relative: str) -> str | None:
+    """`<mirror>/<relative>` resolved, or None when it would land anywhere else.
+
+    The gate writes only inside the mirror it made. An absolute path, a `..`
+    component, the mirror itself or a link resolving out of it is refused,
+    never followed: the Claude plugin directory refuses a hook script that
+    could write outside its own scratch space, its own file included (CR-419).
+    """
+    if not relative or os.path.isabs(relative) or os.pardir in relative.split(os.sep):
+        return None
+    root = os.path.realpath(mirror)
+    destination = os.path.realpath(os.path.join(root, relative))
+    if destination == root or os.path.commonpath([root, destination]) != root:
+        return None
+    return destination
+
+
+def _place(mirror: str, workspace: str, relative: str, content: str) -> bool:
     """The would-be file, and every rule file the engine would read for it.
 
     `rules_severity_for_file` walks up from the file's own directory, so a
     directory `.craft-rules.yml` that relaxes a rule (differentiator 2) must
     be in the mirror too, or the write gate blocks what CI and the hooks let
     through: the exact disagreement the parity suite exists to refuse.
+    False, with nothing written, for a file that would land outside the mirror.
     """
-    destination = os.path.join(mirror, relative)
+    destination = _inside(mirror, relative)
+    if destination is None:
+        return False
     os.makedirs(os.path.dirname(destination), exist_ok=True)
     with open(destination, "w", encoding="utf-8") as handle:
         handle.write(content)
     for directory in _ancestors(os.path.dirname(relative)):
         _copy_rules(workspace, mirror, directory)
     _copy_roots(workspace, mirror)
+    return True
+
+
+def _rewrite(mirror: str, relative: str) -> int:
+    """Stdin, byte for byte, over `<mirror>/<relative>`: 0 written, 1 refused."""
+    destination = _inside(mirror, relative)
+    if destination is None:
+        sys.stderr.write(f"write_mirror: {relative!r} is not inside the mirror, nothing written\n")
+        return 1
+    os.makedirs(os.path.dirname(destination), exist_ok=True)
+    with open(destination, "wb") as handle:
+        handle.write(sys.stdin.buffer.read())
+    return 0
 
 
 def _ancestors(directory: str) -> list:
@@ -357,6 +398,7 @@ def _resolve(path: str, hint: str) -> tuple:
 
 
 UNJUDGED_RELATIVE = "UNJUDGED a relative path with no workspace to resolve it against; write an absolute path"
+UNJUDGED_OUTSIDE = "UNJUDGED the would-be file resolves outside the gate's scratch copy, so it cannot be judged: "
 
 
 def _tool_of(payload: dict, args: dict) -> str:
@@ -440,9 +482,12 @@ def _placement(payload: dict, mirror: str) -> str:
     for change, target, workspace, relative in resolved:
         if _touches_gate(relative):
             lines.append("GATE " + relative)
-        elif change.content is not None:
-            _place(roots[workspace], workspace, relative, change.content)
-            lines.append("MIRROR " + os.path.relpath(os.path.join(roots[workspace], relative), mirror))
+            continue
+        if change.content is None:
+            continue
+        if not _place(roots[workspace], workspace, relative, change.content):
+            return UNJUDGED_OUTSIDE + relative
+        lines.append("MIRROR " + os.path.relpath(os.path.join(roots[workspace], relative), mirror))
     return "\n".join(lines)
 
 
@@ -465,6 +510,8 @@ def _listing(payload: dict) -> str:
 
 
 def main() -> int:
+    if sys.argv[1:2] == ["--rewrite"]:
+        return _rewrite(sys.argv[2], sys.argv[3]) if len(sys.argv) == 4 else 2
     if len(sys.argv) > 1 and sys.argv[1] == "--list":
         line = _listing(_payload())
     elif len(sys.argv) > 2 and sys.argv[1] == "--targets":
