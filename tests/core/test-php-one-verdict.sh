@@ -11,9 +11,13 @@
 # changed.
 #
 # Two parts: PHP002 sees a class declared after code on its line, and the
-# pre-write judges the content as it will land, auto-fix applied, so a rule
-# anchored on the line start (a project's own rule here) agrees with the
-# post-write.
+# pre-write judges the content the PHP001 fixer returns, so a rule anchored on
+# the line start (a project's own rule here) agrees with the post-write.
+#
+# Since CR-419 the pre-write never applies the fix: the write is refused on
+# PHP001 with the fixer's sentence, offered only when the fixer's content
+# judged clean. One verdict now means: that content, written next, is allowed
+# before the write and not blocked after it.
 # =============================================================================
 set -uo pipefail
 
@@ -34,6 +38,8 @@ mkdir -p "$HOME/.claude" "$CLAUDE_PLUGIN_DATA" "$PROJECT/src"
 (cd "$PROJECT" && git init -q .)
 TARGET="$PROJECT/src/Bad.php"
 
+FIXER="$ROOT_DIR/packs/symfony/hooks/fix-php001.sh"
+OFFERED="PHP001: write the file again with declare(strict_types=1)"
 PRE_RC=0
 PRE_OUT=""
 LANDED=""
@@ -44,8 +50,7 @@ _pre() { # <content>: PRE_RC, PRE_OUT (stdout and stderr), LANDED (what the host
         '{session_id: "s314", hook_event_name: "PreToolUse", tool_name: "Write", cwd: $cwd,
           tool_input: {file_path: $f, content: $c}}')
     PRE_OUT=$(cd "$PROJECT" && printf '%s' "$payload" | bash "$ROOT_DIR/hooks/pre-write-check.sh" 2>&1) || PRE_RC=$?
-    LANDED=$(printf '%s' "$PRE_OUT" | jq -rs '[.[] | objects | .hookSpecificOutput.updatedInput.content // empty][0] // empty' 2>/dev/null)
-    [[ -n "$LANDED" ]] || LANDED="$1"
+    LANDED="$1"
 }
 
 POST_RC=0
@@ -77,6 +82,22 @@ expect_one_verdict() { # <label> <content>: allowed before, not blocked after
     fi
 }
 
+# <label> <content>: refused on PHP001 alone, the fix offered (the fixer runs
+# only on a write whose one finding blocks, so PHP002 found nothing), and the
+# content the fixer returns is allowed before the write and not blocked after.
+expect_fix_offered() {
+    _pre "$2"
+    local refused_rc="$PRE_RC" offered=no
+    [[ "$PRE_OUT" == *"$OFFERED"* ]] && offered=yes
+    _pre "$(printf '%s\n' "$2" | bash "$FIXER" 2>/dev/null | tail -n +2)"
+    _post
+    if [[ "$refused_rc" -eq 2 && "$offered" == yes && "$PRE_RC" -eq 0 && "$POST_RC" -eq 0 ]]; then
+        log_pass "$1: refused on PHP001 with the fix, and the fixed file is allowed before and not blocked after"
+    else
+        log_fail "$1" "refused rc=$refused_rc offered=$offered, fixed: pre-write rc=$PRE_RC, post-write rc=$POST_RC on $(printf '%s' "$LANDED" | tr '\n' '|')"
+    fi
+}
+
 echo ""
 echo "=== A class declared on the opening line is not final: refused before the write ==="
 expect_refused "one line, no declare" "PHP002" '<?php class Bad {}'
@@ -87,14 +108,14 @@ expect_refused "after a namespace on its line" "PHP002" $'<?php\n\ndeclare(stric
 
 echo ""
 echo "=== What PHP002 leaves alone, on the same line ==="
-expect_one_verdict "final class on the opening line" '<?php final class Good {}'
-expect_one_verdict "abstract class on the opening line" '<?php abstract class Base {}'
-expect_one_verdict "interface on the opening line" '<?php interface Port {}'
+expect_fix_offered "final class on the opening line" '<?php final class Good {}'
+expect_fix_offered "abstract class on the opening line" '<?php abstract class Base {}'
+expect_fix_offered "interface on the opening line" '<?php interface Port {}'
 expect_one_verdict "::class and an anonymous class" \
     $'<?php\n\ndeclare(strict_types=1);\n\nfinal class Good\n{\n    public function f(): object { $n = self::class; return new class {}; }\n}'
 
 echo ""
-echo "=== The pre-write judges the content as it lands, auto-fix applied ==="
+echo "=== The pre-write judges the fixer's content before it offers it ==="
 # A project rule anchored on the line start: only the fixed content, where the
 # `use` the opening line carried starts its own line, matches it.
 cat > "$PROJECT/.craft-config.yml" <<'YAML'
@@ -109,10 +130,11 @@ rules:
     languages: [php]
 YAML
 expect_refused "a line-start rule the fix exposes" "CUSTOM314" $'<?php use App\\Legacy\\Mailer;\n\nfinal class Good\n{\n}'
+assert_not_contains "a fix whose content breaks a rule is not offered" "$PRE_OUT" "$OFFERED"
 LANDED=$'<?php\n\ndeclare(strict_types=1);\n\nuse App\\Legacy\\Mailer;\n\nfinal class Good\n{\n}'
 _post
 assert_exit_code "control: the post-write blocks that content as the fix lands it" 2 "$POST_RC"
-expect_one_verdict "the same file without the import is still auto-fixed" $'<?php\n\nfinal class Good\n{\n}'
+expect_fix_offered "the same file without the import" $'<?php\n\nfinal class Good\n{\n}'
 rm -f "$PROJECT/.craft-config.yml"
 
 test_summary

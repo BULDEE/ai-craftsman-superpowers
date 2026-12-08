@@ -125,13 +125,15 @@ else
 fi
 rm -f "$TMP_PHP"
 
-# Auto-fix: Write of a PHP class missing only strict_types gets updatedInput
+# A Write of a PHP class missing only strict_types is refused with the
+# fixer's sentence: never allowed, never rewritten (CR-419).
 AUTOFIX_INPUT='{"tool_name":"Write","tool_input":{"file_path":"/tmp/x/Foo.php","content":"<?php\n\nfinal class Foo\n{\n}\n"}}'
-OUTPUT=$(echo "$AUTOFIX_INPUT" | bash "$ROOT_DIR/hooks/pre-write-check.sh" 2>/dev/null)
-if echo "$OUTPUT" | jq -e '.hookSpecificOutput.permissionDecision == "allow" and (.hookSpecificOutput.updatedInput.content | contains("declare(strict_types=1);"))' >/dev/null 2>&1; then
-    log_pass "pre-write-check: PHP001 auto-fixed via updatedInput"
+EXIT_CODE=0
+OUTPUT=$(echo "$AUTOFIX_INPUT" | bash "$ROOT_DIR/hooks/pre-write-check.sh" 2>/dev/null) || EXIT_CODE=$?
+if [[ "$EXIT_CODE" -eq 2 ]] && echo "$OUTPUT" | jq -e '.hookSpecificOutput.permissionDecision == "deny" and (.hookSpecificOutput.permissionDecisionReason | contains("declare(strict_types=1);")) and (.hookSpecificOutput | has("updatedInput") | not)' >/dev/null 2>&1; then
+    log_pass "pre-write-check: PHP001 refused with the fixer's sentence, no updatedInput"
 else
-    log_fail "pre-write-check auto-fix" "no updatedInput with strict_types: $OUTPUT"
+    log_fail "pre-write-check PHP001 fix offered" "exit=$EXIT_CODE output: $OUTPUT"
 fi
 
 # No auto-fix when strict_types already present

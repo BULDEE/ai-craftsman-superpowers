@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted - Supersedes [ADR-0009](0009-command-hooks-over-agent-hooks.md)
+Accepted - Supersedes [ADR-0009](0009-command-hooks-over-agent-hooks.md) (amended 2026-12-08: the auto-fix bullet, see Amendment)
 
 ## Date
 
@@ -29,7 +29,7 @@ Move semantic verification out of the main conversation in v4.0.0. Implementatio
 - **DDD semantic verification** moves from Stop (where `tool_input` is empty and the v3 hook was effectively dead) to PostToolUse on Write|Edit, `async` + `asyncRewake`: the subprocess reads the file itself and the main conversation is woken (exit 2) only on a real violation.
 - **Final architecture review** (Stop, strict mode): same headless mechanism over the session's changed files, with a rewake budget of 2 per session to prevent review/fix/review loops.
 - **Recursion guard**: the subprocess loads plugins too; `CRAFTSMAN_HEADLESS_VERIFY=1` short-circuits every verification wrapper inside it.
-- **Auto-fix**: a Write missing only `strict_types` is corrected via PreToolUse `updatedInput` (`permissionDecision: allow`) instead of blocking, with the violation surfaced as context so correction learning keeps its signal.
+- **Auto-fix** (amended, see below): a Write missing only `strict_types` is corrected via PreToolUse `updatedInput` (`permissionDecision: allow`) instead of blocking, with the violation surfaced as context so correction learning keeps its signal.
 - `post-write-check.sh` (regex Level 1) and the rules engine remain plain `command` hooks: deterministic checks stay deterministic (no model in the loop for what a regex can decide).
 
 This restores the model tiering of ADR-0010: Haiku for verification, the main model for construction. If Claude Code later adds option-gating for native `agent`/`prompt` hooks, `haiku-verify.sh` is the single seam to swap.
@@ -61,6 +61,12 @@ Rejected: perpetuates the main-context token cost that ADR-0009 itself listed as
 ### Alternative 2: Move all validation, including regex, to agent hooks
 
 Rejected: model-based checks are non-deterministic and cost tokens; a regex that decides `strict_types` presence must stay a regex. Determinism first, semantics on top.
+
+## Amendment (2026-12-08): a fixer offers the fix, the hook never applies it (CR-419)
+
+The auto-fix approved the write (`permissionDecision: allow`) and replaced its content (`updatedInput`). Both are what the Claude plugin directory refuses in a hook (finding HOOK_GRANTS_PERMISSION: a hook may deny a call or leave the decision to Claude Code's normal permission flow), and the `allow` also skipped the user's own permission prompt for that write. The correction learning never saw the finding either, since the branch exited before the refusal was recorded (CR-304).
+
+Now a write whose one blocking finding has a pack's fixer (CR-114) is refused like any other and recorded like one. The fixer still runs and its content is still judged as the would-be file: when that judgement is clean, the refusal carries the fixer's sentence, and the model writes the fix itself. No hook under `hooks/` emits an `allow` decision or an `updatedInput`, and `tests/core/test-write-fixers.sh` fails when one does. The Copilot adapter, which translated `updatedInput` into `modifiedArgs`, lost that path with it.
 
 ## References
 

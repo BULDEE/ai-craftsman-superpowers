@@ -506,8 +506,8 @@ test_agent_hooks() {
     log_info "Testing agent hook gates (functional)"
 
     run_subtest "Agent hook gate tests pass" "$SCRIPT_DIR/core/test-agent-hooks.sh" || true
-    run_subtest "PHP001 auto-fix keeps the declare first" "$SCRIPT_DIR/core/test-php001-autofix.sh" || true
-    run_subtest "A pack's fixer rewrites a write, and fails closed" "$SCRIPT_DIR/core/test-write-fixers.sh" || true
+    run_subtest "PHP001 fix offered with the refusal keeps the declare first" "$SCRIPT_DIR/core/test-php001-autofix.sh" || true
+    run_subtest "A pack's fixer is offered with the refusal, never applied, and fails closed" "$SCRIPT_DIR/core/test-write-fixers.sh" || true
     run_subtest "One PHP write, one verdict" "$SCRIPT_DIR/core/test-php-one-verdict.sh" || true
 }
 
