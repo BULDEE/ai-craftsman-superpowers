@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # =============================================================================
-# Tests for /craftsman:challenge after its rare paths moved to references/
-# Holds the cut offline: the skill stays under 10 KB, the main review path is
-# still inline, each moved path lives in its reference file and only there,
-# and the eval cases that pin those paths are well formed.
+# Tests for /craftsman:challenge with its two rare paths inline again (CR-398)
+# The 10 KB target of CR-357 was abandoned: the 2026-12-08 eval run showed the
+# model does not open a reference file after the Skill call. So both paths live
+# in SKILL.md, in order, once each, with no references/ pointer. The ceiling is
+# 14 KiB: room for an edit, and still a failure on a regrowth of the kind
+# CR-357 was cut for. The eval cases that pin both paths stay well formed.
 # =============================================================================
 set -uo pipefail
 
@@ -14,10 +16,7 @@ source "$SCRIPT_DIR/../lib/test-helpers.sh"
 
 SKILL_DIR="$ROOT_DIR/skills/challenge"
 SKILL="$SKILL_DIR/SKILL.md"
-REFS="$SKILL_DIR/references"
-RESPOND_REF="$REFS/respond-to-review.md"
-DEEP_REF="$REFS/deep-review.md"
-SIZE_LIMIT=10240
+SIZE_LIMIT=14336
 
 echo ""
 echo "=== Challenge Skill Tests ==="
@@ -50,48 +49,60 @@ else
     log_fail "main review path" "SKILL.md lost:$MISSING_INLINE"
 fi
 
-# --- Each reference exists and is named from SKILL.md ---
+# --- Respond path inline, its categories in order after the Mode 2 heading ---
 
-if [[ -f "$RESPOND_REF" && -f "$DEEP_REF" ]]; then
-    log_pass "respond-to-review.md and deep-review.md exist"
-else
-    log_fail "reference files" "expected $RESPOND_REF and $DEEP_REF"
-fi
+line_of() {
+    grep -nF "$1" "$SKILL" | head -1 | cut -d: -f1
+}
 
-UNNAMED_REFS=""
-for ref in "$REFS"/*; do
-    [[ -f "$ref" ]] || continue
-    grep -qF "references/$(basename "$ref")" "$SKILL" || UNNAMED_REFS="$UNNAMED_REFS $(basename "$ref")"
+PREVIOUS_LINE=$(line_of '## Mode 2: Respond to Review')
+OUT_OF_ORDER=""
+for needle in '### Must Address' '### Should Consider' '### Needs Clarification' \
+    '### Potentially Incorrect' '## Verification: [Claim]'; do
+    current=$(line_of "$needle")
+    (( ${current:-0} > ${PREVIOUS_LINE:-999999} )) || OUT_OF_ORDER="$OUT_OF_ORDER '$needle'"
+    PREVIOUS_LINE=${current:-$PREVIOUS_LINE}
 done
-if [[ -d "$REFS" && -z "$UNNAMED_REFS" ]]; then
-    log_pass "every reference file is named from SKILL.md"
+if [[ -z "$OUT_OF_ORDER" ]]; then
+    log_pass "the respond path is inline: four categories and the verification, in order"
 else
-    log_fail "reference pointers" "not named from SKILL.md:${UNNAMED_REFS:- (no references directory)}"
+    log_fail "respond path" "missing or out of order after '## Mode 2':$OUT_OF_ORDER"
 fi
 
-# --- Moved, not duplicated ---
+# --- Deep path inline, between its heading and Mode 2 ---
 
-if grep -qF 'Potentially Incorrect' "$RESPOND_REF" 2>/dev/null \
-    && grep -qF '## Verification' "$RESPOND_REF"; then
-    log_pass "respond-to-review.md holds the feedback categories and the verification"
+DEEP_FLAT=$(sed -n '/^### Deep Review Mode/,/^## Mode 2/p' "$SKILL" | tr -s ' \n' ' ')
+MISSING_DEEP=""
+for needle in 'Spawn specialized reviewers' 'without a `name`' 'NOT REVIEWED' \
+    'a single report and a single verdict'; do
+    [[ "$DEEP_FLAT" == *"$needle"* ]] || MISSING_DEEP="$MISSING_DEEP '$needle'"
+done
+if [[ -z "$MISSING_DEEP" ]]; then
+    log_pass "the deep path is inline: unnamed reviewers, NOT REVIEWED, one verdict"
 else
-    log_fail "respond-to-review content" "'Potentially Incorrect' or '## Verification' missing"
+    log_fail "deep path" "Deep Review Mode section lacks:$MISSING_DEEP"
 fi
 
-DEEP_FLAT=$(tr -s ' \n' ' ' 2>/dev/null < "$DEEP_REF")
-if [[ "$DEEP_FLAT" == *'without a `name`'* && "$DEEP_FLAT" == *'NOT REVIEWED'* ]]; then
-    log_pass "deep-review.md holds the unnamed-reviewer rule and the NOT REVIEWED fallback"
+# --- Each path once, and no pointer to a reference file ---
+
+DUPLICATED=""
+for needle in '### Potentially Incorrect' '## Verification: [Claim]' 'Spawn specialized reviewers'; do
+    [[ "$(grep -cF "$needle" "$SKILL")" == 1 ]] || DUPLICATED="$DUPLICATED '$needle'"
+done
+if [[ -z "$DUPLICATED" ]]; then
+    log_pass "each restored marker appears exactly once in SKILL.md"
 else
-    log_fail "deep-review content" "'without a \`name\`' or 'NOT REVIEWED' missing"
+    log_fail "restored markers" "not exactly once:$DUPLICATED"
 fi
 
-if grep -qF 'Potentially Incorrect' "$SKILL" || grep -qF 'Spawn specialized reviewers' "$SKILL"; then
-    log_fail "moved sections" "SKILL.md still carries a moved section body"
+POINTERS=$(grep -nF 'references/' "$SKILL")
+if [[ ! -e "$SKILL_DIR/references" && -z "$POINTERS" ]]; then
+    log_pass "no references directory and no references/ pointer in SKILL.md"
 else
-    log_pass "the moved sections are no longer duplicated in SKILL.md"
+    log_fail "references" "directory present: $([[ -e "$SKILL_DIR/references" ]] && echo yes || echo no), pointers: ${POINTERS:-none}"
 fi
 
-# --- Eval cases pinning the moved paths ---
+# --- Eval cases pinning the two rare paths ---
 
 for case_name in challenge-respond challenge-deep-review; do
     case_dir="$ROOT_DIR/evals/$case_name"
@@ -105,7 +116,7 @@ for case_name in challenge-respond challenge-deep-review; do
         log_fail "$case_name graders" "tool_used=$tool_graders regex=$regex_graders files=$grader_files"
     fi
     if grep -qE '^allowed_tools: \[.*\bRead\b.*\]' "$case_dir/prompt.md" 2>/dev/null; then
-        log_pass "$case_name allows Read, so the moved path can be followed"
+        log_pass "$case_name allows Read"
     else
         log_fail "$case_name allowed_tools" "prompt.md does not declare Read"
     fi

@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- `/craftsman:challenge` carries its two rare paths inline again (CR-398,
+  #189). The cut of CR-357 was judged by the paid run it owed: on 2026-12-08,
+  on `main` at 6cac800, model `claude-sonnet-5`, 3 runs per arm, 2.11 USD.
+  `challenge-respond` scored 0.00 with the plugin and 0.00 without,
+  `challenge-deep-review` 0.00 and 0.00, `routing-challenge` 0.67 and 1.00.
+  No run opened a reference file: each plugin run took the `Skill` call and
+  answered. By the rule of #189, a failing case reopens the cut. "Mode 2:
+  Respond to Review" and "Deep Review Mode" move back verbatim into
+  `skills/challenge/SKILL.md` (9,680 bytes before, 12,867 after), and
+  `skills/challenge/references/respond-to-review.md` and
+  `skills/challenge/references/deep-review.md` are deleted, so the text lives
+  in one place. `tests/core/test-challenge-skill.sh` now holds the restored
+  state: a ceiling of 14,336 bytes in place of the abandoned 10 KB target,
+  both paths inline, the four feedback categories in order, each marker once,
+  no `references/` pointer, the eval cases unchanged. The re-run of the three
+  cases after merge is owed by the maintainer. `routing-challenge` is left to
+  its own issue: its fix changes the skill's `description`, and its runs were
+  not kept.
+
 ## [4.27.1] - 2026-12-07
 
 ### Fixed
