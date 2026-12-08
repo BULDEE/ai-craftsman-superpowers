@@ -5,6 +5,8 @@ It answers the handful of `gh` calls the factory makes, records every call
 under `calls`, and fails loudly on anything else: a factory change that starts
 calling a new `gh` command must teach this file, or its test cannot pass.
 """
+from __future__ import annotations
+
 import json
 import os
 import sys
