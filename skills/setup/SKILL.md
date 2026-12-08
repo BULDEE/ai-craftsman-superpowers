@@ -68,7 +68,7 @@ Two questions, no more:
 2. **Which quality tools do you like in each stack?** Propose the community standards from the tooling detector catalog:
 
    ```bash
-   python3 "$(craftsman-path hooks/lib/tooling_detect.py)" "$PWD" --json
+   python3 "$(craftsman-path hooks/lib/tooling_detect.py)" . --json
    ```
 
    The detector reports both what is declared here and what it suggests per stack (linters, architecture checkers, test runners, and the security section: secret scanners, dependency audit). For the workshop profile only the suggestion catalog matters, not this repository.

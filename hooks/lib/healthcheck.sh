@@ -17,6 +17,7 @@
 _HC_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 type host_detect >/dev/null 2>&1 || source "${_HC_LIB_DIR}/host.sh"
 type skill_locked_files >/dev/null 2>&1 || source "${_HC_LIB_DIR}/skill-frontmatter.sh"
+declare -F plugin_dirs_resolve >/dev/null || source "${_HC_LIB_DIR}/plugin-dirs.sh"
 
 declare -a _HC_NAMES=()
 declare -a _HC_STATUSES=()
@@ -112,8 +113,12 @@ hc_check_metrics_db() {
     local db_path counts
     # The data directory session-files.sh already bound in this shell, which is
     # where metrics-db.sh puts the database; a python3 start only without one.
-    db_path="${_CRAFTSMAN_SESSION_DATA_DIR:+${_CRAFTSMAN_SESSION_DATA_DIR}/metrics.db}"
-    [[ -n "$db_path" ]] || db_path=$(python3 "${_HC_LIB_DIR}/runtime_paths.py" metrics 2>/dev/null) || { _hc_record "metrics" "warn" "native session data binding unavailable"; return; }
+    db_path=""
+    [[ -n "${_CRAFTSMAN_SESSION_DATA_DIR:-}" ]] && db_path="${_CRAFTSMAN_SESSION_DATA_DIR}/metrics.db"
+    if [[ -z "$db_path" ]] && ! db_path=$(python3 "${_HC_LIB_DIR}/runtime_paths.py" metrics 2>/dev/null); then
+        _hc_record "metrics" "warn" "native session data binding unavailable"
+        return
+    fi
     if [[ -f "$db_path" ]]; then
         counts=$(sqlite3 -separator ' ' "$db_path" "SELECT (SELECT COUNT(*) FROM sessions), (SELECT COUNT(*) FROM violations);" 2>/dev/null) || counts="0 0"
         _hc_record "metrics" "ok" "${counts%% *} sessions, ${counts##* } violations (${db_path})"
@@ -143,7 +148,8 @@ hc_check_superpowers() {
 # the skill degrades to parallel subagent dispatch. Status is "ok" either way:
 # absence is a mode, not a fault. The message tells the user which mode they get.
 hc_check_agent_teams() {
-    local host="${CRAFTSMAN_SESSION_HOST:-$(host_detect "")}"
+    local host="${CRAFTSMAN_SESSION_HOST:-}"
+    [[ -n "$host" ]] || host=$(host_detect "")
     if [[ "$host" != "claude-code" ]]; then
         _hc_record "agent-teams" "ok" "${host}: host-native subagents; Claude team flag does not apply"
         return
@@ -190,12 +196,14 @@ hc_check_agent_roles() {
         _hc_record "agent-roles" "ok" "read from the plugin by this host"
         return
     fi
-    dir="${CODEX_HOME:-${HOME}/.codex}/agents"
+    dir="${CODEX_HOME:-}"
+    [[ -n "$dir" ]] || dir="${HOME}/.codex"
+    dir="${dir}/agents"
     count=$(ls "$dir"/craftsman-*.toml 2>/dev/null | wc -l | tr -d ' ')
     if [[ "${count:-0}" -gt 0 ]]; then
         _hc_record "agent-roles" "warn" "${count} craftsman role files in ${dir}; native role loading not measured here"
     else
-        _hc_record "agent-roles" "warn" "no craftsman role in ${dir}: Codex 0.155.1 loads roles from config layers, not plugin manifests. Plugin agent missions remain available under agents/"
+        _hc_record "agent-roles" "warn" "no craftsman role in ${dir}: Codex 0.155.1 loads roles from config layers, not plugins. The missions stay in agents/"
     fi
 }
 
@@ -228,7 +236,9 @@ hc_check_session_bridge() {
 # what Copilot could not do. A host absent from the matrix is unqualified and
 # said so; one present is described by what was measured for it.
 hc_check_host() {
-    local host="${CRAFTSMAN_SESSION_HOST:-}" capabilities="${CLAUDE_PLUGIN_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}/hooks/host-capabilities.json" row
+    local host="${CRAFTSMAN_SESSION_HOST:-}" capabilities row
+    plugin_dirs_resolve
+    capabilities="${PLUGIN_HOOKS_DIR}/host-capabilities.json"
     if [[ -z "$host" ]] && type host_detect >/dev/null 2>&1; then
         host=$(host_detect "")
     fi
@@ -245,7 +255,8 @@ hc_check_host() {
         [[ -n "$version" ]] && row="running ${host} ${version}; ${row}"
         _hc_record "host" "ok" "$row"
     else
-        _hc_record "host" "warn" "${host:-unknown} host: capabilities not qualified in hooks/host-capabilities.json; gates run, ask is treated as unsupported"
+        [[ -n "$host" ]] || host="unknown"
+        _hc_record "host" "warn" "${host} host: capabilities not qualified in hooks/host-capabilities.json. Gates run, ask is treated as unsupported"
     fi
 }
 
@@ -264,15 +275,13 @@ hc_check_host() {
 # SessionStart, where its python3 start was the healthcheck's largest cost to
 # learn that Claude Code and Codex declare no gate file.
 _hc_gate_relpath() {
-    local root="$1" host="$2"
-    jq -r --arg host "$host" '.hosts[$host].gate_file // empty | strings' \
-        "$root/hooks/host-capabilities.json" 2>/dev/null
+    local capabilities="$1" host="$2"
+    jq -r --arg host "$host" '.hosts[$host].gate_file // empty | strings' "$capabilities" 2>/dev/null
 }
 
 _hc_host_gate_file() {
-    local host="$1" capabilities="$2" root rel f
-    root="${CLAUDE_PLUGIN_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
-    rel=$(_hc_gate_relpath "$root" "$host")
+    local host="$1" capabilities="$2" rel f
+    rel=$(_hc_gate_relpath "$capabilities" "$host")
     [[ -n "$rel" ]] || return 1
     for f in "${PWD}/${rel}" "${HOME}/${rel}"; do
         [[ -f "$f" ]] || continue
@@ -291,33 +300,43 @@ _hc_plugin_hooks_run() {
 }
 
 hc_check_hooks_declared() {
-    local root="${CLAUDE_PLUGIN_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}" manifest capabilities host declared events missing
-    manifest="$root/hooks/hooks.json"; capabilities="$root/hooks/host-capabilities.json"
+    local manifest capabilities host declared events missing head who
+    plugin_dirs_resolve
+    manifest="${PLUGIN_HOOKS_DIR}/hooks.json"
+    capabilities="${PLUGIN_HOOKS_DIR}/host-capabilities.json"
     [[ -f "$manifest" ]] || { _hc_record "hooks" "error" "hooks.json missing"; return; }
     declared=$(jq '[.hooks[][] | .hooks[]] | length' "$manifest" 2>/dev/null || echo "?")
     events=$(jq -r '.hooks | keys | join(",")' "$manifest" 2>/dev/null)
     host="${CRAFTSMAN_SESSION_HOST:-}"
     [[ -z "$host" ]] && type host_detect >/dev/null 2>&1 && host=$(host_detect "")
+    head="${declared} handlers declared on ${events}"
+    who="$host"
+    [[ -n "$who" ]] || who="this host"
     # No evidence is not "every event loads": an unknown host, or a host the
     # matrix does not record, is said so (review of 5cc64f4, F2).
     if [[ ! -f "$capabilities" ]] || ! jq -e --arg h "$host" '.hosts[$h]' "$capabilities" >/dev/null 2>&1; then
-        _hc_record "hooks" "warn" "${declared} handlers declared on ${events}; which of them ${host:-this host} loads is not recorded in hooks/host-capabilities.json, so none is counted as active here"
+        _hc_record "hooks" "warn" "${head}. hooks/host-capabilities.json has not recorded which of them ${who} loads, so none counts as active"
         return
     fi
-    missing=$(jq -r --arg h "$host" --slurpfile m "$manifest" '
-        .event_functions as $f
-        | (($m[0].hooks | keys) - .hosts[$h].events_loaded)
-        | map(. + " (" + ($f[.] // "function not named") + ")")
-        | join("; ")' "$capabilities" 2>/dev/null) || missing="__query_failed__"
-    if [[ "$missing" == "__query_failed__" ]]; then
-        _hc_record "hooks" "warn" "${declared} handlers declared; the capability query failed, loaded events unknown"
+    if ! missing=$(_hc_events_not_loaded "$host" "$manifest" "$capabilities"); then
+        _hc_record "hooks" "warn" "${declared} handlers declared, but the capability query failed: loaded events unknown"
         return
     fi
     if [[ -n "$missing" ]]; then
-        _hc_record "hooks" "warn" "${declared} handlers declared on ${events}; NOT loaded by ${host}: ${missing}. Trusted is the host's /hooks view, not measured here"
-    else
-        _hc_record "hooks" "ok" "${declared} handlers declared on ${events}; every event is one ${host:-this host} loads. Trusted is the host's /hooks view, not measured here"
+        _hc_record "hooks" "warn" "${head}. NOT loaded by ${host}: ${missing}. Trust is the host's /hooks view, not measured here"
+        return
     fi
+    _hc_record "hooks" "ok" "${head}: every event is one ${who} loads. Trust is the host's /hooks view, not measured here"
+}
+
+# Each event the manifest declares and the host does not load, with the
+# function its handlers carry.
+_hc_events_not_loaded() {
+    jq -r --arg h "$1" --slurpfile m "$2" '
+        .event_functions as $f
+        | (($m[0].hooks | keys) - .hosts[$h].events_loaded)
+        | map(. + " (" + ($f[.] // "function not named") + ")")
+        | join("; ")' "$3" 2>/dev/null
 }
 
 # A host whose matrix row records a trust step runs installed hooks only after
@@ -331,10 +350,22 @@ _hc_record_plugin_gate() {
         _hc_record "write-gate" "ok" "${1}: plugin hooks run on install"
         return
     fi
-    if [[ "$1" == "codex" ]] && _hc_record_codex_trust "$3" "$2"; then
+    if [[ "$1" == "codex" ]] && _hc_record_codex_trust "$2"; then
         return
     fi
     _hc_record "write-gate" "warn" "${1}: installing does not trust plugin hooks; trust is not measured here. Check the native /hooks view"
+}
+
+# The install's own root, physical, read off its hooks folder. Two helpers
+# take it by contract: codex_hook_trust.py names the plugin from its cache
+# path, host_hooks.py writes it into the gate it generates. It is also what a
+# gate's marker is compared with. Every file this library reads names its
+# folder instead (CR-422).
+_hc_install_root() {
+    local hooks
+    plugin_dirs_resolve
+    hooks=$(cd "$PLUGIN_HOOKS_DIR" 2>/dev/null && pwd -P) || return 1
+    printf '%s' "${hooks%/hooks}"
 }
 
 # Codex runs a plugin hook only once its exact definition is trusted, keyed
@@ -345,19 +376,25 @@ _hc_record_plugin_gate() {
 # approved, 9 of 19 skipped while this row said trust was not measured (CR-317).
 # Returns 1 when the record cannot be read, so the caller says so.
 _hc_record_codex_trust() {
-    local config events lines verdict key script total=0 skipped=0 off=""
-    config="${CODEX_HOME:-${HOME}/.codex}/config.toml"
-    events=$(jq -r '.hosts.codex.events_loaded | join(",")' "$2" 2>/dev/null) || return 1
-    lines=$(python3 "${_HC_LIB_DIR}/codex_hook_trust.py" "$1" "$config" "$events" 2>/dev/null) || return 1
+    local codex_home config install events lines verdict key script words total=0 skipped=0 off=""
+    codex_home="${CODEX_HOME:-}"
+    [[ -n "$codex_home" ]] || codex_home="${HOME}/.codex"
+    config="${codex_home}/config.toml"
+    install=$(_hc_install_root) || return 1
+    events=$(jq -r '.hosts.codex.events_loaded | join(",")' "$1" 2>/dev/null) || return 1
+    lines=$(python3 "${_HC_LIB_DIR}/codex_hook_trust.py" "$install" "$config" "$events" 2>/dev/null) || return 1
     while IFS=$'\t' read -r verdict key script; do
         [[ -n "$verdict" ]] || continue
         total=$((total + 1))
         [[ "$verdict" == "trusted" ]] && continue
         skipped=$((skipped + 1))
-        off="${off}${off:+; }${script} (${key}) $(_hc_codex_verdict_words "$verdict")"
+        words=$(_hc_codex_verdict_words "$verdict")
+        [[ -n "$off" ]] && off="${off}; "
+        off="${off}${script} (${key}) ${words}"
     done <<< "$lines"
     if [[ $skipped -eq 0 ]]; then
-        _hc_record "write-gate" "ok" "codex: ${total} of ${total} plugin hooks trusted in ${config/#$HOME/~}"
+        [[ "$config" == "$HOME"/* ]] && config="~${config#"$HOME"}"
+        _hc_record "write-gate" "ok" "codex: ${total} of ${total} plugin hooks trusted in ${config}"
         return 0
     fi
     _hc_record "write-gate" "warn" "codex: ${skipped} of ${total} plugin hooks do not run until reviewed in /hooks: ${off}"
@@ -376,9 +413,9 @@ _hc_codex_verdict_words() {
 # list hooks/hooks.json and run none of it; the write gate is live only
 # through a project or global craftsman.json that calls pre-write-check.sh.
 hc_check_write_gate() {
-    local root capabilities host plugin_run gate
-    root="${CLAUDE_PLUGIN_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
-    capabilities="$root/hooks/host-capabilities.json"
+    local capabilities host plugin_run gate
+    plugin_dirs_resolve
+    capabilities="${PLUGIN_HOOKS_DIR}/host-capabilities.json"
     host="${CRAFTSMAN_SESSION_HOST:-}"
     [[ -z "$host" ]] && type host_detect >/dev/null 2>&1 && host=$(host_detect "")
     if [[ ! -f "$capabilities" ]] || ! jq -e --arg h "$host" '.hosts[$h]' "$capabilities" >/dev/null 2>&1; then
@@ -387,18 +424,24 @@ hc_check_write_gate() {
     fi
     plugin_run=$(_hc_plugin_hooks_run "$host" "$capabilities")
     if [[ "$plugin_run" != "false" && "$plugin_run" != "not observed"* ]]; then
-        _hc_record_plugin_gate "$host" "$capabilities" "$root"
+        _hc_record_plugin_gate "$host" "$capabilities"
         return
     fi
     gate=$(_hc_host_gate_file "$host" "$capabilities") || gate=""
     if [[ -n "$gate" ]]; then
-        _hc_record_gate_owner "$host" "$root" "$gate"
+        _hc_record_gate_owner "$host" "$gate"
         return
     fi
-    local rel installer
-    rel=$(_hc_gate_relpath "$root" "$host")
-    installer=$(jq -r --arg h "$host" '.hosts[$h].gate_export.installer // empty' "$capabilities" 2>/dev/null)
-    _hc_record "write-gate" "warn" "${host}: this host runs none of the plugin's own hooks, so the write gate is inert until craftsman-ci export --target ${host}-hooks writes ~/${rel}${installer:+ (${installer} does this)}"
+    _hc_record_gate_unwired "$host" "$capabilities"
+}
+
+_hc_record_gate_unwired() {
+    local host="$1" rel installer remedy
+    rel=$(_hc_gate_relpath "$2" "$host")
+    installer=$(jq -r --arg h "$host" '.hosts[$h].gate_export.installer // empty' "$2" 2>/dev/null)
+    remedy="craftsman-ci export --target ${host}-hooks writes ~/${rel}"
+    [[ -n "$installer" ]] && remedy="${remedy} (${installer} does this)"
+    _hc_record "write-gate" "warn" "${host}: no plugin hook runs here, so the write gate is inert until ${remedy}"
 }
 
 # A generated gate names the install that wrote it. Same root and same
@@ -415,33 +458,48 @@ _hc_physical_dir() {
 }
 
 _hc_record_gate_owner() {
-    local host="$1" root="$2" gate="$3"
-    local marker_root marker_commit marker_version here_root here_commit here_version
-    marker_root=$(jq -r '.craftsman.root // empty' "$gate" 2>/dev/null)
-    here_root=$(_hc_physical_dir "$root")
-    if [[ -z "$marker_root" ]]; then
-        marker_root=$(_hc_legacy_root "$gate")
-        if [[ -n "$marker_root" ]] && [[ "$(_hc_physical_dir "$marker_root")" == "$here_root" ]]; then
-            _hc_record "write-gate" "warn" "${host}: gate ${gate} has no owner marker. craftsman-ci export --target ${host}-hooks"
-            return 0
-        fi
-        _hc_record "write-gate" "error" "${host}: gate ${gate} belongs to ${marker_root:-nowhere}, this install is ${here_root}. craftsman-ci export --target ${host}-hooks"
+    local host="$1" gate="$2" marker here marker_commit marker_version
+    here=$(_hc_install_root)
+    marker=$(jq -r '.craftsman.root // empty' "$gate" 2>/dev/null)
+    if [[ -z "$marker" ]]; then
+        _hc_record_unmarked_gate "$host" "$gate" "$here"
         return 0
     fi
-    marker_root=$(_hc_physical_dir "$marker_root")
-    if [[ "$marker_root" != "$here_root" ]]; then
-        _hc_record "write-gate" "error" "${host}: gate ${gate} belongs to ${marker_root}, this install is ${here_root}"
+    marker=$(_hc_physical_dir "$marker")
+    if [[ "$marker" != "$here" ]]; then
+        _hc_record "write-gate" "error" "${host}: gate ${gate} belongs to ${marker}, this install is ${here}"
         return 0
     fi
-    marker_version=$(jq -r '.craftsman.version // empty' "$gate" 2>/dev/null)
     marker_commit=$(jq -r '.craftsman.commit // empty' "$gate" 2>/dev/null)
-    here_version=$(jq -r '.version // empty' "$root/.claude-plugin/plugin.json" 2>/dev/null)
-    here_commit=$(git -C "$root" rev-parse --short=12 HEAD 2>/dev/null || printf 'unknown')
-    if [[ "$marker_version" != "$here_version" || "$marker_commit" != "$here_commit" ]]; then
+    marker_version=$(jq -r '.craftsman.version // empty' "$gate" 2>/dev/null)
+    if ! _hc_gate_matches "$marker_commit" "$marker_version"; then
         _hc_record "write-gate" "warn" "${host}: gate ${gate} is behind this install. craftsman-ci export --target ${host}-hooks"
         return 0
     fi
     _hc_record "write-gate" "ok" "engine wired via ${gate}"
+}
+
+# A gate's commit and version against this install's, read from its
+# .claude-plugin folder (git finds the checkout from there).
+_hc_gate_matches() { # <marker commit> <marker version>
+    local here_commit here_version
+    here_version=$(jq -r '.version // empty' "${PLUGIN_MANIFEST_DIR}/plugin.json" 2>/dev/null)
+    here_commit=$(git -C "$PLUGIN_MANIFEST_DIR" rev-parse --short=12 HEAD 2>/dev/null || printf 'unknown')
+    [[ "$1" == "$here_commit" && "$2" == "$here_version" ]]
+}
+
+# A gate without a marker: one written before markers names its root in the
+# CLAUDE_PLUGIN_ROOT= it carries, any other is nobody's.
+_hc_record_unmarked_gate() {
+    local host="$1" gate="$2" here="$3" legacy hint
+    hint="craftsman-ci export --target ${host}-hooks"
+    legacy=$(_hc_legacy_root "$gate")
+    if [[ -n "$legacy" && "$(_hc_physical_dir "$legacy")" == "$here" ]]; then
+        _hc_record "write-gate" "warn" "${host}: gate ${gate} has no owner marker. ${hint}"
+        return 0
+    fi
+    [[ -n "$legacy" ]] || legacy="nowhere"
+    _hc_record "write-gate" "error" "${host}: gate ${gate} belongs to ${legacy}, this install is ${here}. ${hint}"
 }
 
 # Rewrite the host's global gate only when the marker root is this install.
@@ -451,33 +509,30 @@ _hc_legacy_root() {
 }
 
 _hc_gate_current() {
-    local root="$1" gate="$2" marker_commit marker_version here_commit here_version
-    marker_commit=$(jq -r '.craftsman.commit // empty' "$gate" 2>/dev/null)
-    marker_version=$(jq -r '.craftsman.version // empty' "$gate" 2>/dev/null)
+    local marker_commit marker_version
+    marker_commit=$(jq -r '.craftsman.commit // empty' "$1" 2>/dev/null)
+    marker_version=$(jq -r '.craftsman.version // empty' "$1" 2>/dev/null)
     [[ -n "$marker_commit" && -n "$marker_version" ]] || return 1
-    here_version=$(jq -r '.version // empty' "$root/.claude-plugin/plugin.json" 2>/dev/null)
-    here_commit=$(git -C "$root" rev-parse --short=12 HEAD 2>/dev/null || printf 'unknown')
-    [[ "$marker_commit" == "$here_commit" && "$marker_version" == "$here_version" ]]
+    _hc_gate_matches "$marker_commit" "$marker_version"
 }
 
 hc_refresh_owned_gate() {
-    local root host rel gate marker here
-    root="${CLAUDE_PLUGIN_ROOT:-$(cd "${_HC_LIB_DIR}/../.." && pwd)}"
-    root=$(cd "$root" && pwd -P)
+    local host rel gate marker here
     host="${CRAFTSMAN_SESSION_HOST:-}"
     [[ -z "$host" ]] && type host_detect >/dev/null 2>&1 && host=$(host_detect "")
     [[ -n "$host" && "$host" != "unknown" ]] || return 0
-    rel=$(_hc_gate_relpath "$root" "$host")
+    plugin_dirs_resolve
+    rel=$(_hc_gate_relpath "${PLUGIN_HOOKS_DIR}/host-capabilities.json" "$host")
     [[ -n "$rel" ]] || return 0
     gate="${HOME}/${rel}"
     [[ -f "$gate" ]] || return 0
     marker=$(jq -r '.craftsman.root // empty' "$gate" 2>/dev/null)
     [[ -n "$marker" ]] || marker=$(_hc_legacy_root "$gate")
     [[ -n "$marker" ]] || return 0
-    here=$(_hc_physical_dir "$marker")
-    [[ "$here" == "$root" ]] || return 0
-    _hc_gate_current "$root" "$gate" && return 0
-    python3 "$root/ci/host_hooks.py" "$host" "$root" "$gate" >/dev/null 2>&1 || return 0
+    here=$(_hc_install_root) || return 0
+    [[ "$(_hc_physical_dir "$marker")" == "$here" ]] || return 0
+    _hc_gate_current "$gate" && return 0
+    python3 "${PLUGIN_CI_DIR}/host_hooks.py" "$host" "$here" "$gate" >/dev/null 2>&1 || return 0
 }
 # --- Aggregate ---
 
@@ -518,7 +573,8 @@ hc_check_lsp() {
         # later names its own; the plugin side is Claude Code's official LSP
         # plugin for that server.
         servers=$(lang_all_known_capability lsp 2>/dev/null | paste -sd ' ' -)
-        _hc_record "lsp" "warn" "none on PATH nor in the usual install folders, Level 1.5 inactive. Install a server the packs declare (${servers}) and its official Claude Code LSP plugin"
+        servers="Install a server the packs declare (${servers}) and its official Claude Code LSP plugin"
+        _hc_record "lsp" "warn" "none on PATH nor in the usual install folders, Level 1.5 inactive. ${servers}"
     fi
 }
 
@@ -528,9 +584,9 @@ hc_check_lsp() {
 # reach seven. Read from the frontmatter, the same authority the routing table
 # reads, so the two numbers cannot disagree.
 hc_check_skills() {
-    local root skill locked=0 skills=()
-    root="${CLAUDE_PLUGIN_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
-    for skill in "$root"/skills/*/SKILL.md; do
+    local skill locked=0 skills=()
+    plugin_dirs_resolve
+    for skill in "$PLUGIN_SKILLS_DIR"/*/SKILL.md; do
         [[ -f "$skill" ]] && skills+=("$skill")
     done
     if [[ ${#skills[@]} -eq 0 ]]; then

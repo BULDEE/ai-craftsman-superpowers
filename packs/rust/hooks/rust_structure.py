@@ -36,9 +36,9 @@ import sys
 # arithmetic are the engine's (#38): this file keeps what carries the language.
 #
 # The engine is found where it actually is, not where a variable says it is:
-# the three front-ends export CLAUDE_PLUGIN_ROOT, but the bash side only trusts
-# it when the directory exists (pack-loader.sh) and craftsman-ci.sh keeps a
-# pre-existing value while sourcing its own libraries, so a root that loads the
+# a host may set CLAUDE_PLUGIN_ROOT, but the bash side only trusts it when the
+# directory exists (pack-loader.sh) and craftsman-ci.sh keeps a pre-existing
+# value while sourcing its own libraries, so a root that loads the
 # pack fine in bash can point the import at a tree without the module. The
 # relative path is the plugin's own layout; the variable serves a pack that
 # lives outside it. Neither holding the module is loud, and not a clean

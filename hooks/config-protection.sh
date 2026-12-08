@@ -79,11 +79,15 @@ FILE_PATHS="${CANONICAL%$'\n'}"
 _lower() {
     tr '[:upper:]' '[:lower:]' <<< "$1"
 }
+# The installed plugin, when a host names its root: every file under it is
+# denied below, the mod's included. The root is read from the hooks folder
+# the host's root holds, physically, and kept as a lowercase prefix to
+# compare paths against: no command is handed it (CR-422).
 PLUGIN_ROOT_LOWER=""
-_plugin_root="${CLAUDE_PLUGIN_ROOT:-${KIMI_PLUGIN_ROOT:-}}"
-if [[ -n "$_plugin_root" ]]; then
-    _plugin_root_real=$(cd "$_plugin_root" 2>/dev/null && pwd -P) || _plugin_root_real="$_plugin_root"
-    PLUGIN_ROOT_LOWER=$(_lower "$_plugin_root_real")
+source "${SCRIPT_DIR}/lib/plugin-dirs.sh"
+if plugin_dirs_from_host; then
+    _plugin_hooks_real=$(cd "$PLUGIN_HOOKS_DIR" 2>/dev/null && pwd -P) || _plugin_hooks_real="$PLUGIN_HOOKS_DIR"
+    PLUGIN_ROOT_LOWER=$(_lower "${_plugin_hooks_real%/hooks}")
 fi
 
 # The gated party does not reconfigure the gate. Measured by the guardrail
