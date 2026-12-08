@@ -1,0 +1,171 @@
+{
+  "_comment": "What each host loads and observes, measured on the versions named; read by hooks/lib/healthcheck.sh. A declared handler on an event the host does not load is not an active function, and this file is where that is said. Provenance in tests/fixtures/hosts/PROVENANCE.md.",
+  "hosts": {
+    "claude-code": {
+      "version": "2.1.272",
+      "events_loaded": [
+        "SessionStart",
+        "PreToolUse",
+        "PostToolUse",
+        "PostToolUseFailure",
+        "TaskCompleted",
+        "UserPromptSubmit",
+        "FileChanged",
+        "SubagentStop",
+        "PreCompact",
+        "PostCompact",
+        "Stop",
+        "SessionEnd",
+        "UserPromptExpansion",
+        "SubagentStart"
+      ],
+      "exit_code_observable": true,
+      "ask_supported": true,
+      "wakes_on_exit_2": true,
+      "skills_dir": ".claude/skills",
+      "user_skills_dir": "~/.claude/skills",
+      "source": "code.claude.com/docs/en/hooks and the captured events"
+    },
+    "codex": {
+      "version": "0.155.1",
+      "events_loaded": [
+        "SessionStart",
+        "PreToolUse",
+        "PostToolUse",
+        "UserPromptSubmit",
+        "SubagentStart",
+        "SubagentStop",
+        "PreCompact",
+        "PostCompact",
+        "Stop",
+        "SessionEnd",
+        "PermissionRequest",
+        "Interrupt"
+      ],
+      "exit_code_observable": false,
+      "ask_supported": false,
+      "wakes_on_exit_2": false,
+      "skills_dir": ".agents/skills",
+      "user_skills_dir": "~/.agents/skills",
+      "source": "codex app-server generate-json-schema 0.154.0; the released event list (codex-rs/hooks/src/lib.rs, rust-v0.154.0) read by a Codex session qualifying this plugin 2026-09-20, which named Interrupt as a twelfth kind and PermissionRequest and SubagentStart as supported; audit CR-117 hooks/list 14 of 17",
+      "events_this_plugin_declares_and_codex_loads": [
+        "SessionStart",
+        "PreToolUse",
+        "PostToolUse",
+        "UserPromptSubmit",
+        "SubagentStop",
+        "PreCompact",
+        "PostCompact",
+        "Stop",
+        "SessionEnd"
+      ],
+      "trust": "installing and enabling a plugin does not trust its hooks: the 14 handlers loaded from this manifest were reported trustStatus=untrusted until reviewed (/hooks), or bypassed for one invocation with --dangerously-bypass-hook-trust",
+      "async_continuation": "a background hook cannot force a continuation: exit 2 and asyncRewake are Claude Code's, and unfinished background hooks are cancelled at shutdown. A verdict that must be acted on belongs in a synchronous gate",
+      "native_agents": "0.155.1 plugin manifest loads skills, MCP, apps and hooks; role loader reads config layers and their agents directories, not plugin agent directories. Missions can be read from agents/ without importing roles.",
+      "native_manifest": ".codex-plugin/plugin.json: 22 skills and 14 hooks read on 0.155.1 with no Claude manifest. Portable root plugin.json masks this native entry point and intentionally excludes hooks in this host version.",
+      "gate_note": "No gate file: Codex runs the plugin's hooks/hooks.json natively once trusted, and reads user or project hooks only from hooks.json or config.toml next to a config layer (developers.openai.com/codex/hooks, 2026-09-27), never from .codex/hooks/*.json."
+    },
+    "grok": {
+      "version": "1.0.40",
+      "events_loaded": [
+        "SessionStart",
+        "PreToolUse",
+        "PostToolUse",
+        "PostToolUseFailure",
+        "UserPromptSubmit",
+        "SubagentStart",
+        "SubagentStop",
+        "PreCompact",
+        "PostCompact",
+        "Stop",
+        "SessionEnd"
+      ],
+      "exit_code_observable": true,
+      "ask_supported": true,
+      "wakes_on_exit_2": false,
+      "skills_dir": ".grok/skills",
+      "write_tools": [
+        "write",
+        "search_replace"
+      ],
+      "plugin_hooks_executed": false,
+      "plugin_hooks_note": "A fresh process on 1.0.40 does not run plugin-bundled hooks. Measured 2026-09-21: hooks.json stays hookType file, and an inline PreToolUse hook stayed hookType inline while grok -p wrote the target file and the hook marker stayed empty. The gate that runs is ~/.grok/hooks/craftsman.json from craftsman-ci export --target grok-hooks, which bin/craftsman-grok-install writes. A reload in /hooks was measured on 1.0.34 and is not startup parity. SessionStart is not replayed.",
+      "source": "~/.grok/docs/user-guide/10-hooks.md (1.0.30 event list still holds on 1.0.40) for the event list, the captured events for the payload; TaskCompleted and FileChanged are not events Grok fires. grok --version on 2026-09-21: 1.0.40 (eb1a2256660d)",
+      "trust": "a project hooks file runs only once the folder is trusted (--trust, or /hooks-trust): untrusted, it is skipped in silence and every forbidden write lands (measured 2026-09-20)",
+      "refusal_rendering": "a hook that exits 2 shows as failed in Grok's hook_execution rows: that is a refusal, not a broken hook",
+      "native_reload": "1.0.34: native plugin enabled/trusted and hookCount=1, but hooks/list initially has no plugin handler. Native hooks/action reload adds the handler; a native PreToolUse control then accepts good-native-control.txt and denies bad-native-control.txt before disk (2026-09-21). Initial SessionStart remains missed; this is not automatic startup parity.",
+      "gate_file": ".grok/hooks/craftsman.json",
+      "gate_export": {
+        "timeout": 15,
+        "fail_closed_field": "failClosed",
+        "fail_closed_note": "Grok fails a hook open on timeout or crash unless the handler sets failClosed: true (changelog 1.0.71, 2026-10-26). The export sets it on the handlers hooks/hooks.json declares onFailure: block. Measured 2026-11-16 on 1.0.62: a handler carrying the field is loaded, not skipped, where one carrying `if` is skipped.",
+        "native_env": {
+          "root": "GROK_PLUGIN_ROOT",
+          "data": "GROK_PLUGIN_DATA"
+        },
+        "matcher_aliases": {
+          "Write": [
+            "write",
+            "search_replace"
+          ],
+          "Edit": [
+            "write",
+            "search_replace"
+          ],
+          "Bash": [
+            "run_terminal_command"
+          ]
+        },
+        "conditional_handlers": "keep_without_if",
+        "data_dir": ".grok/plugins/data/craftsman",
+        "installer": "bin/craftsman-grok-install",
+        "project_note": "Trust the folder before these run: 'grok --trust', or /hooks-trust in the session. Untrusted, project hooks are skipped in silence (measured on 1.0.30). Since 1.0.64 (changelog, not measured here) an interactive session in an untrusted folder skips the user gate under ~/.grok/hooks too; a headless session still runs it.",
+        "source": "Grok defaults a hook to 5s and fails open, so the export sets 15. The create tool is `write` and the edit tool `search_replace` (hooks guide 1.0.34: Write -> search_replace), the shell tool `run_terminal_command` in hook payloads. A handler with `if:` is kept without it: pre-push-verify.sh exits 0 unless the command is git push.",
+        "env": {
+          "CLAUDE_PLUGIN_OPTION_AGENT_HOOKS": "false"
+        },
+        "env_note": "Grok has no `async`: a handler declared async runs in line. Measured 2026-11-17 on 1.0.62: agent-ddd-verifier (a claude -p call) held each write 8.3 to 9.3 s, and the Stop final review overran the session-end budget. The export turns the agent hooks off with the switch they already honour; the other async handlers are cheap and stay.",
+        "plugin_path_note": "Grok 1.0.62 also discovers the plugin Claude Code installed (~/.claude/plugins) and runs its hooks: with the export, every hook ran twice (measured 2026-11-17). Every hook script steps aside through hooks/lib/exported-gate.sh when Grok runs it from a plugin path (GROK_PLUGIN_ROOT set, CRAFTSMAN_EXPORTED_GATE unset) and a live exported gate exists."
+      }
+    },
+    "kimi": {
+      "version": "1.0.15",
+      "version_note": "the daimon-bundle version (kernel 058e4dc16, 2026-11-25); Kimi desktop ships the daemon and the hook runtime",
+      "events_loaded": [
+        "SessionStart",
+        "PreToolUse",
+        "PostToolUse",
+        "PostToolUseFailure",
+        "PermissionRequest",
+        "PermissionResult",
+        "UserPromptSubmit",
+        "Stop",
+        "StopFailure",
+        "Interrupt",
+        "SessionEnd",
+        "SubagentStart",
+        "SubagentStop",
+        "PreCompact",
+        "PostCompact",
+        "Notification"
+      ],
+      "exit_code_observable": true,
+      "ask_supported": false,
+      "wakes_on_exit_2": true,
+      "source": "kernel-bundle.mjs of daimon-bundle 1.0.15 (kernel 058e4dc16, 2026-11-25): HookDefSchema for the 16-event enum, externalHooksRunnerService for the spawn contract, SessionExternalHooksService for the per-event payloads. Source read, not a live capture; the fixtures under tests/fixtures/hosts/kimi are the capture.",
+      "payload": "stdin JSON snake_cased by the kernel (toHookInputData): hook_event_name, session_id, cwd, session_title on every session event; tool_name, tool_input, tool_call_id on tool events. PreToolUse carries tool_input.file_path, the field the write gates read. Blocking: exit 2 with the reason on stderr, or stdout JSON hookSpecificOutput.permissionDecision=deny, the shape the gates already emit.",
+      "hook_env": "plugin hooks run with cwd = the plugin root and KIMI_PLUGIN_ROOT plus KIMI_CODE_HOME in their environment (enabledHooks in the kernel); the manifest commands use ${KIMI_PLUGIN_ROOT}",
+      "blocking_events": "PreToolUse, UserPromptSubmit and Stop go through triggerBlock; PostToolUse, PostToolUseFailure, SubagentStop and the rest are fire-and-forget: their block verdicts are discarded. The enforcing verdict on this host is PreToolUse (pre-write-check.sh, config-protection.sh); the PostToolUse handlers keep their side effects (metrics, ratchet, test-run reading).",
+      "dropped_events": "TaskCompleted and UserPromptExpansion have no Kimi event: task-completed-verify and the typed-skill counter do not run. Stop-hook continuation exists (stopHookContinuationUsed in the kernel), one shot like Claude Code's.",
+      "timeout": "default 30 s a hook, HookDefSchema caps timeout at 600; the generated manifest sets 60-300 on the static-analysis gate and the headless reviewers",
+      "session_context": "the kernel never reads additionalContext: session-start.sh's stdout does not reach the model on this host. Its side effects (session files, metrics init, pack load) run unchanged; doctrine reaches the model through the skills instead",
+      "matcher": "a JS RegExp against the tool name (matches in the kernel): Write|Edit|Bash|Skill name the same tools as Claude Code's"
+    }
+  },
+  "event_functions": {
+    "TaskCompleted": "evidence gate before a task is marked complete (task-completed-verify.sh)",
+    "PostToolUseFailure": "test-failure revocation (post-bash-test-verify.sh)",
+    "UserPromptExpansion": "skills typed by the user counted in sessions.skills_used (skill-usage.sh)",
+    "SubagentStart": "the project's blocking rules handed to a subagent before it writes (subagent-start.sh)"
+  }
+}

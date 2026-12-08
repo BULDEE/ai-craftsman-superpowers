@@ -1,0 +1,141 @@
+# Rules the engine owns because no pack does.
+#
+# Layer boundaries, security and structural metrics are enforced across every
+# language, so attaching them to symfony or react would make a React-only
+# project lose them. Everything a pack does own lives in that pack's own
+# pack.yml under `rules.owned`.
+#
+# `groups` fixes the order sections appear in the exported doctrine. A pack may
+# introduce a group of its own; unknown groups are appended after these.
+groups:
+  - PHP
+  - TypeScript
+  - Python
+  - Shell
+  - Layers
+  - Persistence
+  - Security
+  - Structure
+  - Advisory
+
+rules:
+  - id: LAYER001
+    group: Layers
+    text: "Domain must not import Infrastructure"
+    default_severity: block
+  - id: LAYER002
+    group: Layers
+    text: "Domain must not import Presentation"
+    default_severity: block
+  - id: LAYER003
+    group: Layers
+    text: "Application must not import Presentation"
+    default_severity: block
+  - id: LAYER005
+    group: Layers
+    text: "Application must not import Infrastructure - depend on a port the Domain or Application owns"
+    default_severity: warn
+  - id: LAYER004
+    group: Layers
+    text: "no raw SQL or DQL inside Domain - persistence lives behind a repository interface"
+    default_severity: block
+
+  - id: DB001
+    group: Persistence
+    text: "no SELECT * - name the columns you need"
+    default_severity: warn
+  - id: DB002
+    group: Persistence
+    text: "every migration up() has a tested down()"
+    default_severity: warn
+  - id: DB003
+    group: Persistence
+    text: "no query inside a loop - batch it or eager-load"
+    default_severity: warn
+
+  - id: SEC001
+    group: Security
+    text: "no hardcoded secret - read it from the environment or a vault"
+    default_severity: block
+    never_ignorable: true
+    relaxed_in_tests: true
+  - id: SEC002
+    group: Security
+    text: "never eval or shell out with a value you did not author"
+    default_severity: block
+    never_ignorable: true
+    relaxed_in_tests: true
+  - id: SEC003
+    group: Security
+    text: "no SQL built by concatenation or template literal - bind the parameters"
+    default_severity: block
+    never_ignorable: true
+  # Ignorable, unlike its siblings: "a variable reaches an HTML sink" is a
+  # heuristic, and a sink fed by a trusted constant needs a stated exception.
+  - id: SEC004
+    group: Security
+    text: "no HTML sink fed by an unescaped value - render text, or sanitize first"
+    default_severity: block
+
+  # The structural rules ship advisory-first so a team can measure the real
+  # noise on an existing codebase before escalating; LOC001 stays advisory
+  # permanently, the other three are promoted with `NEST001: block` and so on
+  # in .craft-config.yml once the codebase is clean. The DB rules were advisory
+  # de facto, by being emitted as warnings; declaring it here hands the choice
+  # to .craft-config.yml and .craft-rules.yml.
+  - id: GOD001
+    group: Structure
+    text: "a class spanning too many lines carries too many responsibilities"
+    default_severity: warn
+    relaxed_in_tests: true
+  - id: LOC001
+    group: Structure
+    text: "a function body past the limit is extracted"
+    default_severity: warn
+    relaxed_in_tests: true
+  - id: NEST001
+    group: Structure
+    text: "control flow nested three levels deep - use guard clauses"
+    default_severity: warn
+    relaxed_in_tests: true
+  - id: PARAM001
+    group: Structure
+    text: "more than three parameters - pass an object"
+    default_severity: warn
+  # Ships advisory while the metric core is validated against real work
+  # (ADR-0025). Set `RATCHET001: block` in .craft-config.yml to opt in early.
+    relaxed_in_tests: true
+  - id: RATCHET001
+    group: Structure
+    text: "structural metrics may improve, never regress"
+    default_severity: warn
+
+  # Emitted by hooks/lib/untested-logic.sh on a write that adds branch points
+  # to a source file while no test was written this session (CR-350). Advisory:
+  # a refactor under existing coverage is legitimate, so the rule informs.
+  - id: TEST001
+    group: Advisory
+    text: "new logic and no test touched this session - write the test that fails when it breaks"
+    default_severity: warn
+    no_outcome: true
+
+  # Emitted by hooks/lib/reuse-map.sh when a write newly declares a free
+  # function whose normalized name another tracked file already declares
+  # (CR-358). Advisory: a same name may do something else, and the finding
+  # goes once the declaration is committed, fixed or not, hence no outcome.
+  - id: REUSE001
+    group: Advisory
+    text: "a new function repeats a name the project already declares - reuse it, or rename it if it does something else"
+    default_severity: warn
+    no_outcome: true
+
+  # Emitted by hooks/lib/static-analysis.sh for every language: a Level 2/3
+  # analyser that crashed or ran out of its budget gave no verdict, and saying
+  # nothing let the gate read exactly like a clean pass (CR-174). Advisory
+  # because the regex still answered for every rule it owns; the notice is
+  # that the file was not fully analysed, not that it is wrong.
+  - id: ANALYSER001
+    group: Advisory
+    text: "a Level 2/3 analyser that crashed or ran out of its budget gave no verdict - the file was not fully analysed"
+    default_severity: warn
+    no_outcome: true

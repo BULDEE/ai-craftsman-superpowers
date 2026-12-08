@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/BULDEE/ai-craftsman-superpowers/schemas/craft-config.schema.json",
+  "title": ".craft-config.yml (v4)",
+  "description": "Craftsman plugin configuration. YAML file validated against this schema by /craftsman:healthcheck and CI. See ADR-0021.",
+  "type": "object",
+  "properties": {
+    "v": {
+      "type": "integer",
+      "const": 4,
+      "description": "Config format version. v4 configs must declare v: 4; older configs are migrated by /craftsman:setup."
+    },
+    "strictness": {
+      "type": "string",
+      "enum": ["strict", "moderate", "relaxed"]
+    },
+    "stack": {
+      "type": "string",
+      "enum": ["symfony", "react", "fullstack", "other"]
+    },
+    "packs": {
+      "type": "object",
+      "description": "A mapping with an external list of pack directories. Which packs load follows the stack."
+    },
+    "context_budget": {
+      "type": "object",
+      "properties": {
+        "session_start_max_chars": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 4000,
+          "description": "Hard cap on session-start injection. 0 disables the injection entirely: the model gets nothing, the terminal still shows the status line."
+        },
+        "subagent_digest_skip": {
+          "type": "string",
+          "default": "Explore,Plan,claude-code-guide",
+          "description": "Subagent types that get no rule digest and no write ladder at SubagentStart, because they write nothing. Comma-separated, no spaces: the reader stops a value at its first space, so a spaced list skips fewer types, never more."
+        }
+      },
+      "additionalProperties": false
+    },
+    "trust_project_tools": {
+      "type": "boolean",
+      "default": false,
+      "description": "Allow Level 2 static analysis to run the PROJECT's own tools (vendor/bin, node_modules/.bin, and the configs they auto-discover). This executes code shipped by the repository, so it is only honoured in the machine owner's global config, never a project one.",
+      "$comment": "global config only"
+    },
+    "guided": {
+      "type": "boolean",
+      "default": false,
+      "description": "Guided mode: gate exigency is unchanged, every block additionally explains its doctrine in plain language (ADR-0027)."
+    },
+    "preferred_tools": {
+      "type": "object",
+      "description": "Workshop profile: quality tools this developer prefers per stack. Proposals for project init; nothing is ever installed (ADR-0019).",
+      "additionalProperties": {
+        "type": "array",
+        "items": { "type": "string" }
+      }
+    },
+    "hooks": {
+      "type": "object",
+      "properties": {
+        "disabled": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Hook ids to disable, e.g. [bias-detector, agent-sentry-context]. Inline YAML list form."
+        }
+      },
+      "additionalProperties": false
+    },
+    "rules": {
+      "type": "object",
+      "description": "Rule overrides, short form (PHP001: warn) or long form. See rules engine docs."
+    },
+    "sentry_org": { "type": "string" }
+  },
+  "additionalProperties": true
+}

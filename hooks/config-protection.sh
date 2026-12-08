@@ -1,0 +1,240 @@
+#!/usr/bin/env bash
+# =============================================================================
+# Config Protection Hook for Claude Code
+# Blocks Write/Edit to linter/formatter/architecture config files so an agent
+# can't silently weaken quality gates instead of fixing the flagged code.
+#
+# TRIGGERS: PreToolUse for Write and Edit tools
+# EXIT CODES: 0 = allow, 2 = block with reason
+# =============================================================================
+set -uo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/lib/exported-gate.sh" # one gate per write on Grok (CR-310)
+
+# A gate that cannot run is not a clean verdict (ADR-0029): refused, with the
+# line and the retry advice. Malformed input names no file and is let through
+# by the tolerant read below, not by this trap.
+trap 'echo "The craftsman config gate could not run (config-protection.sh, line $LINENO). Retry the write once; if it repeats, the gate needs attention, not the write." >&2; exit 2' ERR
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "${SCRIPT_DIR}/lib/hook-profile.sh"
+hook_profile_should_run "config-protection" "always" || exit 0
+
+INPUT=$(cat)
+command -v jq >/dev/null 2>&1 || false
+source "${SCRIPT_DIR}/lib/host.sh"
+HOST=$(host_detect "$INPUT")
+
+# The files this call touches. A Write/Edit names one in `tool_input.file_path`;
+# a Codex apply_patch names any number inside `tool_input.command`, and reading
+# `file_path` alone let a patch to phpstan.neon or to .craft-rules.yml land
+# with exit 0 (audit CR-117, C1). One reader for every shape: the mirror
+# helper's --list, which is also what post-write reads.
+FILE_PATHS=$(echo "$INPUT" | jq -r '.tool_input.file_path // empty' 2>/dev/null || true)
+if [[ -z "$FILE_PATHS" ]]; then
+    LISTING=$(printf '%s' "$INPUT" | python3 "${SCRIPT_DIR}/lib/write_mirror.py" --list 2>/dev/null); LISTING_RC=$?
+    # A listing that crashed named nothing, and nothing is not a pass
+    # (ADR-0029; review F3).
+    [[ "$LISTING_RC" -ne 0 ]] && LISTING="UNREADABLE	the listing helper exited ${LISTING_RC}"
+    if [[ "$LISTING" == UNREADABLE* ]]; then
+        echo "🚫 BLOCKED by AI Craftsman - config-protection: the patch could not be read (${LISTING#UNREADABLE	}). A write the gate cannot read is not let through; rewrite the patch." >&2
+        jq -n --arg why "${LISTING#UNREADABLE	}" '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: ("the patch could not be read by the quality gate (" + $why + "); rewrite it")}}'
+        exit 2
+    fi
+    # add/update/move/delete <TAB> path [<TAB> new path]: every path named,
+    # source and destination alike (moving a config out of the way relaxes
+    # the gate as surely as editing it).
+    FILE_PATHS=$(printf '%s' "$LISTING" | awk -F'\t' 'NF>=2 {print $2} NF>=3 {print $3}')
+fi
+[[ -z "$FILE_PATHS" ]] && exit 0
+
+# The path the write REACHES decides, whatever its spelling (review of 4.12.0,
+# CR-204 F1/F2): a relative path, `//`, `/./`, an inner `..` or a symlinked
+# parent reached a protected file with exit 0. Each path is joined to the
+# payload's cwd, its directory resolved physically (`pwd -P`), and a final
+# symlink followed. The classification below compares lowercased paths, since
+# a case-changed name reaches the same file on a case-insensitive disk.
+CWD=$(printf '%s' "$INPUT" | jq -r '.cwd // empty' 2>/dev/null || true)
+[[ -n "$CWD" ]] || CWD="$PWD"
+_canonical() {
+    local target="$1" dir
+    case "$target" in
+        "~/"*) target="${HOME}/${target#\~/}" ;;
+        /*) ;;
+        *) target="${CWD%/}/$target" ;;
+    esac
+    if dir=$(cd "${target%/*}/" 2>/dev/null && pwd -P); then
+        target="${dir%/}/${target##*/}"
+        if [[ ! -L "$target" ]]; then
+            printf '%s\n' "$target"
+            return
+        fi
+    fi
+    python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$target" 2>/dev/null || printf '%s\n' "$target"
+}
+CANONICAL=""
+while IFS= read -r FILE_PATH; do
+    [[ -n "$FILE_PATH" ]] && CANONICAL+="$(_canonical "$FILE_PATH")"$'\n'
+done <<< "$FILE_PATHS"
+FILE_PATHS="${CANONICAL%$'\n'}"
+_lower() {
+    printf '%s' "$1" | tr '[:upper:]' '[:lower:]'
+}
+PLUGIN_ROOT_LOWER=""
+_plugin_root="${CLAUDE_PLUGIN_ROOT:-${KIMI_PLUGIN_ROOT:-}}"
+[[ -n "$_plugin_root" ]] && PLUGIN_ROOT_LOWER=$(_lower "$(cd "$_plugin_root" 2>/dev/null && pwd -P || printf '%s' "$_plugin_root")")
+
+# The gated party does not reconfigure the gate. Measured by the guardrail
+# review: a Write to .craft-rules.yml, .craft-config.yml,
+# .craftsman-baseline.json, .claude/settings.json or this plugin's own
+# rules-engine.sh passed here with exit 0, and `strictness: relaxed` in the
+# first two disarmed pre-write and post-write in the same session. Two
+# answers, because two kinds of file:
+#   ask    the gate's own configuration. Scoping a rule is the user's
+#          decision by design (the block message offers it), so the write is
+#          handed to the human through the native permission prompt rather
+#          than refused. The docs are plain about the limit: in bypass mode
+#          "ask" proceeds and a hook cannot force a prompt there. On a host
+#          that does not implement `ask` (Codex parses it and proceeds), the
+#          same file is denied: a decision the host ignores is no decision.
+#   deny   Claude Code's settings (`env`, `disableAllHooks`, and every hook
+#          switch this plugin reads live there) and the installed plugin's
+#          own files: no project session has a legitimate reason to write
+#          either, and a hook is a script re-read on every call.
+_gate_own_config() {
+    local name
+    name=$(_lower "${1##*/}")
+    case "$name" in
+        .craft-rules.yml|.craft-config.yml|.craftsman-baseline.json) return 0 ;;
+    esac
+    return 1
+}
+# Every host's own hook wiring is the gate's machinery: Claude Code's
+# settings, Codex's project hooks and config (`[features] hooks = false` lives
+# there), Copilot's `.github/hooks/*.json` and `.copilot/hooks/`, and the
+# installed plugin. A patch to `.codex/hooks.json` passed here with exit 0
+# (independent verification, 2026-09-15).
+# The plugin's own data is machinery too: a forged registry cache left out a
+# pack's protected configs and turned a denied phpstan.neon into an allowed
+# one, and a session binding or state file decides where evidence is read
+# (CR-204 F3). A shell command can still write there; that limit is stated in
+# SECURITY.md.
+_gate_own_machinery() {
+    local path
+    path=$(_lower "$1")
+    case "$path" in
+        */plugins/data/craftsman*/*|*/craftsman/sessions/*|*/craftsman/cache/*|*/.claude/craftsman-*) return 0 ;;
+        */.claude/settings.json|*/.claude/settings.local.json) return 0 ;;
+        */.codex/hooks.json|*/.codex/config.toml) return 0 ;;
+        */.grok/config.toml|*/.grok/settings.json|*/.grok/hooks/*.json) return 0 ;;
+        */.github/hooks/*.json|*/.copilot/hooks/*|*/.github/copilot/settings.json|*/.github/copilot/settings.local.json) return 0 ;;
+    esac
+    [[ -n "${CLAUDE_PLUGIN_DATA:-}" && "$path" == "$(_lower "${CLAUDE_PLUGIN_DATA%/}")/"* ]] && return 0
+    [[ -n "$PLUGIN_ROOT_LOWER" && "$path" == "${PLUGIN_ROOT_LOWER%/}/"* ]]
+}
+_deny() {
+    echo "🚫 BLOCKED by AI Craftsman - config-protection: $2" >&2
+    jq -n --arg reason "$3" '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: $reason}}'
+    exit 2
+}
+# `ask` is a decision only where a human is asked. Under bypassPermissions the
+# host proceeds on `ask` (the limit named above), so one write of the global
+# .craft-config.yml could set hooks.disabled for every later session (CR-204
+# F4): there the gate's own configuration is denied like its machinery.
+PERMISSION_MODE=$(printf '%s' "$INPUT" | jq -r '.permission_mode // empty' 2>/dev/null || true)
+ASK_FILE=""
+while IFS= read -r FILE_PATH; do
+    [[ -z "$FILE_PATH" ]] && continue
+    if _gate_own_machinery "$FILE_PATH"; then
+        _deny "$FILE_PATH" "${FILE_PATH} is the gate's own machinery (a host's hook wiring or the installed plugin). Ask the user to change it." \
+            "${FILE_PATH} is the quality gate's own machinery (a host's hook wiring or the installed plugin). A session does not rewrite the gate it runs under; ask the user to change it."
+    fi
+    if _gate_own_config "$FILE_PATH"; then
+        [[ "$PERMISSION_MODE" == "bypassPermissions" ]] && _deny "$FILE_PATH" "$(basename "$FILE_PATH") configures the quality gate itself and this session runs with bypassPermissions, where an ask proceeds unseen. Ask the user to edit it directly." \
+            "$(basename "$FILE_PATH") configures the quality gate itself (rule scope, strictness, the debt baseline, or the machine-wide switches), and under bypassPermissions an ask decision proceeds without the user seeing it, so the write is refused. Ask the user to edit the file directly, or to approve it outside bypass mode."
+        host_supports_ask "$HOST" || _deny "$FILE_PATH" "$(basename "$FILE_PATH") configures the quality gate itself and this host cannot hand the write to the user. Ask the user to edit it directly." \
+            "$(basename "$FILE_PATH") configures the quality gate itself (rule scope, strictness, or the debt baseline), and this host does not implement the ask decision, so the write is refused. Scoping a rule is the user's decision: ask them to edit the file directly."
+        ASK_FILE="$(basename "$FILE_PATH")"
+    fi
+done <<< "$FILE_PATHS"
+_ask_if_pending() {
+    [[ -n "$ASK_FILE" ]] || return 0
+    jq -n --arg file "$ASK_FILE" '{
+        hookSpecificOutput: {
+            hookEventName: "PreToolUse",
+            permissionDecision: "ask",
+            permissionDecisionReason: ($file + " configures the quality gate itself (rule scope, strictness, or the debt baseline). Scoping a rule is the user'"'"'s decision: approve it here, or edit the file yourself.")
+        }
+    }'
+    exit 0
+}
+
+# Single-purpose linter/formatter/architecture config files only.
+# Multi-purpose files (pyproject.toml, package.json) are intentionally
+# excluded: they hold too much unrelated project metadata to block wholesale.
+# Which files are a quality gate's own config is the packs' knowledge: the pack
+# that ships the analyser is the one that knows what configures it. The literal
+# list this replaces protected PHP and TypeScript only, so a pack could ship a
+# blocking Level 2 gate and leave its config freely relaxable.
+# Fast path (CR-325): loading the packs for the project's stack cost about
+# 240 ms of the 320 this hook took on an ordinary source file. A protected
+# config is named literally in some pack.yml, installed or external, so a
+# file name that no manifest contains is protected under no stack: one grep,
+# no interpreter. Anything a manifest mentions takes the full path below,
+# which also refuses when the registry cannot be built.
+source "${SCRIPT_DIR}/lib/config.sh"
+_pack_manifests() {
+    local external
+    printf '%s\n' "${SCRIPT_DIR}/../packs"/*/pack.yml
+    while IFS= read -r external; do
+        [[ -n "$external" ]] && printf '%s\n' "$external/pack.yml"
+    done <<< "$(config_external_packs 2>/dev/null)"
+}
+_manifests_mention() {
+    local manifests=() manifest
+    while IFS= read -r manifest; do
+        [[ -f "$manifest" ]] && manifests+=("$manifest")
+    done <<< "$(_pack_manifests)"
+    [[ ${#manifests[@]} -gt 0 ]] || return 0
+    grep -qiF -- "$1" "${manifests[@]}" 2>/dev/null
+}
+_any_manifest_mentions() {
+    local path
+    while IFS= read -r path; do
+        [[ -n "$path" ]] && _manifests_mention "${path##*/}" && return 0
+    done <<< "$FILE_PATHS"
+    return 1
+}
+_any_manifest_mentions || { _ask_if_pending; exit 0; }
+
+source "${SCRIPT_DIR}/lib/pack-loader.sh"
+pack_loader_init
+
+# A registry that could not be built names no protected config, and an empty
+# list is not a pass (ADR-0029, CR-204 F5): with packs loaded and no registry,
+# the write is refused rather than judged against nothing.
+if [[ -n "$(pack_loaded 2>/dev/null)" ]] && ! _lang_registry_ready; then
+    _deny "" "the language registry could not be built, so which files configure the quality gate is unknown." \
+        "The quality gate could not build its language registry (python3 missing, or no writable cache), so it cannot tell which files configure it. The write is refused. Ask the user to run /craftsman:healthcheck."
+fi
+PROTECTED_LIST=$(lang_all_capability protected_configs 2>/dev/null | tr '[:upper:]' '[:lower:]')
+PROTECTED=""
+while IFS= read -r FILE_PATH; do
+    [[ -z "$FILE_PATH" ]] && continue
+    printf '%s\n' "$PROTECTED_LIST" | grep -qxF "$(_lower "${FILE_PATH##*/}")" && PROTECTED="${FILE_PATH##*/}" && break
+done <<< "$FILE_PATHS"
+[[ -z "$PROTECTED" ]] && { _ask_if_pending; exit 0; }
+BASENAME="$PROTECTED"
+
+echo "🚫 BLOCKED by AI Craftsman - config-protection: ${BASENAME} is a quality-gate config file." >&2
+echo "Fix the flagged code instead of relaxing the rule, or, where the rule allows it, use // craftsman-ignore: <RULE_ID> for a justified exception." >&2
+echo "If this config change is genuinely intended, ask the user to make it directly." >&2
+
+jq -n --arg file "$BASENAME" '{
+    hookSpecificOutput: {
+        hookEventName: "PreToolUse",
+        permissionDecision: "deny",
+        permissionDecisionReason: ($file + " is a quality-gate config file. Fix the underlying code instead of weakening the rule. Where the rule allows it, use // craftsman-ignore: <RULE_ID> for a justified single-file exception, or ask the user to change this config directly."),
+        additionalContext: ("BLOCKED: " + $file + " is a quality-gate config file. Fix the underlying code instead of weakening the rule. Where the rule allows it, use // craftsman-ignore: <RULE_ID> for a justified single-file exception, or ask the user to change this config directly.")
+    }
+}'
+exit 2

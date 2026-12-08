@@ -1,0 +1,155 @@
+name: go
+version: "1.0.0"
+description: "Go craftsman pack - error handling, context propagation, layer boundaries, structure"
+compatibility:
+  core: ">=4.9.0"
+  # `*`, not ["go", "fullstack"]. Dispatch already happens by extension, so
+  # filtering a LANGUAGE pack by the project's declared stack adds a gate that
+  # protects nothing and silently disables it on every polyglot repository: a
+  # Symfony backend with a Go sidecar, a React front with a Go CLI. Measured
+  # before the change: the same Go file with a library panic, a misplaced
+  # context and an init() produced 5 findings under `stack: go` and 0 under
+  # `stack: symfony`, `python` or `react`, with no message saying why.
+  # packs/bash and packs/ai-ml declare `*` for the same reason.
+  stack: ["*"]
+
+languages:
+  - id: go
+    extensions: [go]
+    # literal_syntax: which comment and string syntax the structural ratchet
+    # blanks before measuring, so a control keyword inside a string or a
+    # comment is not a decision point. A closed name the engine knows, never a
+    # list of characters: `quotes: ["'"]` declared on Rust would reproduce the
+    # lifetime bug and nothing would refuse it, while a name can be refused at
+    # compile time. See KNOWN_LITERAL_SYNTAXES in hooks/lib/lang_registry.py.
+    literal_syntax: slash-raw
+    entry_markers: [go.mod, go.sum]
+    # Read by hooks/lib/tooling_detect.py. One entry per line, single-quoted,
+    # fields separated by |: quality_tooling <needle>|<label>|<report command>
+    # (the needle is looked for in the first entry marker present),
+    # quality_suggestions <label>|<install>, security_tooling
+    # <tool>|<command>|<catches>. Never an inline list: the fallback reader
+    # splits those on commas.
+    quality_tooling:
+      - 'golangci-lint|golangci-lint|golangci-lint run --out-format json'
+    quality_suggestions:
+      - 'golangci-lint|https://golangci-lint.run/usage/install/'
+    security_tooling:
+      - 'govulncheck|go install golang.org/x/vuln/cmd/govulncheck@latest|vulnerabilities reachable from your call graph'
+      - 'gitleaks|brew install gitleaks|committed secrets, history included'
+    # go.mod carries dependencies as well as toolchain settings, so blocking it
+    # wholesale would stop ordinary work to guard a quality gate. Only files
+    # that exist solely to configure a gate belong here.
+    protected_configs: [".golangci.yml", ".golangci.yaml"]
+    validators: ["hooks/go-validator.sh", "hooks/layer-validator.sh", "hooks/security-validator.sh"]
+    static_analysis: ["static-analysis/go-analysis.sh"]
+    # errcheck resolves types, so where it produces a verdict on an ignored
+    # error it outranks the standard-library call list in go_structure.py. A
+    # claim is a deferral, never a deletion: with errcheck absent, timed out or
+    # configured to skip a package, precedence_flush re-emits the Level 1
+    # finding with full severity resolution.
+    supersedes:
+      - errcheck=GO004,GO006
+    test_commands: ["go test ./...", "gotestsum"]
+    # What a skipped test looks like in this language, as a regular expression
+    # matched against each line a branch ADDS. Read by the factory's gate
+    # (packs/factory): a skip a branch adds is recorded for its reviewer and
+    # lowers the review confidence. It never fails a build on its own, because
+    # retiring a test is sometimes right and only a reader can tell.
+    test_skip_markers:
+      - '\bt\.Skip(f|Now)?\s*\('
+    lsp: "gopls"
+    # What a free-standing function declaration looks like on one line, its
+    # name in the highest-numbered group (docs/creating-packs.md, On
+    # symbol_patterns). Read by hooks/lib/reuse_map.py: a write that declares
+    # a name the project already holds is told so (REUSE001).
+    # A name right after `func`: a method opens its receiver with a
+    # parenthesis there, `func (c *Cart) Save(`.
+    symbol_patterns:
+      - '^func[ \t]+([A-Za-z_][A-Za-z0-9_]*)'
+    # Names the Go toolchain requires, never a helper someone duplicated, so
+    # the reuse map leaves them out (each matched whole against the name).
+    # `main` and `init` are the program's entry and a package's initializer.
+    # `go test` reads Test, Benchmark, Example and Fuzz functions only when
+    # the next character is not a lowercase letter: `Testdata` is a helper.
+    conventional_names:
+      - 'main'
+      - 'init'
+      - 'Test([^a-z].*)?'
+      - 'Benchmark([^a-z].*)?'
+      - 'Example([^a-z].*)?'
+      - 'Fuzz([^a-z].*)?'
+    # No metrics_dialect. Measured, not assumed: the shared extractor keys on
+    # `function` and on control heads that open with a parenthesis, and Go has
+    # neither, so `c-like` on a Go file with four nested blocks and a
+    # four-parameter function returns nothing at all. Its parameter counter
+    # reads the LAST balanced group of a header, which in Go is the return
+    # tuple. A dialect that silently measures nothing is worse than none: the
+    # ratchet would then guard a signal that is absent. NEST001, LOC001,
+    # GOD001 and PARAM001 come from this pack's own scanner instead, the same
+    # split packs/python uses.
+
+rules:
+  owned:
+    - id: GO001
+      group: Go
+      text: "no panic outside main and outside a Must-prefixed constructor - return an error"
+      default_severity: block
+    - id: GO002
+      group: Go
+      text: "context.Context is the first parameter, never a later one"
+      default_severity: block
+    - id: GO003
+      group: Go
+      text: "every exported symbol carries a doc comment starting with its name"
+      default_severity: warn
+    - id: GO004
+      group: Go
+      text: "no error discarded into _ - handle it or let it travel"
+      default_severity: warn
+      decision: "scoped - the comma-ok forms (type assertion, channel receive, map index, range) discard a bool or an element and never an error, and firing on them was 4 false positives out of 4 on idiomatic Go, so they are excluded rather than left for the user to relax"
+    - id: GO005
+      group: Go
+      text: "no init() - initialise explicitly from main or from a constructor"
+      default_severity: warn
+    - id: GO006
+      group: Go
+      text: "no error return ignored outright - assign it and handle it"
+      default_severity: warn
+      decision: "bounded at Level 1 - resolving whether a call returns an error needs types, so this is a list of standard-library calls that do. errcheck owns the rule when installed (see supersedes), and the list is what remains when it is not"
+    - id: ERRCHECK001
+      group: Go
+      text: "errcheck reports an unchecked error"
+      default_severity: warn
+      decision: "advisory, like the GO006 it supersedes - installing a tool must not make the gate stricter than the regex it replaces"
+    - id: WARN-GO001
+      group: Advisory
+      text: "naked return in a function with named results - return the values"
+      default_severity: warn
+  # LAYER001 and the four Structure rules are core-owned (rules/core.yml
+  # carries their id, text and default_severity); this pack supplies only the
+  # Go detectors, the same split packs/python and packs/react use.
+  # No GOD001. Go's god object is a type with forty methods spread across a
+  # file, not a long declaration: a `type God struct` is a handful of lines
+  # however many responsibilities it carries, so measuring the declaration
+  # reports every Go file clean. Same reasoning as the metrics_dialect note
+  # above: a rule that cannot fire is worse than an absent one, because the
+  # structural ratchet then guards a signal that is not there.
+  builtin: ["GO001", "GO002", "GO003", "GO004", "GO005", "GO006", "WARN-GO001",
+            "LAYER001", "NEST001", "LOC001", "PARAM001"]
+  static_analysis: ["ERRCHECK001"]
+
+hooks:
+  validators: ["hooks/go-validator.sh", "hooks/layer-validator.sh", "hooks/security-validator.sh"]
+
+static_analysis:
+  tools: ["static-analysis/go-analysis.sh"]
+
+commands:
+  scaffold_types: []
+
+agents: []
+
+knowledge: ["knowledge/"]
+
+templates: []

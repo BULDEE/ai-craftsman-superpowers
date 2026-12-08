@@ -1,0 +1,100 @@
+name: bash
+version: "1.0.0"
+description: "Bash/Shell craftsman pack - safety, naming, function discipline, shellcheck patterns"
+compatibility:
+  core: ">=3.1.0"
+  stack: ["*"]
+
+languages:
+  - id: bash
+    extensions: [sh, bash]
+    # SH002: a function past 30 lines is extracted. The debt gate (scripts/
+    # debt_gate.py) holds production code to the same number.
+    debt_function_lines: 30
+    # literal_syntax: which comment and string syntax the structural ratchet
+    # blanks before measuring, so a control keyword inside a string or a
+    # comment is not a decision point. A closed name the engine knows, never a
+    # list of characters: `quotes: ["'"]` declared on Rust would reproduce the
+    # lifetime bug and nothing would refuse it, while a name can be refused at
+    # compile time. See KNOWN_LITERAL_SYNTAXES in hooks/lib/lang_registry.py.
+    literal_syntax: hash
+    entry_markers: []
+    # Read by hooks/lib/tooling_detect.py. One entry per line, single-quoted,
+    # fields separated by |: quality_tooling <needle>|<label>|<report command>
+    # (the needle is looked for in the first entry marker present),
+    # quality_suggestions <label>|<install>, security_tooling
+    # <tool>|<command>|<catches>, quality_configs <file>|<label>|<report command>
+    # (the file at the project root declares the tool, so a project holding
+    # .shellcheckrc gets ShellCheck reported and no suggestion). Never an
+    # inline list: the fallback reader splits those on commas.
+    quality_suggestions:
+      - 'ShellCheck|brew install shellcheck'
+      - 'shfmt (formatting)|brew install shfmt'
+    quality_configs:
+      - '.shellcheckrc|ShellCheck|shellcheck --format=json1 $(git ls-files "*.sh" "*.bash")'
+    protected_configs: [".shellcheckrc"]
+    validators: ["hooks/bash-validator.sh", "hooks/security-validator.sh"]
+    test_commands: ["bats", "shellspec"]
+    # What a skipped test looks like in this language, as a regular expression
+    # matched against each line a branch ADDS. Read by the factory's gate
+    # (packs/factory): a skip a branch adds is recorded for its reviewer and
+    # lowers the review confidence. It never fails a build on its own, because
+    # retiring a test is sometimes right and only a reader can tell.
+    test_skip_markers:
+      - '^\s*skip(\s|$)'
+    # What a free-standing function declaration looks like on one line, its
+    # name in the highest-numbered group (docs/creating-packs.md, On
+    # symbol_patterns). Read by hooks/lib/reuse_map.py: a write that declares
+    # a name the project already holds is told so (REUSE001).
+    symbol_patterns:
+      - '^[ \t]*([A-Za-z_][A-Za-z0-9_:.-]*)[ \t]*\(\)'
+      - '^[ \t]*function[ \t]+([A-Za-z_][A-Za-z0-9_:.-]*)'
+    # A script's `main` is its entry point by convention (`main "$@"`), run
+    # and never reused as a helper: the reuse map leaves it out.
+    conventional_names:
+      - 'main'
+    # No metrics_dialect: see packs/python/pack.yml. Shell functions are
+    # brace-delimited but its control flow is not (if/fi, do/done), so the
+    # c-like extractor would under-report nesting rather than fail visibly.
+
+rules:
+  # Rules this pack owns: the wording and the default severity that the
+  # exported doctrine and the rules engine both read from here.
+  owned:
+    - id: SH001
+      group: Shell
+      text: "set -u in every executable script"
+      default_severity: warn
+    - id: SH002
+      group: Shell
+      text: "a function past 30 lines is extracted"
+      default_severity: block
+    - id: SH003
+      group: Shell
+      text: "no single-character variable names outside loop conventions"
+      default_severity: warn
+    - id: SH004
+      group: Shell
+      text: "no eval"
+      default_severity: block
+    - id: SH005
+      group: Shell
+      text: "quote every variable used in a file operation"
+      default_severity: warn
+    - id: WARN-SH001
+      group: Advisory
+      text: "a function assigns without declaring local"
+      default_severity: warn
+  builtin: ["SH001", "SH002", "SH003", "SH004", "SH005", "WARN-SH001"]
+
+hooks:
+  validators: ["hooks/bash-validator.sh", "hooks/security-validator.sh"]
+
+commands:
+  scaffold_types: []
+
+agents: []
+
+knowledge: ["knowledge/"]
+
+templates: []
