@@ -58,7 +58,7 @@ Take a legacy target and leave it: under a safety net, decoupled from its hard d
 
 ### Perceive
 - Run the hotspot analysis and read the target; find the change point and the input/output edges.
-- Identify the hard dependencies (DB, HTTP, clock, third-party, globals) blocking a test.
+- Identify the hard dependencies (DB, network, clock, third-party, globals) blocking a test.
 - Note what behavior must be preserved (the observable outputs and side effects).
 
 ```bash

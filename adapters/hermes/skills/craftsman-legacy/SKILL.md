@@ -175,7 +175,7 @@ Put existing behavior under a **characterization / golden-master** net before an
 1. Identify the code to cover and its representative inputs (pick shapes that look different, not exhaustive).
 2. Choose the capture strategy:
    - Returns a value -> assert on the serialized output.
-   - Side effects (log/DB/HTTP) not in the return -> inject a tracker beacon or extract a seam (see legacy-techniques).
+   - Side effects (log/DB/network) not in the return -> inject a tracker beacon or extract a seam (see legacy-techniques).
    - Messy output -> write a custom **Printer** for a reviewable approved file.
 3. Generate the tests with the **active pack's framework** (PHPUnit / Jest / pytest / bats), using an approval library where available.
 4. **Scrub** unstable data (dates, UUIDs, randomness) so the net is not flaky.
@@ -187,7 +187,7 @@ Output the test files plus a short note on what behavior was pinned and any bugs
 
 ## Mode 3: `the craftsman-legacy skill untangle`
 
-Break a hard dependency (DB, HTTP, clock, third-party, global) so the code becomes testable. Reach for the **smallest** technique that unblocks you.
+Break a hard dependency (DB, network, clock, third-party, global) so the code becomes testable. Reach for the **smallest** technique that unblocks you.
 
 ### Process
 

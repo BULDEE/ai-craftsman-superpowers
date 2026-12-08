@@ -64,7 +64,7 @@ correction trends. Do not re-scan the repository for what it already answers.
 
 - [ ] Thin controllers (delegate to handlers)
 - [ ] Input validation (ParamConverter, DTO)
-- [ ] Proper HTTP responses
+- [ ] Proper responses and status codes
 - [ ] No business logic
 
 ### Security

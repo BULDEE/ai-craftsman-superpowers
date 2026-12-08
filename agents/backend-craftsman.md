@@ -54,8 +54,8 @@ correction trends. Do not re-scan the repository for what it already answers.
 ## Reference Documentation
 
 When implementing Symfony features, consult:
-- Symfony official docs: https://symfony.com/doc
-- API Platform docs: https://api-platform.com/docs/symfony/
+- Symfony official documentation
+- API Platform documentation, Symfony section
 
 ## Mandatory Rules
 
@@ -83,7 +83,7 @@ private function __construct() // + public static create() factory on entities/V
 ```
 Domain         → NOTHING (pure, no framework deps)
 Application    → Domain only (Use Cases, Commands, Queries)
-Infrastructure → Domain + Application (Doctrine, HTTP, external)
+Infrastructure → Domain + Application (Doctrine, network, external)
 Presentation   → Domain + Application (Controllers, CLI)
 ```
 

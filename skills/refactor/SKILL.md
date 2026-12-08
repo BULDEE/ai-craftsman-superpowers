@@ -354,7 +354,7 @@ final class StandardFeeCalculator implements FeeCalculator { ... }
 
 ## References
 
-- [refactoring.guru](https://refactoring.guru/refactoring)
-- [refactoring.com](https://refactoring.com/)
+- Refactoring Guru, the refactoring catalog
+- Martin Fowler's online refactoring catalog
 
 > "Any fool can write code that a computer can understand. Good programmers write code that humans can understand." - Martin Fowler
