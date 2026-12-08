@@ -38,8 +38,8 @@ LIST_CAPABILITIES = (
     "validators",
     "static_analysis",
     "test_commands",
-    # What a test runner may be started behind in this language (`npx`,
-    # `poetry run`, `php`): the prefix hooks/post-bash-test-verify.sh accepts
+    # What a test runner may be started behind in this language (a package
+    # runner, `poetry run`, `php`): the prefix hooks/post-bash-test-verify.sh accepts
     # before a declared test command, then strips to compare two runs.
     "test_launchers",
     # POSIX ERE matched against each line a passing test run printed: a line

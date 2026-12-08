@@ -33,11 +33,11 @@ COUNT=$(find "$TREE" -type f | wc -l | tr -d ' ')
     || log_fail "file count" "$COUNT files: $BUILD_OUT"
 
 for kept in .claude-plugin/plugin.json .claude-plugin/icon.png README.md hooks/hooks.json \
-    ci/craftsman-ci.sh bin/craftsman-ci ci/doctrine-export.sh ci/templates/craftsman-quality-gate.yml; do
+    ci/craftsman-ci.sh bin/craftsman-ci ci/doctrine-export.sh; do
     [[ -f "$TREE/$kept" ]] && log_pass "the tree holds $kept" || log_fail "missing from the tree" "$kept"
 done
 
-for left_out in bin/craftsman-grok-install ci/adapters; do
+for left_out in bin/craftsman-grok-install ci/adapters ci/templates; do
     [[ ! -e "$TREE/$left_out" ]] && log_pass "the tree leaves out $left_out" || log_fail "still in the tree" "$left_out"
 done
 
@@ -83,6 +83,13 @@ PIPE=$(cd "$PROJECT" && HOME="$WORK/home" CLAUDE_PLUGIN_DATA="$WORK/data" \
     bash "$TREE/ci/craftsman-ci.sh" ci 2>&1) || PIPE_CODE=$?
 assert_exit_code "the pipeline mode refuses to run without its adapters" 2 "$PIPE_CODE"
 assert_contains "and says where the pipeline mode runs from" "$PIPE" "checkout of https://github.com/BULDEE/ai-craftsman-superpowers"
+INIT_CODE=0
+INIT=$(cd "$PROJECT" && HOME="$WORK/home" CLAUDE_PLUGIN_DATA="$WORK/data" \
+    bash "$TREE/ci/craftsman-ci.sh" init --provider github 2>&1) || INIT_CODE=$?
+assert_exit_code "init refuses without the templates the tree leaves out" 2 "$INIT_CODE"
+assert_contains "and names where the templates are" "$INIT" "github.com/BULDEE/ai-craftsman-superpowers/tree/main/ci/templates"
+[[ ! -e "$PROJECT/.github/workflows/craftsman-quality-gate.yml" ]] && log_pass "and writes no workflow" \
+    || log_fail "init wrote a workflow" "without a template"
 
 echo ""
 echo "=== Each check of the directory fails where the directory would ==="
