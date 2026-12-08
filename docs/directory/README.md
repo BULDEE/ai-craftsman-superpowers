@@ -20,6 +20,35 @@ When the project already has them installed and you trusted them, the gate also 
 
 The `bin/` commands (`craftsman-healthcheck`, `craftsman-context`, `craftsman-factory`, `craftsman-ci` and the others) are shell entry points to the same scripts, used by the skills.
 
+## The hooks, one by one
+
+No hook approves a tool call, and no hook changes a tool call's input. A hook does one of four things: it refuses a call and says why, it asks you, it adds text Claude reads, or it records a count in the local metrics. Each one is `bash ${CLAUDE_PLUGIN_ROOT}/hooks/<script>`.
+
+| Event | Script | What it does | What it changes |
+|-------|--------|--------------|-----------------|
+| SessionStart | `session-start.sh` | Loads the packs, the rules and the corrections learned in earlier sessions. | Adds that context to the session. |
+| PreToolUse, Write and Edit | `config-protection.sh` | Checks that the write does not reconfigure the quality gate (a linter's config, the gate's own rule scope or baseline). | Refuses a write that weakens a gate config. Asks you before a write that scopes a rule. |
+| PreToolUse, Write and Edit | `pre-write-check.sh` | Judges the file as it would be after the write, against the blocking rules. | Refuses a write that breaks one, with the rule and the fix in the reason. |
+| PreToolUse, Bash | `git-bypass-guard.sh` | Reads the git command. | Refuses a command that switches the project's git hooks off (`--no-verify` and its equivalents). |
+| PreToolUse, Bash | `pre-push-verify.sh` | Before a push, looks for a passing test run in this session. | Adds a warning when there is none. The push goes ahead. |
+| PreToolUse, Skill | `skill-usage.sh` | Notes which skill the model called. | A count in the local metrics. |
+| PostToolUse, Write and Edit | `post-write-check.sh` | Validates the written file: rules, the project's analysers, the debt ratchet. | Adds the findings for Claude to fix. |
+| PostToolUse, Write and Edit | `agent-ddd-verifier.sh` | With `agent_hooks` on, a headless semantic DDD review of the written file (see below). | Adds its findings. |
+| PostToolUse, Bash | `post-write-check.sh` | Validates the files the command changed. | Adds the findings. |
+| PostToolUse and PostToolUseFailure, Bash | `post-bash-test-verify.sh` | Reads a test run's result, red or green. | Records it as the session's verification evidence. |
+| UserPromptSubmit | `post-bash-test-verify.sh` | Reads the result of a test run left in the background. | The same record. |
+| UserPromptSubmit | `bias-detector.sh` | Scans the prompt for acceleration, scope creep and over-optimization. | Adds a warning. Never blocks the prompt. |
+| UserPromptExpansion | `skill-usage.sh` | Notes a `/craftsman:` skill you typed. | A count in the local metrics. |
+| TaskCompleted | `task-completed-verify.sh` | Looks for verification evidence (a passing test run, or `/craftsman:verify`) before a task is marked complete. | With `strictness` strict, holds the task with the reason when there is none. Moderate warns, relaxed says nothing. |
+| SubagentStart | `subagent-start.sh` | Briefs a subagent on the blocking rules. | Adds that brief to the subagent's context. |
+| SubagentStop | `subagent-quality-gate.sh` | Judges the files the subagent wrote. | Adds the findings. |
+| PreCompact | `pre-compact-save.sh` | Carries the open findings and red test runs into the compaction summary. | Adds them to what the summary keeps. |
+| Stop | `end-of-turn-gate.sh` | Checks that no blocking finding written this turn is left on disk. | Holds the end of the turn, with the findings, until they are fixed. |
+| Stop | `test-dismissal-guard.sh` | Checks the final report against the session's red test runs. | Holds the end of the turn when a failing test is called flaky or unrelated without a run that shows it. |
+| Stop | `agent-sentry-context.sh` | With `sentry_org` set, asks Claude to look up recent errors on the files written. | Adds that request. |
+| Stop | `agent-final-review.sh` | With `agent_hooks` on, a headless final review of the session's changes. | Adds its findings. |
+| SessionEnd | `session-metrics.sh` | Records the session's metrics and removes its temporary files. | Rows in the local SQLite file. |
+
 ## What it sends, and where
 
 - **Nothing by default to any server of this project.** There is no telemetry, no analytics, no update check. Metrics (violations, corrections, sessions) stay in a SQLite file on your machine.
@@ -32,11 +61,16 @@ The `bin/` commands (`craftsman-healthcheck`, `craftsman-context`, `craftsman-fa
 
 The plugin ships one mod, `mods/cockpit`, which draws a band above the prompt with the session's gate status, and a pane to review the candidate skills the correction learning proposes.
 
-- **It runs one program:** `bin/craftsman-helper` inside this plugin, with arguments it builds from your session (the session id, your project directory). The helper reads the plugin's local metrics and writes nothing outside your machine.
+- **It runs one program, and why:** `bin/craftsman-helper` inside this plugin, with arguments it builds from your session (the session id, your project directory). It is the only way the mod reads the gate's status and the candidate skills, which live in the plugin's local SQLite metrics. The helper writes nothing outside your machine and makes no network call.
 - **It reads:** the session id, the working directory, `HOME` to find the session's data directory, and the plugin's own files.
 - **It writes:** when you approve a candidate skill in its pane, the helper writes that skill to `.claude/skills/` in your project. When you reject one, the helper records the rejection in the plugin's local metrics database. Nothing is written without your click.
 - **It sends nothing out.** It has no network call. What it reads stays in the band and the pane it draws.
-- **The hooks it adds:** `session.start` registers the `/instincts` command and `command.run` answers it. `ui.render` draws the band and the pane. `classic.PostToolUse` lets the tool call finish, then refreshes the band after a write. `turn.start` and `turn.complete` count what the gate saw during the turn and add one receipt line after it. It changes no tool call, its input or result, no prompt and no setting.
+- **The hooks it adds, what each does and what it changes:**
+  - `session.start` registers the `/instincts` command. It changes nothing else.
+  - `command.run` on `/instincts` opens the pane of candidate skills. It answers that command only, and no other command passes through it.
+  - `ui.render` draws the band above the prompt and the pane. It adds those two views and leaves every other view as it is.
+  - `classic.PostToolUse` waits for the tool call to finish, then refreshes the band after a write. It returns the call's result unchanged: no input, output, setting, instruction or tool description is altered.
+  - `turn.start` and `turn.complete` count what the gate saw during the turn and show one receipt line after it. Claude's reply is not edited, and no prompt is changed.
 
 ## Options
 
