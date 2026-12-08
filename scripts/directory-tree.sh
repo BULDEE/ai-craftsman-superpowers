@@ -37,7 +37,7 @@ die_usage() {
 
 build_tree() {
     local ref="$1" out="$2"
-    [[ -d "$out" ]] || die_usage
+    [[ -d "$out" && "$ref" != -* ]] || die_usage
     [[ -z "$(ls -A "$out")" ]] || { echo "directory-tree: $out is not empty" >&2; exit 2; }
     git -C "$ROOT_DIR" archive "$ref" "${RUNTIME_PATHS[@]}" "${EXCLUDED_PATHS[@]/#/:(exclude)}" | tar -x -C "$out"
     git -C "$ROOT_DIR" show "$ref:$README_SOURCE" > "$out/README.md"
