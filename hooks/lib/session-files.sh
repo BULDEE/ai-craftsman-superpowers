@@ -32,7 +32,7 @@
 [[ "${_CRAFTSMAN_SESSION_FILES_LOADED:-}" == 1 ]] && return 0
 _CRAFTSMAN_SESSION_FILES_LOADED=1
 
-SESSION_FILES_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SESSION_FILES_LIB_DIR="$(cd "${BASH_SOURCE[0]%/*}" && pwd)"
 source "${SESSION_FILES_LIB_DIR}/host.sh"
 
 _session_files_dir() {

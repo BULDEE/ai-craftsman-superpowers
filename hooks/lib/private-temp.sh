@@ -15,7 +15,7 @@
 #   dir=$(private_temp_make craftsman-rules -d) || refuse
 # =============================================================================
 
-source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/session-files.sh"
+source "$(cd "${BASH_SOURCE[0]%/*}" && pwd)/session-files.sh"
 
 _private_temp_in() { # <directory> <name> [-d]
     [[ -n "$1" && -d "$1" && -w "$1" ]] || return 1

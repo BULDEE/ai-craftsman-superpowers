@@ -11,7 +11,7 @@
 # craftsman-ignore: SH001 (wrong: a sourced library runs under its caller's set -u)
 # =============================================================================
 
-_STRUCTURAL_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+_STRUCTURAL_DIR="$(cd "${BASH_SOURCE[0]%/*}" && pwd)"
 _STRUCTURAL_PY="${_STRUCTURAL_DIR}/structural_metrics.py"
 
 # The dialect is read from the registry, which a validator-only harness may

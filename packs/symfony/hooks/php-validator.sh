@@ -17,7 +17,7 @@ _check_php001() {
     fi
 }
 
-_PHP_LEXICAL_CHECKS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/php_lexical_checks.py"
+_PHP_LEXICAL_CHECKS="$(cd "${BASH_SOURCE[0]%/*}" && pwd)/php_lexical_checks.py"
 
 # PHP002 and PHP004 read one lexer run per file: two python3 starts cost the
 # post-write hook ~95 ms and crossed its latency ceiling (CR-373).
@@ -31,14 +31,28 @@ _php_lexical_load() { # <file>
     _PHP_LEXICAL_FILE="$1"
 }
 
+# _php_lexical_emit <rule> <emitter>: every "<rule>|<message>" line of the
+# lexer's output, passed to add_violation or add_warning. Read in this shell:
+# a `printf | sed` per rule was a subshell and a sed start each, three per
+# clean write, for an answer the lexer had already given (CR-418). Walked by
+# parameter expansion, as pack-loader.sh walks its answers: a here-string is
+# a temporary file in bash 3.2.
+_php_lexical_emit() {
+    local rest=$'\n'"$_PHP_LEXICAL_OUT" needle=$'\n'"$1|" message
+    while [[ "$rest" == *"$needle"* ]]; do
+        rest="${rest#*"$needle"}"
+        message="${rest%%$'\n'*}"
+        rest="${rest#"$message"}"
+        [[ -n "$message" ]] && "$2" "$1" "$message"
+    done
+    return 0
+}
+
 # Each named class is judged on its own modifiers and Doctrine attributes.
 # Comments, strings, ::class and anonymous classes are excluded lexically.
 _check_php002() {
-    local message
     _php_lexical_load "$1"
-    while IFS= read -r message; do
-        [[ -n "$message" ]] && add_violation "PHP002" "$message"
-    done < <(printf '%s\n' "$_PHP_LEXICAL_OUT" | sed -n 's/^PHP002|//p')
+    _php_lexical_emit "PHP002" add_violation
 }
 
 _check_php003() {
@@ -56,20 +70,17 @@ _check_php003() {
 }
 
 _check_php004() {
-    local message
     _php_lexical_load "$1"
-    while IFS= read -r message; do
-        [[ -n "$message" ]] && add_violation "PHP004" "$message"
-    done < <(printf '%s\n' "$_PHP_LEXICAL_OUT" | sed -n 's/^PHP004|//p')
+    _php_lexical_emit "PHP004" add_violation
 }
 
 _check_php005() {
-    local message
     _php_lexical_load "$1"
-    while IFS= read -r message; do
-        [[ -n "$message" ]] && add_warning "PHP005" "$message"
-    done < <(printf '%s\n' "$_PHP_LEXICAL_OUT" | sed -n 's/^PHP005|//p')
+    _php_lexical_emit "PHP005" add_warning
 }
+
+# A controller by its path, tested in this shell rather than by `echo | grep`.
+_PHP_CONTROLLER_PATH='Controller\.php$|/Controller/'
 
 # NEST001/LOC001/GOD001/PARAM001 (brace-aware) + CTRL001 (controller logic leak)
 _check_php_structure() {
@@ -79,7 +90,7 @@ _check_php_structure() {
         structural_check_file "$file"
     fi
 
-    echo "$file" | grep -qE "Controller\.php$|/Controller/" 2>/dev/null \
+    [[ "$file" =~ $_PHP_CONTROLLER_PATH ]] \
         || grep -qE "extends AbstractController" "$file" 2>/dev/null \
         || return 0
     # Alternation starts with a non-dash token so grep/ugrep never reads the

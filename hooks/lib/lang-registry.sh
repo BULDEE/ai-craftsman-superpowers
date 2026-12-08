@@ -17,7 +17,7 @@
 #   pack_dispatch_file "src/main.dart"   → runs every pack_validate_dart*
 # =============================================================================
 
-source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/session-files.sh"
+source "$(cd "${BASH_SOURCE[0]%/*}" && pwd)/session-files.sh"
 declare -F exit_actions_add >/dev/null || source "${BASH_SOURCE[0]%/*}/exit-actions.sh"
 
 _LANG_REGISTRY_FILE=""
@@ -374,10 +374,14 @@ lang_registered() {
 # with the project's stack contributed it. The stack filter already ran in
 # _pack_stack_compatible at load time, so presence in the registry IS the gate.
 # This replaces one hand-written predicate per language.
+# One awk that stops at the first row, not `lang_registered | grep -qx`: an
+# awk, a sort and a grep on every dispatched write (CR-418).
 config_lang_enabled() {
     local language="$1"
     [[ -z "$language" ]] && return 1
-    lang_registered | grep -qx "$language"
+    _lang_registry_ready || return 1
+    awk -F'\t' -v lang="$language" '$1 == lang { found = 1; exit } END { exit !found }' \
+        "$_LANG_REGISTRY_FILE" 2>/dev/null
 }
 
 # Validator functions are discovered by prefix rather than declared a second

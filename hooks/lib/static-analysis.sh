@@ -14,7 +14,7 @@
 
 # One implementation, sourced rather than copied: three copies of a timeout
 # fallback is three chances for them to drift apart.
-source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/portable-timeout.sh"
+source "$(cd "${BASH_SOURCE[0]%/*}" && pwd)/portable-timeout.sh"
 
 # Every analyser was capped at 2 seconds, which is below the cold start of all
 # of them: phpstan, deptrac, eslint and an `npx` that has to resolve a package

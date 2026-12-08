@@ -10,7 +10,7 @@
 # engine's: core.yml declares it warn.
 # =============================================================================
 
-_REUSE_MAP_PY="$(dirname "${BASH_SOURCE[0]}")/reuse_map.py"
+_REUSE_MAP_PY="${BASH_SOURCE[0]%/*}/reuse_map.py"
 
 # reuse_map_check <file> <language>
 reuse_map_check() {

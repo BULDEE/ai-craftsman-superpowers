@@ -40,11 +40,11 @@ _RULES_STRICTNESS_IS_DEFAULT=true
 # A rule's default severity belongs to whoever owns the rule, so severity
 # resolution needs the rule registry whether or not the caller loaded the packs.
 # shellcheck source=./rule-registry.sh
-source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/rule-registry.sh"
+source "$(cd "${BASH_SOURCE[0]%/*}" && pwd)/rule-registry.sh"
 # The rule baseline is part of severity resolution, so the engine owns it and
 # every front-end that sources the engine gets it. Sourcing it here rather than
 # in each front-end is what stopped the hook and CI disagreeing on a file.
-source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/rule-baseline.sh"
+source "$(cd "${BASH_SOURCE[0]%/*}" && pwd)/rule-baseline.sh"
 # The store is removed when the shell that made it exits (CR-414).
 declare -F exit_actions_add >/dev/null || source "${BASH_SOURCE[0]%/*}/exit-actions.sh"
 declare -F private_temp_make >/dev/null || source "${BASH_SOURCE[0]%/*}/private-temp.sh"

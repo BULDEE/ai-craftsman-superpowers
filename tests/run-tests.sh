@@ -565,6 +565,7 @@ test_hook_latency() {
     echo ""
     log_info "Measuring hook latency (performance)"
 
+    run_subtest "The latency verdict replays issue #234 without a crossing" "$SCRIPT_DIR/perf/test-latency-verdict.sh" || true
     run_subtest "Hook latency stays under its ceilings" "$SCRIPT_DIR/perf/test-hook-latency.sh" || true
 }
 

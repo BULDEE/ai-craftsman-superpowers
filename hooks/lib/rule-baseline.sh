@@ -18,7 +18,7 @@
 # craftsman-ignore: SH001 (wrong: a sourced library runs under its caller's set -u)
 # =============================================================================
 
-_RULE_BASELINE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+_RULE_BASELINE_DIR="$(cd "${BASH_SOURCE[0]%/*}" && pwd)"
 _RULE_BASELINE_PY="${_RULE_BASELINE_DIR}/rule_baseline.py"
 # The same name ratchet.py's BASELINE_NAME holds; tests/core/test-rule-baseline.sh
 # fails when the two drift.
