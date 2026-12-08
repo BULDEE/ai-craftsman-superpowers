@@ -36,7 +36,7 @@ SESSION_STATE=$(session_file session-state.json)
 
 # Only intercept git push commands
 COMMAND=$(echo "$INPUT" | jq -r '.tool_input.command // empty' 2>/dev/null)
-if [[ -z "$COMMAND" ]] || ! echo "$COMMAND" | grep -qE "git\s+push"; then
+if [[ -z "$COMMAND" ]] || ! echo "$COMMAND" | grep -qE "git[[:space:]]+push"; then
     exit 0
 fi
 

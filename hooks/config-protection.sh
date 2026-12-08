@@ -19,6 +19,13 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/lib/hook-profile.sh"
 hook_profile_should_run "config-protection" "always" || exit 0
 
+# A newline and a tab, written as the characters themselves. The Claude
+# directory reads any backslash escape in a PreToolUse hook as an answer it
+# cannot inspect (CR-422): nothing in this file is written with a backslash.
+NL='
+'
+TAB='	'
+
 INPUT=$(cat)
 command -v jq >/dev/null 2>/dev/null || false
 source "${SCRIPT_DIR}/lib/host.sh"
@@ -43,7 +50,7 @@ if [[ -z "$FILE_PATHS" ]]; then
     # add/update/move/delete <TAB> path [<TAB> new path]: every path named,
     # source and destination alike (moving a config out of the way relaxes
     # the gate as surely as editing it).
-    FILE_PATHS=$(awk -F'\t' 'NF>=2 {print $2} NF>=3 {print $3}' <<< "$LISTING")
+    FILE_PATHS=$(awk -F"$TAB" 'NF>=2 {print $2} NF>=3 {print $3}' <<< "$LISTING")
 fi
 [[ -z "$FILE_PATHS" ]] && exit 0
 
@@ -58,7 +65,7 @@ CWD=$(jq -r '.cwd // empty' <<< "$INPUT" 2>/dev/null || true)
 _canonical() {
     local target="$1" dir
     case "$target" in
-        "~/"*) target="${HOME}/${target#\~/}" ;;
+        "~/"*) target="${HOME}/${target#"~/"}" ;;
         /*) ;;
         *) target="${CWD%/}/$target" ;;
     esac
@@ -73,9 +80,9 @@ _canonical() {
 }
 CANONICAL=""
 while IFS= read -r FILE_PATH; do
-    [[ -n "$FILE_PATH" ]] && CANONICAL+="$(_canonical "$FILE_PATH")"$'\n'
+    [[ -n "$FILE_PATH" ]] && CANONICAL+="$(_canonical "$FILE_PATH")${NL}"
 done <<< "$FILE_PATHS"
-FILE_PATHS="${CANONICAL%$'\n'}"
+FILE_PATHS="${CANONICAL%"$NL"}"
 _lower() {
     tr '[:upper:]' '[:lower:]' <<< "$1"
 }
@@ -152,14 +159,11 @@ ASK_FILE=""
 while IFS= read -r FILE_PATH; do
     [[ -z "$FILE_PATH" ]] && continue
     if _gate_own_machinery "$FILE_PATH"; then
-        _deny "$FILE_PATH" "${FILE_PATH} is the gate's own machinery (a host's hook wiring or the installed plugin). Ask the user to change it." \
-            "${FILE_PATH} is the quality gate's own machinery (a host's hook wiring or the installed plugin). A session does not rewrite the gate it runs under; ask the user to change it."
+        _deny "$FILE_PATH" "${FILE_PATH} is the gate's own machinery (a host's hook wiring or the installed plugin). Ask the user to change it." "${FILE_PATH} is the quality gate's own machinery (a host's hook wiring or the installed plugin). A session does not rewrite the gate it runs under; ask the user to change it."
     fi
     if _gate_own_config "$FILE_PATH"; then
-        [[ "$PERMISSION_MODE" == "bypassPermissions" ]] && _deny "$FILE_PATH" "$(basename "$FILE_PATH") configures the quality gate itself and this session runs with bypassPermissions, where an ask proceeds unseen. Ask the user to edit it directly." \
-            "$(basename "$FILE_PATH") configures the quality gate itself (rule scope, strictness, the debt baseline, or the machine-wide switches), and under bypassPermissions an ask decision proceeds without the user seeing it, so the write is refused. Ask the user to edit the file directly, or to accept it outside bypass mode."
-        host_supports_ask "$HOST" || _deny "$FILE_PATH" "$(basename "$FILE_PATH") configures the quality gate itself and this host cannot hand the write to the user. Ask the user to edit it directly." \
-            "$(basename "$FILE_PATH") configures the quality gate itself (rule scope, strictness, or the debt baseline), and this host does not implement the ask decision, so the write is refused. Scoping a rule is the user's decision: ask them to edit the file directly."
+        [[ "$PERMISSION_MODE" == "bypassPermissions" ]] && _deny "$FILE_PATH" "$(basename "$FILE_PATH") configures the quality gate itself and this session runs with bypassPermissions, where an ask proceeds unseen. Ask the user to edit it directly." "$(basename "$FILE_PATH") configures the quality gate itself (rule scope, strictness, the debt baseline, or the machine-wide switches), and under bypassPermissions an ask decision proceeds without the user seeing it, so the write is refused. Ask the user to edit the file directly, or to accept it outside bypass mode."
+        host_supports_ask "$HOST" || _deny "$FILE_PATH" "$(basename "$FILE_PATH") configures the quality gate itself and this host cannot hand the write to the user. Ask the user to edit it directly." "$(basename "$FILE_PATH") configures the quality gate itself (rule scope, strictness, or the debt baseline), and this host does not implement the ask decision, so the write is refused. Scoping a rule is the user's decision: ask them to edit the file directly."
         ASK_FILE="$(basename "$FILE_PATH")"
     fi
 done <<< "$FILE_PATHS"
@@ -223,8 +227,7 @@ pack_loader_init
 # list is not a pass (ADR-0029, CR-204 F5): with packs loaded and no registry,
 # the write is refused rather than judged against nothing.
 if [[ -n "$(pack_loaded 2>/dev/null)" ]] && ! _lang_registry_ready; then
-    _deny "" "the language registry could not be built, so which files configure the quality gate is unknown." \
-        "The quality gate could not build its language registry (python3 missing, or no writable cache), so it cannot tell which files configure it. The write is refused. Ask the user to run /craftsman:healthcheck."
+    _deny "" "the language registry could not be built, so which files configure the quality gate is unknown." "The quality gate could not build its language registry (python3 missing, or no writable cache), so it cannot tell which files configure it. The write is refused. Ask the user to run /craftsman:healthcheck."
 fi
 PROTECTED_LIST=$(lang_all_capability protected_configs 2>/dev/null | tr '[:upper:]' '[:lower:]')
 PROTECTED=""
