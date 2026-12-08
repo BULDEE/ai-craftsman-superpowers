@@ -89,7 +89,7 @@ source "${SCRIPT_DIR}/lib/pack-loader.sh"
 # default: .craft-config.yml and .craft-rules.yml never reached a subagent.
 rules_init "$PWD" "$(rules_global_dir)"
 metrics_init 2>/dev/null || true
-# The packs folder sits beside this script's folder; CLAUDE_PLUGIN_ROOT is
+# The packs folder sits beside this script's folder. The plugin-root variable is
 # absent outside the harness (tests, CI), and without a folder pack_loader_init
 # silently loads nothing and the gate reports a clean pass it never ran.
 source "${SCRIPT_DIR}/lib/plugin-dirs.sh"

@@ -489,7 +489,7 @@ _hc_gate_matches() { # <marker commit> <marker version>
 }
 
 # A gate without a marker: one written before markers names its root in the
-# CLAUDE_PLUGIN_ROOT= it carries, any other is nobody's.
+# plugin-root assignment it carries, any other is nobody's.
 _hc_record_unmarked_gate() {
     local host="$1" gate="$2" here="$3" legacy hint
     hint="craftsman-ci export --target ${host}-hooks"
@@ -505,7 +505,7 @@ _hc_record_unmarked_gate() {
 # Rewrite the host's global gate only when the marker root is this install.
 # A missing file is left missing. A foreign root is left byte for byte.
 _hc_legacy_root() {
-    jq -r '[.. | strings | capture("CLAUDE_PLUGIN_ROOT=(?<root>[^ \"]+)").root] | map(select(length > 0)) | .[0] // empty' "$1" 2>/dev/null
+    jq -r '[.. | strings | capture("(?<name>[A-Z_]+)=(?<root>[^ \"]+)"; "g") | select(.name | endswith("PLUGIN_ROOT")) | .root] | map(select(length > 0)) | .[0] // empty' "$1" 2>/dev/null
 }
 
 _hc_gate_current() {
