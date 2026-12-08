@@ -7,7 +7,65 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.28.0] - 2026-12-09
+
+### Added
+- A factory queue is one connector manifest, and the engine names no tracker
+  (CR-400, #191). `packs/factory/connectors/<name>.yml` declares the
+  transport, the link lines a pull request carries, the label behind each
+  signal and, for a courier, the profile the `factory-fetch` agent follows. A
+  project's own `.craftsman-factory/connectors/<name>.yml` replaces a shipped
+  one of the same name. Four ship: `github`, `linear` (the API), `linear-mcp`
+  and `jira` (the Atlassian MCP server, through the courier).
+  `craftsman-factory init --queue <connector>` takes any manifest it finds,
+  and the courier follows the manifest instead of prose written for Linear.
+  Manifests are read with a fixed subset of YAML, and their placeholders are
+  replaced with `str.replace`, so manifest text is never a template.
+- `scripts/directory-tree.sh` builds the runtime-only tree the Claude
+  directory validates (CR-419, #236). `build <ref> <dir>` keeps what Claude
+  Code loads (350 files) and leaves out the pipeline adapters, which read
+  `GITLAB_TOKEN` and `BITBUCKET_TOKEN`, the Grok installer and the Linear API
+  transport. `check <dir>` refuses more than 512 files, a text file over
+  256 KiB, a symbolic link, `CLAUDE.md` or `AGENTS.md`, a system file, an
+  image or a font, and a tree without its SVG icon or its README. The tree is
+  published to the `directory` branch the portal tracks, with
+  `docs/directory/README.md` at its root: what the plugin runs, what it sends
+  and where, the 23 hook handlers, and what the cockpit mod reads, runs and
+  writes. `tests/meta/test-directory-tree.sh` sees each check fail. Measured
+  in the portal: 16 blocking, 46 refusals and 17 warnings on the repository
+  root, 13, 8 and 2 on the tree of this version. The 13 blocking findings are
+  the rules for organizations the directory has not verified, and the 8
+  refusals left go to an appeal.
+
 ### Changed
+- A pack's fixer is offered with the refusal, never applied through an allow
+  (CR-419). The PHP001 fixer answered `permissionDecision: "allow"` with
+  `updatedInput`, which skipped the user's own permission prompt for the
+  write. The write is now refused like any other finding, and the refusal
+  carries the fixer's verified sentence. The Copilot adapter loses the path
+  that mapped it to `modifiedArgs`. A test fails when any hook emits `allow`
+  or `updatedInput`.
+- Install commands become install pages, and no package launcher runs
+  (CR-422). `quality_suggestions` and `security_tooling` in every pack, the
+  churn hint and the setup and healthcheck skills link each tool's official
+  repository instead of an install command. The React analyser runs
+  `node_modules/.bin/<tool>` or nothing, never `npx`. `test_launchers` is a
+  new pack capability (`npx` and `bunx` in react, `poetry run`, `pipenv run`,
+  `uv run` and `python -m` in python, `php` in symfony), and
+  `post-bash-test-verify.sh` builds its pattern from it.
+  `packs/ai-ml/scripts/setup.sh`, left from the server ADR-0024 removed, is
+  deleted.
+- `/craftsman:challenge` holds no inline shell (CR-422). Its first step, on
+  every host, is to run `craftsman-context review` and read the five sources
+  it marks `available`, `empty`, `missing` or `failed`. A test refuses inline
+  shell in any skill.
+- The plugin's icon is `.claude-plugin/icon.svg`, with no PNG left (CR-422).
+  `craftsman-factory` runs `packs/factory/scripts/__main__.py` instead of
+  setting `PYTHONPATH`, and the Linear API transport moves to
+  `factorylib/linear_api.py`. No script names the plugin root alone, the
+  five PreToolUse hooks hold no backslash escape, no printf conversion and no
+  merge of standard error, the healthcheck runs no inline program, and skill
+  and agent bodies carry no web link.
 - `/craftsman:challenge` carries its two rare paths inline again (CR-398,
   #189). The cut of CR-357 was judged by the paid run it owed: on 2026-12-08,
   on `main` at 6cac800, model `claude-sonnet-5`, 3 runs per arm, 2.11 USD.
@@ -26,6 +84,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   cases after merge is owed by the maintainer. `routing-challenge` is left to
   its own issue: its fix changes the skill's `description`, and its runs were
   not kept.
+
+### Fixed
+- The pre-write gate writes a fixer's content only inside its mirror (CR-419,
+  CR-422). `write_mirror.py --rewrite <mirror> <relative>` checks the resolved
+  path before it writes, `--make` creates the mirror and `--drop` removes a
+  mirror and nothing else (a link or another name is left alone), so
+  `pre-write-check.sh` writes no computed path itself.
+- The release run's ruff and ShellCheck steps are replayed by the local suite
+  (CR-417, #232). `ruff-bugs` and `shellcheck-errors` are commands of
+  `scripts/ci-gates.sh`, called by the workflow and by
+  `tests/meta/test-ci-gates.sh`, with ruff pinned to 0.16.4.
+  `tests/meta/test-ci-gate.sh` refuses a blocking check written inline in
+  `ci.yml` outside its `RELEASE_ONLY` list. Each gate exits 1 on a seeded
+  unused import and on a seeded script without `fi`, and 3 without its tool.
+- A clean write costs `post-write-check.sh` 76 ms less, with the same
+  findings (CR-418, #234): 501 to 425 ms, by removing nested `dirname`
+  subshells from the libraries and the pack validators. The latency verdict
+  divides by the median of three calibration readings
+  (`tests/perf/latency-verdict.sh`), and the Darwin ceiling of
+  `post-write-check.sh` moves from 3.55x to 3.45x: 20 clean runs out of 20
+  under it, and the cost before the trim refused 3 times out of 3.
 
 ## [4.27.1] - 2026-12-07
 
