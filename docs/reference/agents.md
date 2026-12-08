@@ -357,7 +357,7 @@ script and handed to them as a path (ADR-0032).
 | `factory-spec-writer` | Model a domain change, then specify with testable acceptance criteria | `design.md`, `spec.md` | Read, Glob, Grep, Write |
 | `factory-builder` | Implement test-first and commit; never pushes | `build.md` | Read, Glob, Grep, Bash, Edit, Write |
 | `factory-reviewer` | Review the committed diff through one lens (a pack's reviewer, security, architecture, UI, API) | `round-N/review-<name>.md` | Read, Glob, Grep, Bash, Write |
-| `factory-fetch` | Courier between Linear's MCP server and the factory's files | `inbox/*.json` | everything but Bash, Edit, Agent, web |
+| `factory-fetch` | Courier between a tracker's MCP server and the factory's files, driven by its connector's profile | `inbox/*.json` | everything but Bash, Edit, Agent, web |
 
 See [Master Guide](../guides/master.md) for creating your own agents, or use `/craftsman:scaffold` to generate one.
 

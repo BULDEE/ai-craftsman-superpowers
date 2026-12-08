@@ -4,7 +4,8 @@
 `/craftsman:factory` is the factory: you label issues, it builds them, and your
 time goes to reading pull requests. It never merges.
 
-Claude Code only. GitHub is the forge; the queue is GitHub Issues or Linear.
+Claude Code only. GitHub is the forge. The queue is a connector: GitHub Issues
+by default, Linear, Jira, or one your project declares (see [Trackers](#trackers)).
 
 ## The pipeline
 
@@ -28,8 +29,8 @@ under `.craftsman-factory/` in your repository, kept out of git through
 ## Set up
 
 ```
-/craftsman:factory init            GitHub Issues as the queue
-/craftsman:factory init linear     Linear as the queue
+/craftsman:factory init                  the default connector (github)
+/craftsman:factory init <connector>      another connector: linear, linear-mcp, jira, or your own
 ```
 
 It needs `gh`, authenticated, with the right to push and to manage labels.
@@ -128,21 +129,75 @@ failed the same way, the builder is blocked, or the intake found code with no
 tests under the change. Legacy code is characterised before it is changed
 (`/craftsman:legacy`); the factory does not build on it blind.
 
-## Linear
+## Trackers
 
-Issues come from Linear, pull requests still go to GitHub. The pull request
-body carries `Fixes LIN-123`.
+A tracker reaches the factory through a connector: one manifest,
+`packs/factory/connectors/<name>.yml` for the shipped ones, or
+`.craftsman-factory/connectors/<name>.yml` for your project's own. A project
+manifest replaces a shipped one of the same name. `queue.kind` in the config
+names the connector, and `init` prints its trust boundary.
 
-- With `LINEAR_API_KEY` in the environment, the script calls Linear's API.
-- Without it, `init` selects the `mcp` transport: a small agent,
-  `factory-fetch`, reads Linear through your connected Linear MCP server and
-  writes what it finds to files. The session that dispatches never reads issue
-  text either way.
+| Connector | Reached through | Trust boundary |
+|-----------|-----------------|----------------|
+| `github` (default) | the `gh` CLI | Anyone with triage rights on the repository can label an issue, so the trust boundary is the repository's collaborators. |
+| `linear` | Linear's API, with `LINEAR_API_KEY` in the environment | Any member of the Linear workspace can label an issue, so the trust boundary is the workspace. |
+| `linear-mcp` | your connected Linear MCP server, through the courier | Any member of the Linear workspace can label an issue, so the trust boundary is the workspace. |
+| `jira` | your connected Atlassian MCP server, through the courier | Anyone who can edit an issue's labels on the Jira site can queue it, so the trust boundary is the site's edit permission. |
 
-Create the three labels (`factory`, `factory:needs-info`,
-`factory:needs-human`) in the Linear workspace first. On GitHub anyone with
-triage rights can label an issue; in Linear any workspace member can, so the
-trust boundary is your workspace.
+Issues come from the tracker, pull requests still go to GitHub, and the pull
+request body carries the connector's closing line (`Closes #12`, `Fixes ENG-123`).
+An existing config with `queue.kind: linear` and `queue.linear.transport: mcp`
+resolves to `linear-mcp`. Create the three labels (`factory`,
+`factory:needs-info`, `factory:needs-human`) in the tracker first when it is
+not GitHub.
+
+A courier connector is data only. A script cannot call an MCP tool, so a small
+agent, `factory-fetch`, reads the tracker through your connected MCP server and
+writes what it finds to files. `craftsman-factory courier queue` prints its
+prompt, which carries the manifest's `profile`: the tracker's own query for
+"queued", its field names, and how to write an identity. The session that
+dispatches never reads issue text either way.
+
+A project courier connector, written in full
+(`.craftsman-factory/connectors/jira.yml`, narrowing the shipped one to one
+Jira project):
+
+```yaml
+# Jira, restricted to the FAC project.
+transport: courier
+links:
+  closes: 'Fixes {ref}'
+  references: 'Part of {ref}'
+signals:
+  needs_human: 'factory-blocked'
+profile:
+  queued: 'the issues the JQL query project = FAC AND labels = "{label}" AND statusCategory != Done returns'
+  ref: 'the issue key, for example FAC-123'
+  fields: 'title is the summary, body is the description as plain text, author is the reporter'
+  state: 'closed when the issue statusCategory is Done, open otherwise'
+  identity: 'write every author and the operator as the Atlassian accountId, never a display name'
+boundary: 'Anyone who can edit an issue''s labels in the FAC project can queue it.'
+```
+
+The format is a fixed subset of YAML: `key: value`, `key:` opening a map one
+level deep, bare or single-quoted values (`''` is the only escape). `{ref}`,
+`{label}` and `{team}` are replaced as plain text, never as a template.
+`signals` maps `queued`, `needs_info` and `needs_human` to the label that shows
+each one. A courier writes identities that are unique (an `accountId`, a user
+name), because the factory keeps a comment only when its author equals the
+issue's author or the operator, string for string.
+
+What a new tracker costs, per tier:
+
+| Tier | Files |
+|------|-------|
+| Your project's own courier connector | 1: the manifest |
+| A shipped courier connector | the manifest, plus its contract fixtures under `tests/fixtures/factory/inbox/<name>/` |
+| A script connector | 4: the manifest, a class in `factorylib/trackers.py`, a stand-in for the tracker, and its contract driver in `tests/packs/factory_test.py` |
+
+Every shipped connector plays the same contract test: list, fetch, comment,
+each signal label on and off, both link lines, and a comment from an untrusted
+author left out of `issue.md`.
 
 ## What the factory learns
 
@@ -179,8 +234,10 @@ are billed. The orchestrating session's own tokens are not attributed to a job.
 
 ## Limits, stated
 
-- Claude Code only; GitHub is the only forge.
-- The Linear adapter is tested against a stand-in server, not against Linear.
+- Claude Code only. GitHub is the only forge.
+- Every connector is tested against a stand-in or fixture files, never a live
+  tracker. Whether `Fixes FAC-1` in a pull request body closes a Jira issue
+  depends on the site's GitHub integration, and was not verified.
 - A job is one small pull request. An issue that needs more is cut down at
   intake, and what was left out is said on the issue.
 - The rules engine judges the files a branch changes. Debt those files already

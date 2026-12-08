@@ -1,0 +1,8 @@
+# GitHub Issues through the `gh` CLI. The default queue.
+transport: script
+class: GithubQueue
+default: true
+links:
+  closes: 'Closes #{ref}'
+  references: 'Part of #{ref}'
+boundary: 'Anyone with triage rights on the repository can label an issue, so the trust boundary is the repository''s collaborators.'

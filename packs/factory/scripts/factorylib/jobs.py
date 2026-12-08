@@ -10,6 +10,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from . import connectors
 from .adapters import forge_for, queue_for, render_issue
 from .base import Refused, git, load_config, now, read_json, state_dir, write_atomically, write_json
 
@@ -39,6 +40,7 @@ class Jobs:
     def __init__(self, repo: Path) -> None:
         self.repo = repo
         self.config = load_config(repo)
+        connectors.apply_signals(self.config, connectors.resolve(repo, self.config))
         self.root = state_dir(repo)
         self.jobs_dir = self.root / 'jobs'
         self._queue = None
