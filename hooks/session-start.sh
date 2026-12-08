@@ -108,7 +108,7 @@ session_files_sweep 7
 $_session_goes_on || rm -f "$(session_file session-violations)" "$(session_file session-writes)" "$(session_file skills-used)" 2>/dev/null || true
 
 # Bridges at well-known paths, for skills run through the Bash tool without
-# CLAUDE_PLUGIN_ROOT. Four more (set-verified, knowledge, dashboard,
+# the plugin-root variable. Four more (set-verified, knowledge, dashboard,
 # conventions) duplicated `craftsman-helper` subcommands and had no reader
 # (red team D9): the copies an earlier version wrote are removed once.
 if _writes_claude_bridge; then
@@ -116,7 +116,7 @@ rm -f "${HOME}/.claude/craftsman-set-verified.sh" "${HOME}/.claude/craftsman-kno
     "${HOME}/.claude/craftsman-dashboard.sh" "${HOME}/.claude/craftsman-conventions.sh" 2>/dev/null || true
 
 # Same bridge pattern for the instinct pipeline (ADR-0020): /craftsman:metrics
-# runs via the Bash tool without CLAUDE_PLUGIN_ROOT, so bake resolved paths in.
+# runs via the Bash tool without the plugin-root variable, so bake resolved paths in.
 # The project is the git toplevel's physical path, hashed the way the hooks
 # hash it (metrics_project_hash): a wrapper that hashed \$PWD answered "no
 # instincts" from a subdirectory while SessionStart announced candidates.

@@ -394,7 +394,7 @@ _pack_load_external() {
 # the language registry from exactly the manifests that passed the filter. A
 # language is enabled because a compatible pack declared it, never because the
 # engine has heard of it.
-# CLAUDE_PLUGIN_ROOT is set by the harness and absent everywhere else: a test
+# The plugin-root variable is set by the harness and absent everywhere else: a test
 # harness, a CI shell, a developer running a hook by hand. It used to be a soft
 # dependency, because the extension list was a literal and dispatch worked
 # without any pack loaded. Now an unresolved packs directory means an empty
