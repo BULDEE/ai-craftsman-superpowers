@@ -26,7 +26,6 @@ languages:
     validators: ["hooks/typescript-validator.sh", "hooks/layer-validator.sh", "hooks/persistence-validator.sh", "hooks/security-validator.sh"]
     static_analysis: ["static-analysis/eslint.sh"]
     test_commands: ["jest", "vitest", "npm test", "pnpm test", "yarn test"]
-    test_launchers: ["npx", "bunx"]
     # What a skipped test looks like in this language, as a regular expression
     # matched against each line a branch ADDS. Read by the factory's gate
     # (packs/factory): a skip a branch adds is recorded for its reviewer and
@@ -92,7 +91,6 @@ languages:
     validators: ["hooks/layer-validator.sh", "hooks/persistence-validator.sh", "hooks/security-validator.sh"]
     static_analysis: ["static-analysis/eslint.sh"]
     test_commands: ["jest", "vitest", "mocha", "npm test", "pnpm test", "yarn test"]
-    test_launchers: ["npx", "bunx"]
     test_skip_markers:
       - '\b(it|test|describe)\.(skip|todo)\b'
       - '\bx(it|test|describe)\s*\('

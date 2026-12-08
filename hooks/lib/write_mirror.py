@@ -35,6 +35,11 @@ the patch, since the host applies it atomically).
            written, 1 refused because the path would land outside the mirror
            (an absolute path, a `..` component, a link out of it). What the
            pre-write gate lays a fixer's content down with (CR-419).
+  --make   create a private mirror directory and print its path.
+  --drop <mirror>
+           remove a mirror `--make` created, and nothing else: a path that
+           is a link, or whose name is not a mirror's, is left alone (exit 1).
+           The gate's shell half writes no file itself (CR-422).
 
 Every file this helper writes lands inside the mirror it was given, checked on
 the resolved paths before anything is written (`_inside`).
@@ -54,6 +59,7 @@ import json
 import os
 import shutil
 import sys
+import tempfile
 
 # Every host tool this gate judges, and the kind of write it is: `write`
 # carries the whole file (`content`), `edit` carries `old_string`/`new_string`
@@ -509,7 +515,26 @@ def _listing(payload: dict) -> str:
     return "\n".join(rows)
 
 
+MIRROR_PREFIX = "craftsman-pre-write."
+
+
+def _make() -> int:
+    print(tempfile.mkdtemp(prefix=MIRROR_PREFIX))
+    return 0
+
+
+def _drop(mirror: str) -> int:
+    if os.path.islink(mirror) or not os.path.basename(mirror).startswith(MIRROR_PREFIX):
+        return 1
+    shutil.rmtree(mirror, ignore_errors=True)
+    return 0
+
+
 def main() -> int:
+    if sys.argv[1:] == ["--make"]:
+        return _make()
+    if sys.argv[1:2] == ["--drop"]:
+        return _drop(sys.argv[2]) if len(sys.argv) == 3 else 2
     if sys.argv[1:2] == ["--rewrite"]:
         return _rewrite(sys.argv[2], sys.argv[3]) if len(sys.argv) == 4 else 2
     if len(sys.argv) > 1 and sys.argv[1] == "--list":

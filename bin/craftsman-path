@@ -5,7 +5,7 @@
 # Usage: craftsman-path [relative/path]     (no argument prints the root)
 #
 # A skill's body is text handed to a model, not a hook command: the host does
-# not expand `${CLAUDE_PLUGIN_ROOT}` there, and Claude Code 2.1.278 does not
+# not expand the plugin-root variable there, and Claude Code 2.1.278 does not
 # export that variable to the Bash tool at all (measured 2026-09-20: the tool
 # sees CLAUDECODE and the session id, nothing else). Five skills sourced
 # libraries through it, so `/craftsman:healthcheck` ran `source

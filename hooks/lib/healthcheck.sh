@@ -517,8 +517,8 @@ hc_check_lsp() {
         # The servers come from the packs' `lsp` capability, so a pack added
         # later names its own; the plugin side is Claude Code's official LSP
         # plugin for that server.
-        servers=$(lang_all_known_capability lsp 2>/dev/null | tr '\n' ' ')
-        _hc_record "lsp" "warn" "none found on this process's PATH nor in the usual user install locations - Level 1.5 inactive; install one of the language servers the packs declare (${servers% }) plus the official Claude Code LSP plugin for it"
+        servers=$(lang_all_known_capability lsp 2>/dev/null | paste -sd ' ' -)
+        _hc_record "lsp" "warn" "none on PATH nor in the usual install folders, Level 1.5 inactive. Install a server the packs declare (${servers}) and its official Claude Code LSP plugin"
     fi
 }
 

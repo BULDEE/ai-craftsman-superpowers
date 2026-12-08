@@ -4,7 +4,7 @@
  * CANONICAL EXAMPLE: Symfony Messenger Handler Pattern (v1.0)
  *
  * This is THE reference for async message handlers.
- * Source: https://symfony.com/doc/current/messenger.html
+ * Source: the Symfony Messenger documentation
  *
  * Key characteristics:
  * - #[AsMessageHandler] attribute (MUST) - replaces manual services.yaml tag

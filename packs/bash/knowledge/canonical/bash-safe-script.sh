@@ -46,14 +46,14 @@ write_output_atomically() {
     mv "$temporary_file" "$output_path"
 }
 
-# Retry with exponential backoff - descriptive variable names
+# Retry with exponential backoff - the command comes as its words, never as
+# one string a shell would parse again (SH004)
 retry_with_backoff() {
-    local command_to_run="$1"
     local current_attempt=0
     local wait_seconds=1
 
     while [[ $current_attempt -lt $MAX_RETRY_COUNT ]]; do
-        if eval "$command_to_run"; then
+        if "$@"; then
             return 0
         fi
 
