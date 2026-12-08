@@ -121,6 +121,11 @@ assert_exit_code "init refuses without the templates the tree leaves out" 2 "$IN
 assert_contains "and names where the templates are" "$INIT" "ci/templates/ in the BULDEE/ai-craftsman-superpowers repository"
 [[ ! -e "$PROJECT/.github/workflows/craftsman-quality-gate.yml" ]] && log_pass "and writes no workflow" \
     || log_fail "init wrote a workflow" "without a template"
+EXPORT_CODE=0
+EXPORT=$(cd "$PROJECT" && HOME="$WORK/home" CLAUDE_PLUGIN_DATA="$WORK/data" \
+    bash "$TREE/ci/craftsman-ci.sh" export --target grok-hooks 2>&1) || EXPORT_CODE=$?
+assert_exit_code "the export to other hosts refuses without host_hooks.py" 2 "$EXPORT_CODE"
+assert_contains "and says where it runs from" "$EXPORT" "does not carry the export to other hosts"
 
 echo ""
 echo "=== Each check of the directory fails where the directory would ==="
