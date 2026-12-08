@@ -1,7 +1,7 @@
 ---
 name: factory
 model: sonnet
-description: "Issue-driven software factory. Use to drain a queue of labelled GitHub or Linear issues into reviewed pull requests: intake, spec, test-first build, deterministic gate, routed review, and a review-depth label computed for the human who merges. Never merges."
+description: "Issue-driven software factory. Use to drain a queue of labelled issues, from any tracker a connector reaches, into reviewed pull requests: intake, spec, test-first build, deterministic gate, routed review, and a review-depth label computed for the human who merges. Never merges."
 effort: medium
 disable-model-invocation: true
 ---
@@ -36,7 +36,7 @@ read issue text is the point.
 
 | The user types | You do |
 |----------------|--------|
-| `/craftsman:factory init [github\|linear]` | [Set up](#set-up) this repository |
+| `/craftsman:factory init [<connector>]` | [Set up](#set-up) this repository |
 | `/craftsman:factory run` | [Drain the queue](#run), resuming what a dead session left |
 | `/craftsman:factory run <issue>` | The same, for one issue |
 | `/craftsman:factory status` | `craftsman-factory summary`, then what waits on a human |
@@ -61,10 +61,11 @@ what a reviewer said) is the one case where you read a job's files in full.
 
 ## Set up
 
-1. Run `craftsman-factory init` (add `--queue linear --team <KEY>` for Linear).
-   It observes the repository, writes `.craftsman-factory/config.json`, keeps
-   that directory out of git through `.git/info/exclude`, and creates the labels.
-2. Show the user its output. `checks:` is what proves a branch works: if it
+1. Run `craftsman-factory init` (add `--queue <connector> [--team <KEY>]` for
+   a connector other than the default). It observes the repository, writes
+   `.craftsman-factory/config.json`, keeps that directory out of git through
+   `.git/info/exclude`, and creates the labels.
+2. Show the user its output, including its `trust boundary:` line. `checks:` is what proves a branch works: if it
    says NONE, or names the wrong command, the user must fix `checks` in the
    config before the first run, because the gate fails every job without one.
    `setup:` is what a fresh checkout needs (installing dependencies).
@@ -128,21 +129,22 @@ status. You are woken when one returns.
 paste a prompt back, never summarise what an agent wrote. One line per
 transition is the whole report.
 
-## Linear through MCP
+## A tracker reached through a courier
 
-When `init` reported `queue: linear (mcp)`, the script cannot read Linear and
-says so with a refusal that starts with `FETCH-QUEUE` or `FETCH-ISSUE <ref>`.
-Start the `craftsman:factory-fetch` agent, in the foreground, with:
+When `init` reported `queue: <name> (courier)`, the script cannot read the
+tracker itself and says so with a refusal that starts with `FETCH-QUEUE` or
+`FETCH-ISSUE <ref>`. Then:
 
-```
-State folder: <repo>/.craftsman-factory. Mission: queue. Label: factory. Team: <team or none>.
-State folder: <repo>/.craftsman-factory. Mission: issue <ref>.
-```
+1. Run `craftsman-factory courier queue`, or `craftsman-factory courier issue <ref>`
+   for a `FETCH-ISSUE <ref>` refusal. It prints one line.
+2. Start the `craftsman:factory-fetch` agent in the foreground, with that line
+   as its prompt, verbatim.
+3. Run the refused command again.
 
-then run the refused command again. After any step, when
-`.craftsman-factory/outbox.jsonl` is not empty, start it with
-`Mission: outbox.` so the comments and labels the script queued reach Linear.
-You never read the inbox files and the agent never quotes them to you.
+After any step, when `.craftsman-factory/outbox.jsonl` is not empty, run
+`craftsman-factory courier outbox` and start `craftsman:factory-fetch` the same
+way, so the comments and labels the script queued reach the tracker. You never
+read the inbox files and the agent never quotes them to you.
 
 ## Guardrails
 
