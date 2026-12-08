@@ -19,19 +19,20 @@
 # hosts name one: Claude Code's (also Codex, the exported gates, the tests),
 # then Kimi's (Kimi starts every hook from the hooks folder under it, so there
 # it names the folders beside this file), then the folders beside this file.
-# A root is taken when it is set and not empty. Resolved on each call, never
-# once at source time: a test or a caller sets the root for one call.
+# A root is taken when it is set and not empty, which is when the hooks
+# folder under it is not the bare "/hooks". Resolved on each call, never once
+# at source time: a test or a caller sets the root for one call.
 
 plugin_dirs_resolve() {
     plugin_dirs_from_host || plugin_dirs_own
 }
 
 plugin_dirs_from_host() {
-    if [[ -n "${CLAUDE_PLUGIN_ROOT:+set}" ]]; then
+    if [[ "${CLAUDE_PLUGIN_ROOT:-}/hooks" != "/hooks" ]]; then
         _plugin_dirs_claude
         return 0
     fi
-    if [[ -n "${KIMI_PLUGIN_ROOT:+set}" ]]; then
+    if [[ "${KIMI_PLUGIN_ROOT:-}/hooks" != "/hooks" ]]; then
         _plugin_dirs_kimi
         return 0
     fi

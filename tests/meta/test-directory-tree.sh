@@ -32,7 +32,7 @@ COUNT=$(find "$TREE" -type f | wc -l | tr -d ' ')
 [[ "$COUNT" -gt 0 && "$COUNT" -le 512 ]] && log_pass "the tree holds $COUNT files, within the 512 the directory reads" \
     || log_fail "file count" "$COUNT files: $BUILD_OUT"
 
-for kept in .claude-plugin/plugin.json README.md hooks/hooks.json \
+for kept in .claude-plugin/plugin.json .claude-plugin/icon.svg README.md hooks/hooks.json \
     ci/craftsman-ci.sh bin/craftsman-ci ci/doctrine-export.sh; do
     [[ -f "$TREE/$kept" ]] && log_pass "the tree holds $kept" || log_fail "missing from the tree" "$kept"
 done
@@ -67,12 +67,13 @@ printf 'import subprocess\nsubprocess.run(["uvx", "ruff"])\n' > "$WORK/launchers
 # No shipped script names the plugin root alone (CR-422). The root holds the
 # mod's files (mods/), and the directory refuses a word that names it alone
 # or follows it with a value set at run time: such a word could reach them
-# after the directory checked them. Judged: an expansion of a variable whose
-# name ends in PLUGIN_ROOT with a default, with nothing after it, or with a
-# slash and a value set at run time. A literal folder after the slash passes,
-# and so does ":+", which expands to its own word, never to the root. Shell
-# scripts only (*.sh and bin/), comment lines skipped.
-ROOT_WORD='\$\{?[A-Za-z_]*PLUGIN_ROOT(:[-=?]|-|\}?$|\}?[^A-Za-z0-9_/:}]|\}?/($|[^A-Za-z0-9._]))'
+# after the directory checked them. Judged as the directory judged them: an
+# expansion of a variable whose name ends in PLUGIN_ROOT with a default value,
+# with ":+" (refused on plugin-dirs.sh at 7906f14), with nothing after it, or
+# with a slash and a value set at run time. A literal folder after the slash
+# passes, after the bare name or after an empty default (":-}", accepted at
+# 290c3df). Shell scripts only (*.sh and bin/), comment lines skipped.
+ROOT_WORD='\$\{?[A-Za-z_]*PLUGIN_ROOT(:-\}($|[^/]|/($|[^A-Za-z0-9._]))|:-[^}]|:[=?+]|-|\}?$|\}?[^A-Za-z0-9_/:}]|\}?/($|[^A-Za-z0-9._]))'
 _root_words() { # <tree>: the shell lines with a word naming the root alone
     grep -rnE --include='*.sh' "$ROOT_WORD" "$1" | grep -vE '^[^:]+:[0-9]+:[[:space:]]*#' || true
     grep -nE "$ROOT_WORD" "$1"/bin/* 2>/dev/null | grep -vE '^[^:]+:[0-9]+:[[:space:]]*#' || true
@@ -89,9 +90,10 @@ git_hooks_install "$PLUGIN_ROOT" "$1"
 source "${CLAUDE_PLUGIN_ROOT}/$lib"
 source "${CLAUDE_PLUGIN_ROOT}/hooks/lib/config.sh"
 [[ -n "${KIMI_PLUGIN_ROOT:+set}" ]] && dir="${KIMI_PLUGIN_ROOT}/packs"
+[[ "${KIMI_PLUGIN_ROOT:-}/hooks" != "/hooks" ]] && dir="${KIMI_PLUGIN_ROOT}/packs"
 SEEDED
 printf '#!/usr/bin/env bash\ncd "$CLAUDE_PLUGIN_ROOT" || exit 2\n' > "$WORK/root-words/bin/tool"
-[[ "$(_root_words "$WORK/root-words" | grep -c .)" -eq 6 ]] && log_pass "control: the scan catches the six root-alone words and passes a literal folder and :+" \
+[[ "$(_root_words "$WORK/root-words" | grep -c .)" -eq 7 ]] && log_pass "control: the scan catches the seven root-alone words, :+ among them, and passes a literal folder after the name or an empty default" \
     || log_fail "root word scan control" "$(_root_words "$WORK/root-words")"
 
 echo ""
@@ -159,6 +161,10 @@ _expect_refused "a 300 KiB text file is refused" "$CASE" "over 256 KiB: knowledg
 CASE=$(_seeded image)
 cp "$ROOT_DIR/.claude-plugin/icon.png" "$CASE/.claude-plugin/icon.png"
 _expect_refused "an image in the tree is refused" "$CASE" "image or font the directory holds: .claude-plugin/icon.png"
+
+CASE=$(_seeded no-icon)
+rm -f "$CASE/.claude-plugin/icon.svg"
+_expect_refused "a tree without its icon is refused" "$CASE" "no icon: .claude-plugin/icon.svg"
 
 CASE=$(_seeded crowded)
 mkdir -p "$CASE/filler"

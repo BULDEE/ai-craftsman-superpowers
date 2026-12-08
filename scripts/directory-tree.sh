@@ -15,11 +15,11 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-# No image: the directory refuses one a script could reach, and its validator
-# counts every hook that runs an interpreter on a path it cannot resolve as
-# one that could (CR-422). Its checklist asks for no icon.
+# The icon is an SVG, text the directory reads. A PNG is refused: the
+# directory refuses an image a script could reach, and counts every hook that
+# runs an interpreter on a path it cannot resolve as one that could (CR-422).
 RUNTIME_PATHS=(
-    .claude-plugin/plugin.json
+    .claude-plugin/plugin.json .claude-plugin/icon.svg
     hooks skills agents knowledge packs bin mods rules schemas teams ci LICENSE
 )
 # What a directory install never runs, left out (CR-419): the pipeline's
@@ -89,6 +89,7 @@ tree_findings() {
     find "$dir" -type f \( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.gif' \
         -o -iname '*.webp' -o -iname '*.ico' -o -iname '*.ttf' -o -iname '*.otf' -o -iname '*.woff' \
         -o -iname '*.woff2' \) | sed "s|^$dir/|image or font the directory holds: |"
+    [[ -f "$dir/.claude-plugin/icon.svg" ]] || echo "no icon: .claude-plugin/icon.svg"
     [[ -f "$dir/README.md" ]] || echo "no README.md"
     return 0
 }
