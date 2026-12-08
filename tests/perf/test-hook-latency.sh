@@ -400,20 +400,22 @@ DIRTY_PAYLOAD="$(printf '{"tool_name":"Write","tool_input":{"file_path":"%s"},"c
 # post-write, so the post-write row takes 1.15 x 3.05. Linux quiet reading
 # 3.65x, 3.43x, 0.88x, dirty 7.6x; worst 3.90x, 3.69x, 0.95x, 8.05x.
 #
-# Darwin post-write lowered to 3.3x on 2026-12-08 (CR-418), after the hook
-# lost 76ms of forks (501 to 425ms, fastest of 15 against main). 24 runs of
-# this file on this laptop at a 1-minute load of 3.1 to 8.6, ratios over the
-# median of three calibrations: 2.72x to 3.14x, median 3.04x. The same tree
-# with one more python3 start per call read 3.01x to 3.33x on 7 runs: one
-# start (about 0.12x) sits inside the clean spread, and no ceiling separates
-# the two. 3.3x is 1.05 x the worst clean reading and under 1.5 x the quiet
-# 2.55x, so it catches the hook's cost before the trim (3.4x to 3.6x) and
-# about two python3 starts. 3.55x caught neither. The Linux row was not
-# measured again.
+# Darwin post-write lowered to 3.45x on 2026-12-08 (CR-418), after the hook
+# lost 76ms of forks (501 to 425ms, fastest of 15 against main). 44 runs of
+# this file on this laptop at a 1-minute load of 2.9 to 12.2, ratios over the
+# median of three calibrations: first measures 2.72x to 3.37x, and the 3.37x
+# run read exactly 3.30x on its second measure. 3.45x leaves 0.08x over that
+# run. What it catches is the hook's cost before the trim: a copy with main's
+# hooks/ and packs/ read 3.57x to 4.16x under load, 3 crossings in 3, but
+# main read 3.28x to 3.61x over its opening calibration alone in issue #234,
+# so a run of that cost can pass. It does not catch a python3 start: one
+# (about 0.12x) read 3.01x to 3.33x on 7 runs, two (about 0.24x) 3.25x to
+# 3.64x on 3, both inside the clean spread. Under 1.5 x the quiet 2.55x. The
+# Linux row was not measured again.
 _PERF_ENV="$(uname -s)"
 case "$_PERF_ENV" in
     Linux)  C_POST=4.9;  C_PRE=4.65; C_BIAS=1.2; C_DIRTY=10.3; QUIET_READINGS="3.65 3.43 0.88" ;;
-    *)      C_POST=3.3;  C_PRE=3.9;  C_BIAS=1.0; C_DIRTY=11.9; QUIET_READINGS="2.55 2.73 0.70" ;;
+    *)      C_POST=3.45; C_PRE=3.9;  C_BIAS=1.0; C_DIRTY=11.9; QUIET_READINGS="2.55 2.73 0.70" ;;
 esac
 echo "ceilings for ${_PERF_ENV}: post-write ${C_POST}x, pre-write ${C_PRE}x, bias ${C_BIAS}x, dirty ${C_DIRTY}x"
 # A ceiling raised to absorb noise must still catch a 50 percent regression of
