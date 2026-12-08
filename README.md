@@ -23,10 +23,10 @@ The `bin/` commands (`craftsman-healthcheck`, `craftsman-context`, `craftsman-fa
 ## What it sends, and where
 
 - **Nothing by default to any server of this project.** There is no telemetry, no analytics, no update check. Metrics (violations, corrections, sessions) stay in a SQLite file on your machine.
-- **Headless verification (`agent_hooks`, on by default).** For a semantic check of a write, the plugin starts your own `claude` CLI in headless mode with a Haiku model. The file content and the rule being checked go to Anthropic through your Claude Code account, as any prompt does. About 0.15 to 0.30 USD per session of 50 writes. Set the `agent_hooks` option to false and every other check keeps working.
+- **Headless verification (`agent_hooks`, on by default).** For a semantic check of a write, the plugin starts your own `claude` CLI in headless mode, read-only (`Read`, `Grep`, `Glob`), with a Haiku model. Its prompt names the file written and the rule to check, and the subprocess reads the files it needs, so their content goes to Anthropic through your Claude Code account, as any prompt does. When `claude` is not on your PATH it uses the `codex` or `grok` CLI the same way, under your account with that provider. About 0.15 to 0.30 USD per session of 50 writes. Set the `agent_hooks` option to false, or `review: backend: none` in your global `.craft-config.yml`, and every other check keeps working.
 - **Sentry context (`sentry_org`, empty by default).** When you set it, a subagent hook asks Claude to look up recent errors through the Sentry tools you connected yourself. The plugin holds no Sentry credential.
 - **The factory (`/craftsman:factory`, only when you run it).** It reads issues and opens pull requests through your own `gh` CLI. For a Linear queue it calls `https://api.linear.app/graphql` with the `LINEAR_API_KEY` you exported, or goes through the Linear tools you connected.
-- **The pipeline (`craftsman-ci`, only in CI).** Run inside a pipeline, it posts annotations and one review comment to GitHub, GitLab or Bitbucket with the token that pipeline provides (`GITHUB_TOKEN`, `GITLAB_TOKEN`, `BITBUCKET_TOKEN`). It sends nothing when run on your machine without those.
+- **The pipeline front-end is not in this install.** `craftsman-ci` runs here for local work (the baseline of `/craftsman:setup`, the factory's gate) and sends nothing. Annotating a pull request from a pipeline needs the provider adapters, which ship with the repository: a pipeline installs from https://github.com/BULDEE/ai-craftsman-superpowers and posts with the token that pipeline provides (`GITHUB_TOKEN`, `GITLAB_TOKEN`, `BITBUCKET_TOKEN`).
 
 ## The cockpit mod
 
@@ -34,7 +34,7 @@ The plugin ships one mod, `mods/cockpit`, which draws a band above the prompt wi
 
 - **It runs one program:** `bin/craftsman-helper` inside this plugin, with arguments it builds from your session (the session id, your project directory). The helper reads the plugin's local metrics and writes nothing outside your machine.
 - **It reads:** the session id, the working directory, `HOME` to find the session's data directory, and the plugin's own files.
-- **It writes:** when you approve a candidate skill in its pane, the helper writes that skill to `.claude/skills/` in your project. Nothing is written without your click.
+- **It writes:** when you approve a candidate skill in its pane, the helper writes that skill to `.claude/skills/` in your project. When you reject one, the helper records the rejection in the plugin's local metrics database. Nothing is written without your click.
 - **It sends nothing out.** It has no network call. What it reads stays in the band and the pane it draws.
 - **The hooks it adds:** `session.start` registers the `/instincts` command and `command.run` answers it. `ui.render` draws the band and the pane. `classic.PostToolUse` lets the tool call finish, then refreshes the band after a write. `turn.start` and `turn.complete` count what the gate saw during the turn and add one receipt line after it. It changes no tool call, its input or result, no prompt and no setting.
 

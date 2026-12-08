@@ -1,9 +1,11 @@
 """craftsman-factory - the deterministic spine of the craftsman factory.
 
 Usage:
-  craftsman-factory init [--queue github|linear] [--team KEY]
+  craftsman-factory init [--queue <connector>] [--team KEY]
                                      observe the repository, write the config, create the labels
   craftsman-factory queue            what to do with each labelled issue and each open job
+  craftsman-factory courier queue|issue <ref>|outbox
+                                     the one-line prompt of the courier agent, for a courier connector
   craftsman-factory create <issue>   a new job for a labelled issue; prints the job id
   craftsman-factory step <job> [--returned <agent name>] [--resume]
                                      advance a job as far as scripts can; prints SPAWN/WAIT/DONE lines.
@@ -19,7 +21,7 @@ Usage:
                                      outcomes, calibration proposals; --classify spends one Haiku call
   craftsman-factory page [--open]    rewrite the page; print its path
 
-<job> is a job id (004-dark-mode) or the reference of its issue (12, LIN-34).
+<job> is a job id (004-dark-mode) or the reference of its issue (12, ENG-34).
 Every state change happens here. The orchestrating session spawns agents and
 runs these commands; it never edits a job file.
 """
@@ -31,7 +33,7 @@ import sys
 import webbrowser
 from pathlib import Path
 
-from . import gate, insight, page, registry
+from . import connectors, gate, insight, page, registry
 from .base import MARKER, STATE_DIRNAME, Refused, git, load_config, repo_root, state_dir, write_atomically, write_json
 from .jobs import RUNNING, TERMINAL, Jobs
 from .pipeline import Pipeline, Resync
@@ -68,23 +70,29 @@ def _option(arguments: list[str], name: str) -> str:
     return arguments[arguments.index(name) + 1] if name in arguments and arguments.index(name) + 1 < len(arguments) else ''
 
 
-def _print_init_summary(target: Path, jobs: Jobs, settings: dict) -> None:
+def _print_init_summary(target: Path, jobs: Jobs) -> None:
+    connector = connectors.resolve(jobs.repo, jobs.config)
     print(f'config: {target}')
-    print(f'queue: {settings["kind"]}' + (f' ({settings["linear"]["transport"]})' if settings['kind'] == 'linear' else ''))
+    print(f'queue: {connector.name} ({connector.transport})')
+    print('trust boundary: ' + (connector.boundary or f'none declared by the {connector.name} connector'))
     print(f'base branch: {jobs.base}')
     print('checks: ' + (' ; '.join(jobs.config['checks']) or 'NONE - the gate fails every job until `checks` is filled'))
     print('setup: ' + (' ; '.join(jobs.config['setup']) or 'none (add the commands a fresh checkout needs)'))
 
 
+def _initial_queue(connector: connectors.Connector, team: str) -> dict:
+    queue: dict = {'kind': connector.name}
+    if team:
+        queue[connector.section] = {'team': team}
+    return queue
+
+
 def command_init(repo: Path, arguments: list[str]) -> int:
     target = state_dir(repo) / 'config.json'
-    kind = _option(arguments, '--queue') or 'github'
-    if kind not in ('github', 'linear'):
-        raise Refused('--queue takes github or linear')
+    connector = connectors.named(connectors.find(repo), _option(arguments, '--queue') or connectors.default_name())
     if not target.is_file():
-        transport = 'api' if os.environ.get('LINEAR_API_KEY') else 'mcp'
         write_json(target, {
-            'queue': {'kind': kind, 'linear': {'team': _option(arguments, '--team'), 'transport': transport}},
+            'queue': _initial_queue(connector, _option(arguments, '--team')),
             'forge': {'base_branch': _default_branch(repo)},
             'checks': _detected_checks(repo), 'setup': [],
         })
@@ -94,7 +102,7 @@ def command_init(repo: Path, arguments: list[str]) -> int:
     jobs.queue.ensure_labels([settings['label'], settings['needs_info_label'], settings['needs_human_label']])
     jobs.forge.ensure_labels()
     page.register(repo)
-    _print_init_summary(target, jobs, settings)
+    _print_init_summary(target, jobs)
     return 0
 
 
@@ -237,6 +245,19 @@ def command_reject(jobs: Jobs, arguments: list[str]) -> int:
     return 0
 
 
+def _mission(arguments: list[str]) -> str:
+    if arguments[:1] in (['queue'], ['outbox']) and len(arguments) == 1:
+        return arguments[0]
+    if arguments[:1] == ['issue'] and len(arguments) == 2:
+        return f'issue {arguments[1]}'
+    raise Refused('`courier` takes one mission: queue, issue <ref> or outbox')
+
+
+def command_courier(jobs: Jobs, arguments: list[str]) -> int:
+    print(connectors.courier_prompt(jobs.repo, jobs.config, _mission(arguments)))
+    return 0
+
+
 def command_create(jobs: Jobs, arguments: list[str]) -> int:
     print(jobs.create(arguments[0])['id'])
     return 0
@@ -290,7 +311,8 @@ def _publish(jobs: Jobs) -> Path:
     return page.build(jobs.config)
 
 
-COMMANDS = {'queue': command_queue, 'create': command_create, 'step': command_step, 'resync': command_resync,
+COMMANDS = {'queue': command_queue, 'courier': command_courier, 'create': command_create, 'step': command_step,
+            'resync': command_resync,
             'feedback': command_feedback, 'answer': command_answer, 'reject': command_reject,
             'summary': command_summary, 'learn': command_learn, 'page': command_page}
 NEEDS_JOB = ('create', 'step', 'resync', 'feedback', 'answer', 'reject')

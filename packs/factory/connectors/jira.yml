@@ -1,0 +1,13 @@
+# Jira through the Atlassian MCP server, read and written by the factory-fetch courier.
+# A project that needs a project filter writes its own .craftsman-factory/connectors/jira.yml.
+transport: courier
+links:
+  closes: 'Fixes {ref}'
+  references: 'Part of {ref}'
+profile:
+  queued: 'the issues the JQL query labels = "{label}" AND statusCategory != Done ORDER BY created ASC returns'
+  ref: 'the issue key, for example FAC-123'
+  fields: 'title is the summary, body is the description as plain text, author is the reporter, url is the browse URL, labels are the issue labels'
+  state: 'closed when the issue statusCategory is Done, open otherwise'
+  identity: 'write every author, comment author and the operator as the Atlassian accountId, never a display name: display names are not unique'
+boundary: 'Anyone who can edit an issue''s labels on the Jira site can queue it, so the trust boundary is the site''s edit permission.'

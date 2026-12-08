@@ -1,0 +1,7 @@
+# Linear through its GraphQL API, with LINEAR_API_KEY in the environment.
+transport: script
+class: LinearQueue
+links:
+  closes: 'Fixes {ref}'
+  references: 'Part of {ref}'
+boundary: 'Any member of the Linear workspace can label an issue, so the trust boundary is the workspace.'

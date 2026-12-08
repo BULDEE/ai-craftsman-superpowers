@@ -23,11 +23,9 @@ COMMAND_TIMEOUT = 120
 DEFAULTS = {
     'v': 1,
     'queue': {
-        'kind': 'github',
         'label': 'factory',
         'needs_info_label': 'factory:needs-info',
         'needs_human_label': 'factory:needs-human',
-        'linear': {'team': '', 'transport': 'api'},
     },
     'forge': {'kind': 'github', 'base_branch': 'main'},
     'concurrency': 1,
