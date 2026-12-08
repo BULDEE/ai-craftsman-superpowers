@@ -860,10 +860,10 @@ test_quick_setup() {
     run_subtest "Quick setup tests pass" "$SCRIPT_DIR/core/test-quick-setup.sh" || true
 }
 
-# Test: Challenge skill (size and the references its rare paths moved to)
+# Test: Challenge skill (size and its two rare paths, inline again)
 test_challenge_skill() {
     echo ""
-    log_info "Testing challenge skill (size and references)"
+    log_info "Testing challenge skill (size and inline paths)"
 
     run_subtest "Challenge skill tests pass" "$SCRIPT_DIR/core/test-challenge-skill.sh" || true
 }
