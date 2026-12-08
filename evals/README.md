@@ -35,11 +35,13 @@ ceiling nothing further starts and the result is marked `partial: true`, which
 is not a verdict: a partial run belongs in no trend and gates nothing.
 
 **The full suite has never been run end to end.** Two cases were verified to
-load and grade. The other eight are written against the same documented format
-and have not been executed, `challenge-respond` and `challenge-deep-review`
-among them: they pin the two paths of `/craftsman:challenge` that moved to
-`skills/challenge/references/`, and both allow `Read` because the model has to
-open the reference file to follow the path.
+load and grade. The three challenge cases, `challenge-respond`,
+`challenge-deep-review` and `routing-challenge`, were run once on 2026-12-08 at
+6cac800, and all three failed. The model never opened the reference file the
+two rare paths of `/craftsman:challenge` pointed to, so both paths moved back
+inline into `skills/challenge/SKILL.md` (CR-398). The re-run of the three
+cases after that change is owed by the maintainer. The other five cases are
+written against the same documented format and have not been executed.
 
 ## What is measured, and what a score means
 
