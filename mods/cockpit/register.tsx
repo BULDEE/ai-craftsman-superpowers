@@ -32,7 +32,8 @@ type Answer = { ran: ProcessRunResult; argv0: string } | { missing: string[] } |
 async function locate($: EngineInterface): Promise<Located> {
   const argv0 = `${$.plugin.root}/bin/craftsman-helper`
   if (!(await $.fs.exists(argv0))) return { tried: [`plugin root: ${argv0}`] }
-  return { helper: { argv0, env: await sessionEnv($) } }
+  const env = await sessionEnv($)
+  return { helper: { argv0, env } }
 }
 
 async function sessionEnv($: EngineInterface): Promise<Record<string, string>> {

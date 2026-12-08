@@ -218,11 +218,11 @@ gitleaks|brew install gitleaks|committed secrets, history included
 Psalm taint analysis|composer require --dev vimeo/psalm|injection paths from input to sink, run with --taint-analysis'
 
 LANG_ID=javascript check_pinned package.json 'eslint dependency-cruiser vitest jest typescript' \
-'ESLint|npx eslint . --format json
-dependency-cruiser|npx depcruise src --output-type json
-Vitest|npx vitest run --coverage
-Jest|npx jest --coverage --json
-tsc|npx tsc --noEmit' \
+'ESLint|node_modules/.bin/eslint . --format json
+dependency-cruiser|node_modules/.bin/depcruise src --output-type json
+Vitest|node_modules/.bin/vitest run --coverage
+Jest|node_modules/.bin/jest --coverage --json
+tsc|node_modules/.bin/tsc --noEmit' \
 'ESLint|npm install --save-dev eslint
 dependency-cruiser (layer boundaries)|npm install --save-dev dependency-cruiser' \
 'npm audit|npm audit|known CVEs in the dependency tree, ships with npm

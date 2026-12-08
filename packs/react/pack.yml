@@ -75,11 +75,11 @@ languages:
     # <tool>|<command>|<catches>. Never an inline list: the fallback reader
     # splits those on commas.
     quality_tooling:
-      - 'eslint|ESLint|npx eslint . --format json'
-      - 'dependency-cruiser|dependency-cruiser|npx depcruise src --output-type json'
-      - 'vitest|Vitest|npx vitest run --coverage'
-      - 'jest|Jest|npx jest --coverage --json'
-      - 'typescript|tsc|npx tsc --noEmit'
+      - 'eslint|ESLint|node_modules/.bin/eslint . --format json'
+      - 'dependency-cruiser|dependency-cruiser|node_modules/.bin/depcruise src --output-type json'
+      - 'vitest|Vitest|node_modules/.bin/vitest run --coverage'
+      - 'jest|Jest|node_modules/.bin/jest --coverage --json'
+      - 'typescript|tsc|node_modules/.bin/tsc --noEmit'
     quality_suggestions:
       - 'ESLint|npm install --save-dev eslint'
       - 'dependency-cruiser (layer boundaries)|npm install --save-dev dependency-cruiser'

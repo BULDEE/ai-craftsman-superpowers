@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+# Builds the plugin folder the Claude directory reads, and checks it against
+# the directory's limits (https://claude.com/docs/plugins/pre-submission-checklist).
+#
+# The directory validates one folder, every file in it, and installs only that
+# folder. The repository root holds tests, benchmarks, documentation and other
+# hosts' adapters: 1031 files against a cap of 512. This tree is what Claude
+# Code loads, built from a ref, and published to the `directory` branch the
+# portal tracks.
+#
+# Usage:
+#   scripts/directory-tree.sh build <ref> <empty directory>
+#   scripts/directory-tree.sh check <directory>
+# Exit 0 clean, 1 a finding, 2 usage.
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+RUNTIME_PATHS=(
+    .claude-plugin/plugin.json .claude-plugin/icon.png
+    hooks skills agents knowledge packs bin mods rules schemas teams ci LICENSE
+)
+README_SOURCE="docs/directory/README.md"
+MAX_FILES=512
+MAX_TEXT_BYTES=262144
+
+die_usage() {
+    echo "usage: scripts/directory-tree.sh build <ref> <empty directory> | check <directory>" >&2
+    exit 2
+}
+
+build_tree() {
+    local ref="$1" out="$2"
+    [[ -d "$out" ]] || die_usage
+    [[ -z "$(ls -A "$out")" ]] || { echo "directory-tree: $out is not empty" >&2; exit 2; }
+    git -C "$ROOT_DIR" archive "$ref" "${RUNTIME_PATHS[@]}" | tar -x -C "$out"
+    git -C "$ROOT_DIR" show "$ref:$README_SOURCE" > "$out/README.md"
+    check_tree "$out"
+}
+
+is_image() {
+    case "$1" in
+        *.png|*.jpg|*.jpeg|*.gif|*.webp) return 0 ;;
+    esac
+    return 1
+}
+
+oversized_text() {
+    local dir="$1" file
+    while IFS= read -r file; do
+        is_image "$file" && continue
+        [[ $(wc -c < "$dir/$file") -le $MAX_TEXT_BYTES ]] && continue
+        echo "over 256 KiB: $file"
+    done < <(cd "$dir" && find . -type f | sed 's|^\./||')
+}
+
+check_tree() {
+    local dir="$1" findings
+    [[ -d "$dir" ]] || die_usage
+    findings="$(tree_findings "$dir")"
+    [[ -z "$findings" ]] && { echo "directory-tree: $(find "$dir" -type f | wc -l | tr -d ' ') files, clean"; return 0; }
+    printf '%s\n' "$findings"
+    return 1
+}
+
+tree_findings() {
+    local dir="$1" count
+    count="$(find "$dir" -type f | wc -l | tr -d ' ')"
+    [[ "$count" -gt "$MAX_FILES" ]] && echo "too many files: $count (the directory reads $MAX_FILES)"
+    find "$dir" -type l | sed "s|^$dir/|symbolic link: |"
+    find "$dir" -type f \( -iname 'claude.md' -o -iname 'claude.local.md' -o -iname 'agents.md' \) | sed "s|^$dir/|instruction file the directory refuses: |"
+    find "$dir" -name '.DS_Store' -o -name 'Thumbs.db' -o -name '__MACOSX' | sed "s|^$dir/|system file: |"
+    oversized_text "$dir"
+    [[ -f "$dir/.claude-plugin/icon.png" ]] || echo "no icon: .claude-plugin/icon.png"
+    [[ -f "$dir/README.md" ]] || echo "no README.md"
+    return 0
+}
+
+case "${1:-}" in
+    build) [[ $# -eq 3 ]] || die_usage; build_tree "$2" "$3" ;;
+    check) [[ $# -eq 2 ]] || die_usage; check_tree "$2" ;;
+    *) die_usage ;;
+esac
