@@ -40,9 +40,9 @@ Use the **Bash** tool with simple commands to check CLI tools:
 
 Based on detection results, suggest any missing quality tools before setup continues:
 
-- PHPStan missing → "Consider installing: `composer require --dev phpstan/phpstan`"
-- ESLint not configured → "Consider installing: `npm install --save-dev eslint`"
-- Deptrac missing (PHP project) → "Consider installing: `composer require --dev qossmic/deptrac`"
+- PHPStan missing → "Consider PHPStan: https://github.com/phpstan/phpstan"
+- ESLint not configured → "Consider ESLint: https://github.com/eslint/eslint"
+- Deptrac missing (PHP project) → "Consider Deptrac: https://github.com/deptrac/deptrac"
 
 Display detected tools so the user knows what's available.
 

@@ -341,6 +341,20 @@ if recorded_failures | grep -q 'pytest'; then
     run_failing_test "gotestsum ./..."
     if recorded_failures | grep -q 'gotestsum'; then
         log_pass "test_commands declared by a pack drive the verification loop"
+
+        reset_failures
+        run_failing_test "npx vitest run"
+        if recorded_failures | grep -q 'vitest'; then
+            log_pass "test_launchers declared by a pack reach the verification loop (npx from the react pack)"
+        else
+            log_fail "test_launchers is consumed" \
+                "the react pack declares npx and the hook did not recognise 'npx vitest run' as a test run"
+        fi
+        if ! grep -qE '\b(npx|bunx|poetry|pipenv)\b' "$ROOT_DIR/hooks/post-bash-test-verify.sh"; then
+            log_pass "the hook names no language's launcher: the packs do"
+        else
+            log_fail "launcher literal in the hook" "$(grep -nE '\b(npx|bunx|poetry|pipenv)\b' "$ROOT_DIR/hooks/post-bash-test-verify.sh" | head -2)"
+        fi
     else
         log_fail "test_commands is consumed" \
             "a pack declares 'gotestsum' and the hook ignored it - the deterministic verification loop is blind to every language whose runner is not in its literal list"

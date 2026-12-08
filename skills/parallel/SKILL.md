@@ -156,7 +156,7 @@ After dispatch, you'll be notified when each agent completes. Use SendMessage to
 **Objective:** Update non-breaking dependencies
 **Scope:** package.json, package-lock.json
 **Constraints:** No major version bumps
-**Done when:** npm install succeeds, tests pass
+**Done when:** the lockfile resolves, tests pass
 
 **Launching 4 agents...**
 ```

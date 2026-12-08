@@ -38,6 +38,10 @@ LIST_CAPABILITIES = (
     "validators",
     "static_analysis",
     "test_commands",
+    # What a test runner may be started behind in this language (`npx`,
+    # `poetry run`, `php`): the prefix hooks/post-bash-test-verify.sh accepts
+    # before a declared test command, then strips to compare two runs.
+    "test_launchers",
     # POSIX ERE matched against each line a passing test run printed: a line
     # that says no test ran (a script that only echoes, every test skipped,
     # zero assertions) keeps that run from granting verification evidence.
@@ -67,7 +71,7 @@ LIST_CAPABILITIES = (
     "fixers",
     # One `|`-separated string per entry, read by hooks/lib/tooling_detect.py:
     # quality_tooling `<needle>|<label>|<report command>`, quality_suggestions
-    # `<label>|<install>`, security_tooling `<tool>|<command>|<catches>`,
+    # `<label>|<install page>`, security_tooling `<tool>|<command or install page>|<catches>`,
     # quality_configs `<file>|<label>|<report command>` (the file's presence at
     # the project root declares the tool, so <file> is a bare file name). Field
     # counts checked in _index_tooling against TOOLING_FIELDS.

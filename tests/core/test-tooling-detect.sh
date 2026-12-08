@@ -52,8 +52,8 @@ else
     log_fail "bare project" "$OUT"
 fi
 
-if echo "$OUT" | grep -q "npm install --save-dev eslint"; then
-    log_pass "bare JS project: suggests ESLint install command"
+if echo "$OUT" | grep -q "ESLint -> \`https://github.com/eslint/eslint\`"; then
+    log_pass "bare JS project: suggests ESLint with its install page"
 else
     log_fail "suggestion" "$OUT"
 fi
@@ -211,11 +211,11 @@ PhpMetrics|vendor/bin/phpmetrics --report-json=phpmetrics.json .
 Deptrac|vendor/bin/deptrac analyse --formatter=json
 PHPUnit|vendor/bin/phpunit --coverage-text
 Roave Security Advisories|composer audit --format=json' \
-'PHPStan|composer require --dev phpstan/phpstan
-PhpMetrics (complexity for hotspots)|composer require --dev phpmetrics/phpmetrics' \
+'PHPStan|https://github.com/phpstan/phpstan
+PhpMetrics (complexity for hotspots)|https://github.com/phpmetrics/PhpMetrics' \
 'composer audit|composer audit|known CVEs in declared dependencies, ships with Composer 2.4+
-gitleaks|brew install gitleaks|committed secrets, history included
-Psalm taint analysis|composer require --dev vimeo/psalm|injection paths from input to sink, run with --taint-analysis'
+gitleaks|https://github.com/gitleaks/gitleaks|committed secrets, history included
+Psalm taint analysis|https://github.com/vimeo/psalm|injection paths from input to sink, run with --taint-analysis'
 
 LANG_ID=javascript check_pinned package.json 'eslint dependency-cruiser vitest jest typescript' \
 'ESLint|node_modules/.bin/eslint . --format json
@@ -223,35 +223,35 @@ dependency-cruiser|node_modules/.bin/depcruise src --output-type json
 Vitest|node_modules/.bin/vitest run --coverage
 Jest|node_modules/.bin/jest --coverage --json
 tsc|node_modules/.bin/tsc --noEmit' \
-'ESLint|npm install --save-dev eslint
-dependency-cruiser (layer boundaries)|npm install --save-dev dependency-cruiser' \
+'ESLint|https://github.com/eslint/eslint
+dependency-cruiser (layer boundaries)|https://github.com/sverweij/dependency-cruiser' \
 'npm audit|npm audit|known CVEs in the dependency tree, ships with npm
-gitleaks|brew install gitleaks|committed secrets, history included
-semgrep|brew install semgrep|SAST rules for injection, eval, unsafe sinks'
+gitleaks|https://github.com/gitleaks/gitleaks|committed secrets, history included
+semgrep|https://github.com/semgrep/semgrep|SAST rules for injection, eval, unsafe sinks'
 
 LANG_ID=python check_pinned pyproject.toml 'ruff radon mypy pytest' \
 'Ruff|ruff check --output-format json .
 Radon|radon cc -j .
 mypy|mypy --json-report mypy-report .
 pytest|pytest --cov' \
-'Ruff|pip install ruff
-Radon (complexity)|pip install radon' \
-'pip-audit|pip install pip-audit|known CVEs in installed packages
-bandit|pip install bandit|eval/exec, subprocess shell, weak crypto
-gitleaks|brew install gitleaks|committed secrets, history included'
+'Ruff|https://github.com/astral-sh/ruff
+Radon (complexity)|https://github.com/rubik/radon' \
+'pip-audit|https://github.com/pypa/pip-audit|known CVEs in installed packages
+bandit|https://github.com/PyCQA/bandit|eval/exec, subprocess shell, weak crypto
+gitleaks|https://github.com/gitleaks/gitleaks|committed secrets, history included'
 
 LANG_ID=rust check_pinned Cargo.toml 'clippy tarpaulin' \
 'Clippy|cargo clippy --message-format json
 Tarpaulin|cargo tarpaulin --out Json' \
 'Clippy|rustup component add clippy' \
-'cargo-audit|cargo install cargo-audit|RustSec advisories for the lockfile
-gitleaks|brew install gitleaks|committed secrets, history included'
+'cargo-audit|https://github.com/rustsec/rustsec/tree/main/cargo-audit|RustSec advisories for the lockfile
+gitleaks|https://github.com/gitleaks/gitleaks|committed secrets, history included'
 
 LANG_ID=go check_pinned go.mod 'golangci-lint' \
 'golangci-lint|golangci-lint run --out-format json' \
 'golangci-lint|https://golangci-lint.run/usage/install/' \
-'govulncheck|go install golang.org/x/vuln/cmd/govulncheck@latest|vulnerabilities reachable from your call graph
-gitleaks|brew install gitleaks|committed secrets, history included'
+'govulncheck|https://github.com/golang/vuln|vulnerabilities reachable from your call graph
+gitleaks|https://github.com/gitleaks/gitleaks|committed secrets, history included'
 
 rm -rf "$FIXTURE"
 

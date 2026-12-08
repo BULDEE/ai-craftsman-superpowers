@@ -27,16 +27,16 @@ languages:
     # Read by hooks/lib/tooling_detect.py. One entry per line, single-quoted,
     # fields separated by |: quality_tooling <needle>|<label>|<report command>
     # (the needle is looked for in the first entry marker present),
-    # quality_suggestions <label>|<install>, security_tooling
-    # <tool>|<command>|<catches>. Never an inline list: the fallback reader
+    # quality_suggestions <label>|<install page>, security_tooling
+    # <tool>|<command or install page>|<catches>. Never an inline list: the fallback reader
     # splits those on commas.
     quality_tooling:
       - 'golangci-lint|golangci-lint|golangci-lint run --out-format json'
     quality_suggestions:
       - 'golangci-lint|https://golangci-lint.run/usage/install/'
     security_tooling:
-      - 'govulncheck|go install golang.org/x/vuln/cmd/govulncheck@latest|vulnerabilities reachable from your call graph'
-      - 'gitleaks|brew install gitleaks|committed secrets, history included'
+      - 'govulncheck|https://github.com/golang/vuln|vulnerabilities reachable from your call graph'
+      - 'gitleaks|https://github.com/gitleaks/gitleaks|committed secrets, history included'
     # go.mod carries dependencies as well as toolchain settings, so blocking it
     # wholesale would stop ordinary work to guard a quality gate. Only files
     # that exist solely to configure a gate belong here.

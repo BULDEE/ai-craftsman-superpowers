@@ -22,14 +22,14 @@ languages:
     # Read by hooks/lib/tooling_detect.py. One entry per line, single-quoted,
     # fields separated by |: quality_tooling <needle>|<label>|<report command>
     # (the needle is looked for in the first entry marker present),
-    # quality_suggestions <label>|<install>, security_tooling
-    # <tool>|<command>|<catches>, quality_configs <file>|<label>|<report command>
+    # quality_suggestions <label>|<install page>, security_tooling
+    # <tool>|<command or install page>|<catches>, quality_configs <file>|<label>|<report command>
     # (the file at the project root declares the tool, so a project holding
     # .shellcheckrc gets ShellCheck reported and no suggestion). Never an
     # inline list: the fallback reader splits those on commas.
     quality_suggestions:
-      - 'ShellCheck|brew install shellcheck'
-      - 'shfmt (formatting)|brew install shfmt'
+      - 'ShellCheck|https://github.com/koalaman/shellcheck'
+      - 'shfmt (formatting)|https://github.com/mvdan/sh'
     quality_configs:
       - '.shellcheckrc|ShellCheck|shellcheck --format=json1 $(git ls-files "*.sh" "*.bash")'
     protected_configs: [".shellcheckrc"]
