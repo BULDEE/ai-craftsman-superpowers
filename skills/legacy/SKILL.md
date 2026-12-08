@@ -86,7 +86,7 @@ When `--from` is given, use that data as the **complexity** axis and still compu
 0. **Detect the project's own tooling FIRST.** The plugin consumes what the stack already declares; it never imposes a second opinion:
 
    ```bash
-   python3 "$(craftsman-path hooks/lib/tooling_detect.py)" "$PWD"
+   python3 "$(craftsman-path hooks/lib/tooling_detect.py)" .
    ```
 
    - Tools declared → run their report command and use it as the complexity axis (same as `--from`, without asking the user for a path).
