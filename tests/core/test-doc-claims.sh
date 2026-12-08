@@ -271,10 +271,12 @@ fi
 # location, through a symlink too (the Bash tool's PATH entry is one).
 CP_DIR=$(mktemp -d); CP_LINK="$CP_DIR/craftsman-path"
 ln -sf "$ROOT_DIR/bin/craftsman-path" "$CP_LINK" 2>/dev/null
-if [[ "$("$ROOT_DIR/bin/craftsman-path")" == "$ROOT_DIR" \
-    && "$("$ROOT_DIR/bin/craftsman-path" hooks/lib/config.sh)" == "$ROOT_DIR/hooks/lib/config.sh" \
+if ! "$ROOT_DIR/bin/craftsman-path" >/dev/null 2>&1 \
+    && ! "$ROOT_DIR/bin/craftsman-path" mods/claude-code.json >/dev/null 2>&1 \
+    && ! "$ROOT_DIR/bin/craftsman-path" hooks/../mods >/dev/null 2>&1 \
+    && [[ "$("$ROOT_DIR/bin/craftsman-path" hooks/lib/config.sh)" == "$ROOT_DIR/hooks/lib/config.sh" \
     && "$("$CP_LINK" hooks/lib)" == "$ROOT_DIR/hooks/lib" ]]; then
-    log_pass "craftsman-path prints this installation's paths, called directly or through a symlink"
+    log_pass "craftsman-path prints this installation's paths, directly or through a symlink, and refuses the root, '..' and mods/"
 else
     log_fail "craftsman-path" "root=$("$ROOT_DIR/bin/craftsman-path") link=$("$CP_LINK" hooks/lib 2>&1)"
 fi

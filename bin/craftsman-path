@@ -2,7 +2,7 @@
 # =============================================================================
 # craftsman-path - print an absolute path inside THIS installation
 #
-# Usage: craftsman-path [relative/path]     (no argument prints the root)
+# Usage: craftsman-path <relative/path>
 #
 # A skill's body is text handed to a model, not a hook command: the host does
 # not expand the plugin-root variable there, and Claude Code 2.1.278 does not
@@ -24,8 +24,15 @@ while [[ -L "$_self" ]]; do
     [[ "$_target" == /* ]] && _self="$_target" || _self="$(dirname "$_self")/$_target"
 done
 ROOT="$(cd "$(dirname "$_self")/.." && pwd)"
-if [[ $# -eq 0 ]]; then
-    printf '%s\n' "$ROOT"
-else
-    printf '%s\n' "${ROOT%/}/${1#/}"
-fi
+# A path inside the plugin, never the root alone, never one that climbs out
+# with `..`, and never one into mods/: Claude Code loads the mod's files
+# itself, and a command handed their path could change them after the Claude
+# directory reviewed them (CR-422).
+relative="${1:-}"
+case "/${relative#/}/" in
+    //|*/../*|/mods/*)
+        echo "craftsman-path: give a path inside the plugin, outside mods/ and without '..' (got '${relative}')" >&2
+        exit 2
+        ;;
+esac
+printf '%s\n' "${ROOT%/}/${relative#/}"
