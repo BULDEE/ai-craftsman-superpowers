@@ -308,7 +308,7 @@
 {"complexity":3,"ignores":0,"instrument":3,"max_fn_lines":9,"path":"tests/core/test-bias-registry.sh"},
 {"complexity":0,"ignores":0,"instrument":3,"max_fn_lines":3,"path":"tests/core/test-brace-scanner-messages.sh","reason":"CR-411: the brace scanner's message template tests, marked when the repaired gate first judged it (#218)"},
 {"complexity":2,"ignores":1,"instrument":3,"max_fn_lines":13,"path":"tests/core/test-brace-scanner.sh","reason":"spy guard replaces the grep guard (#38 review 2)"},
-{"complexity":24,"ignores":0,"instrument":3,"max_fn_lines":115,"path":"tests/core/test-challenge-skill.sh","reason":"CR-411: the challenge skill's offline witness, marked when the repaired gate first judged it (#218)"},
+{"complexity":0,"ignores":0,"instrument":3,"max_fn_lines":3,"path":"tests/core/test-challenge-skill.sh","reason":"CR-411: the challenge skill's offline witness, marked when the repaired gate first judged it (#218)"},
 {"complexity":1,"ignores":0,"instrument":3,"max_fn_lines":9,"path":"tests/core/test-codex-hook-trust.sh","reason":"new file (CR-317): the healthcheck row against Codex's own hooks/list verdicts"},
 {"complexity":0,"ignores":0,"instrument":3,"max_fn_lines":4,"path":"tests/core/test-command-docs.sh"},
 {"complexity":1,"ignores":0,"instrument":3,"max_fn_lines":7,"path":"tests/core/test-config-protection.sh","reason":"4.12.0 security review CR-204: canonical case-insensitive paths, bypassPermissions denies own config, plugin data protected, registry fails closed, set-verified refused after a failing run, nested sessions by newest binding, test harness refuses writes in the repository"},
