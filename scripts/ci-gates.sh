@@ -10,6 +10,10 @@
 #   ci-gates.sh ratchet <base>     files changed since <base> match their mark
 #   ci-gates.sh previous-release   the release HEAD is judged against, or nothing
 #   ci-gates.sh python-floor       every hooks/lib module imports from the root
+#   ci-gates.sh ruff-bugs          ruff F,E9 over hooks/lib and pack hooks (CR-417)
+#   ci-gates.sh shellcheck-errors  ShellCheck error severity on every script
+#
+# Exit 0 is a pass, 1 a finding, 2 a usage error, 3 a tool missing from PATH.
 #
 # Run from the repository root.
 # =============================================================================
@@ -143,11 +147,52 @@ python_floor() {
     return "$failed"
 }
 
+# A missing tool is its own outcome, exit 3, told apart from a pass (0), a
+# finding (1) and a usage error (2): no verdict is not a clean verdict.
+_require() { # <tool>
+    command -v "$1" >/dev/null 2>&1 && return 0
+    echo "$1 not found on PATH: not run" >&2
+    exit 3
+}
+
+# Bugs only, F and E9: unused imports, undefined names, syntax errors. Style
+# is a taste call, informational in the workflow. --no-cache because the
+# repository neither configures nor ignores .ruff_cache.
+ruff_bugs() {
+    _require ruff
+    local files=()
+    shopt -s nullglob
+    files=(hooks/lib/*.py packs/*/hooks/*.py)
+    shopt -u nullglob
+    echo "ruff-bugs with $(ruff --version)"
+    [[ ${#files[@]} -gt 0 ]] || { echo "no file matches hooks/lib/*.py or packs/*/hooks/*.py: nothing judged"; return 1; }
+    ruff check --no-cache --select F,E9 "${files[@]}" && return 0
+    return 1
+}
+
+# Error severity only: real bugs. Warnings stay informational, since scripts
+# share globals across `source` calls that -x cannot always trace.
+shellcheck_errors() {
+    _require shellcheck
+    local script failed=0
+    echo "shellcheck-errors with ShellCheck $(shellcheck --version | sed -n 's/^version: //p')"
+    while IFS= read -r script; do
+        [[ -z "$script" ]] && continue
+        shellcheck -x -S error "$script" && continue
+        echo "✗ $script"
+        failed=1
+    done < <(list_scripts)
+    [[ $failed -eq 0 ]] && echo "✓ No error-severity ShellCheck finding"
+    return "$failed"
+}
+
 case "${1:-}" in
     list-scripts) list_scripts ;;
     previous-release) previous_release ;;
     exec-bits) exec_bits ;;
     python-floor) python_floor ;;
+    ruff-bugs) ruff_bugs ;;
+    shellcheck-errors) shellcheck_errors ;;
     ratchet) [[ -n "${2:-}" ]] || { echo "usage: ci-gates.sh ratchet <base>" >&2; exit 2; }; ratchet "$2" ;;
-    *) echo "usage: ci-gates.sh list-scripts | exec-bits | python-floor | ratchet <base> | previous-release" >&2; exit 2 ;;
+    *) echo "usage: ci-gates.sh list-scripts | exec-bits | python-floor | ruff-bugs | shellcheck-errors | ratchet <base> | previous-release" >&2; exit 2 ;;
 esac

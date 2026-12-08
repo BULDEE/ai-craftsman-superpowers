@@ -161,4 +161,145 @@ else
     log_fail "trigger checks go red on a push trigger and on a release that does not wait" "got: $eager"
 fi
 
+# --- No blocking check lives only inline -------------------------------------
+# The blocking ruff and ShellCheck passes lived inline in ci.yml, so the local
+# suite never replayed them (CR-417). A blocking step is either a command of
+# scripts/ci-gates.sh, which tests/meta/test-ci-gates.sh replays, or named
+# below with the reason only the release run can judge it. When a step moves
+# to ci-gates.sh, its entry goes: a stale entry fails too.
+
+RELEASE_ONLY=(
+    "secrets-scan/Run secrets scanner|scans this repository and its full history, tests/ci/test-secrets-scan.sh tests the scanner on seeded repositories only"
+    "validate-json/Validate JSON syntax|three manifests parse as JSON"
+    "validate-hooks-schema/Validate hooks.json schema|hook events, handler types and matcher-level keys of hooks.json"
+    "validate-plugin-manifest/Validate plugin.json schema|required fields, string repository and semver version of plugin.json"
+    "validate-shell-scripts/Discover shell scripts|not a check: writes the script list the bash -n step reads"
+    "validate-shell-scripts/Check shell script syntax|bash -n over every script list-scripts prints"
+    "validate-skills/Validate SKILL.md files|frontmatter, description, name and model of every skill"
+    "validate-knowledge-base/Check knowledge base structure|core knowledge files, anti-patterns and pack canonical examples exist"
+    "check-agents/Check agent files|frontmatter, name and tools field of every agent"
+    "hermes-adapter-image/Detect adapter changes|not a check: decides whether the image is built"
+    "hermes-adapter-image/Build craftsman layer on the pinned Hermes image|needs Docker and the pinned multi-gigabyte Hermes image"
+    "hermes-adapter-image/Smoke the pre_verify gate inside the image|needs the image the step before builds"
+)
+
+# A step is not a blocking inline check when it belongs to the summary, has
+# no run:, only installs, says informational, calls a replayed ci-gates.sh
+# command, or runs a path under tests/. Read the way gate_facts reads: steps
+# open at indent 6, their keys sit at 8, a run: | body is everything deeper.
+INLINE_READER=$(cat <<'PY'
+import re, sys
+INSTALL = re.compile(r"^(sudo )?(apt-get|pip|python3? -m pip) install\b")
+GATE = re.compile(r"scripts/ci-gates\.sh\s+(?!list-scripts\b|previous-release\b)\w")
+SUITE = re.compile(r"(^|[\s\"'/])tests/\S")
+def blocking(step):
+    run, name = step["run"], step["name"] or ""
+    if step["job"] == "summary" or run is None or "informational" in name.lower():
+        return False
+    body = "\n".join(run)
+    return not (all(INSTALL.match(l) for l in run) or GATE.search(body) or SUITE.search(body))
+steps, job, step, in_jobs = [], None, None, False
+for raw in open(sys.argv[1]):
+    text, indent = raw.strip(), len(raw) - len(raw.lstrip())
+    if not text or text.startswith("#"):
+        continue
+    if indent == 0:
+        in_jobs, job, step = text.startswith("jobs:"), None, None
+    if not in_jobs or indent == 0:
+        continue
+    if indent == 2:
+        job = text.rstrip(":")
+    if indent == 6 and text.startswith("- "):
+        step = {"job": job, "name": None, "run": None, "open": False}
+        steps.append(step)
+        text, indent = text[2:], 8
+    if indent <= 6:
+        step = None
+    if step is None:
+        continue
+    if indent == 8:
+        key, _, value = text.partition(":")
+        value = value.strip().strip("'\"")
+        step["open"] = key == "run"
+        step["name"] = value if key == "name" else step["name"]
+        step["run"] = ([] if value[:1] in "|>" else [value]) if key == "run" else step["run"]
+    elif step["open"]:
+        step["run"].append(text)
+for s in steps:
+    if blocking(s):
+        print(s["job"] + "/" + (s["name"] or "(unnamed)"))
+PY
+)
+
+inline_checks() { # <workflow>: one <job>/<step name> per blocking inline step
+    python3 -c "$INLINE_READER" "$1"
+}
+
+# Prints what the classifier finds and the list does not name ("unlisted"),
+# then each list entry the classifier does not find ("stale").
+compare_release_only() { # <workflow> <entry>...
+    local workflow="$1" found
+    shift
+    found=$(inline_checks "$workflow")
+    comm -23 <(sort <<< "$found") <(printf '%s\n' "${@%%|*}" | sort) | sed 's/^/unlisted /'
+    comm -13 <(sort <<< "$found") <(printf '%s\n' "${@%%|*}" | sort) | sed 's/^/stale /'
+}
+
+cat > "$WORK/inline.yml" <<'YAML'
+jobs:
+  gates:
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install tools
+        run: |
+          sudo apt-get install -y shellcheck
+          pip install 'ruff==0.16.4'
+      - name: Replayed gate
+        run: bash scripts/ci-gates.sh ruff-bugs
+      - name: Style (informational)
+        run: ruff check . || true
+      - name: Suite
+        run: bash tests/run-tests.sh
+  extra:
+    steps:
+      - name: Count files
+        run: |
+          # a new blocking check nobody replays
+          test "$(ls | wc -l)" -gt 0
+  summary:
+    steps:
+      - name: Check
+        run: exit 0
+YAML
+if [[ "$(inline_checks "$WORK/inline.yml")" == "extra/Count files" ]]; then
+    log_pass "the classifier reports a new inline check and nothing else"
+else
+    log_fail "the classifier reports a new inline check and nothing else" "got: $(inline_checks "$WORK/inline.yml" | tr '\n' ',')"
+fi
+
+DRIFT=$(compare_release_only "$WORKFLOW" "${RELEASE_ONLY[@]}")
+if [[ -z "$DRIFT" ]]; then
+    log_pass "ci.yml: every blocking inline check is replayed locally or named release-only"
+else
+    log_fail "ci.yml: every blocking inline check is replayed locally or named release-only" "$(tr '\n' ',' <<< "$DRIFT")"
+fi
+
+STALE=$(compare_release_only "$WORK/inline.yml" "extra/Count files|seeded" "extra/Gone step|seeded")
+if [[ "$STALE" == "stale extra/Gone step" ]]; then
+    log_pass "a release-only entry for a step the workflow no longer holds fails, and is named"
+else
+    log_fail "a release-only entry for a step the workflow no longer holds fails, and is named" "got: $(tr '\n' ',' <<< "$STALE")"
+fi
+
+UNREASONED=""
+for entry in "${RELEASE_ONLY[@]}"; do
+    reason="${entry#*|}"
+    [[ "$entry" == *"|"* && -n "${reason// /}" ]] || UNREASONED+="${entry%%|*},"
+done
+if [[ -z "$UNREASONED" ]]; then
+    log_pass "every release-only entry carries a reason"
+else
+    log_fail "every release-only entry carries a reason" "no reason: $UNREASONED"
+fi
+
 test_summary
