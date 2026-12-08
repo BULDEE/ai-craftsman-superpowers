@@ -91,7 +91,7 @@ PERFORM  → Execute actions, validate results
 
 - TypeScript SDK = Tier 1 (most mature)
 - Python SDK = Tier 1
-- stdio for local, Streamable HTTP for remote
+- stdio for local, the streamable transport for remote
 - Always implement tool descriptions clearly for AI consumption
 
 ## Quality Checks

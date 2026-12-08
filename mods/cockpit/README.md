@@ -28,8 +28,10 @@ the data directory the craftsman hooks bound for the session.
 
 ## Where it is declared
 
-`.claude-plugin/plugin.json` names `hooks/claude-code.json`, which holds the
-module and nothing else. Claude Code merges that file with `hooks/hooks.json`;
+`.claude-plugin/plugin.json` names `mods/claude-code.json`, which holds the
+module and nothing else. It sits beside the module, not in `hooks/`, so no
+script that reaches into `hooks/` can touch a file Claude Code loads as a mod
+(CR-422). Claude Code merges that file with `hooks/hooks.json`;
 Codex and Grok read `hooks/hooks.json` from their own manifests and never see
 the module. A module that fails to load leaves the command hooks running
 (measured on 2.1.310: `hooks module did not load`, and the plugin's

@@ -71,8 +71,8 @@ languages:
     # Read by hooks/lib/tooling_detect.py. One entry per line, single-quoted,
     # fields separated by |: quality_tooling <needle>|<label>|<report command>
     # (the needle is looked for in the first entry marker present),
-    # quality_suggestions <label>|<install>, security_tooling
-    # <tool>|<command>|<catches>. Never an inline list: the fallback reader
+    # quality_suggestions <label>|<install page>, security_tooling
+    # <tool>|<command or install page>|<catches>. Never an inline list: the fallback reader
     # splits those on commas.
     quality_tooling:
       - 'eslint|ESLint|node_modules/.bin/eslint . --format json'
@@ -81,12 +81,12 @@ languages:
       - 'jest|Jest|node_modules/.bin/jest --coverage --json'
       - 'typescript|tsc|node_modules/.bin/tsc --noEmit'
     quality_suggestions:
-      - 'ESLint|npm install --save-dev eslint'
-      - 'dependency-cruiser (layer boundaries)|npm install --save-dev dependency-cruiser'
+      - 'ESLint|https://github.com/eslint/eslint'
+      - 'dependency-cruiser (layer boundaries)|https://github.com/sverweij/dependency-cruiser'
     security_tooling:
       - 'npm audit|npm audit|known CVEs in the dependency tree, ships with npm'
-      - 'gitleaks|brew install gitleaks|committed secrets, history included'
-      - 'semgrep|brew install semgrep|SAST rules for injection, eval, unsafe sinks'
+      - 'gitleaks|https://github.com/gitleaks/gitleaks|committed secrets, history included'
+      - 'semgrep|https://github.com/semgrep/semgrep|SAST rules for injection, eval, unsafe sinks'
     protected_configs: [".eslintrc", ".eslintrc.json", ".eslintrc.js", ".eslintrc.cjs", ".eslintrc.yml", ".eslintrc.yaml", "eslint.config.js", "eslint.config.mjs", "eslint.config.cjs", "eslint.config.ts", ".dependency-cruiser.js", ".dependency-cruiser.json", ".dependency-cruiser.cjs", "dependency-cruiser.config.js"]
     validators: ["hooks/layer-validator.sh", "hooks/persistence-validator.sh", "hooks/security-validator.sh"]
     static_analysis: ["static-analysis/eslint.sh"]

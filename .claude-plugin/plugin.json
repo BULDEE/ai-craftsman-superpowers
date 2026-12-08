@@ -45,7 +45,7 @@
     "agent_hooks": {
       "type": "boolean",
       "title": "Agent Hooks",
-      "description": "Enable background Haiku verification (DDD verifier on Write/Edit, final architecture review on Stop). Runs headless claude -p subprocesses on the Haiku tier: no main-context cost, wakes the session only when a violation is found. Disable to skip all model-based verification.",
+      "description": "Enable background Haiku verification (DDD verifier on Write/Edit, final architecture review on Stop). Runs on the Haiku tier in the background, apart from the session: no main-context cost, wakes the session only when a violation is found. Disable to skip all model-based verification.",
       "default": true
     },
     "sentry_org": {
@@ -54,6 +54,6 @@
       "description": "Sentry organization slug for error context injection"
     }
   },
-  "hooks": "./hooks/claude-code.json",
+  "hooks": "./mods/claude-code.json",
   "types": "./mods/cockpit/types/index.d.ts"
 }

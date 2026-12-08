@@ -60,7 +60,7 @@ correction trends. Do not re-scan the repository for what it already answers.
 
 ```
 1. Resources, not actions - /orders not /createOrder
-2. HTTP verbs for operations - GET, POST, PUT, PATCH, DELETE
+2. Request methods for operations - GET, POST, PUT, PATCH, DELETE
 3. HATEOAS links for navigation - _links, _embedded
 4. Content negotiation - Accept/Content-Type headers
 5. Proper status codes - 201 Created, 204 No Content, 422 Unprocessable
@@ -96,7 +96,7 @@ When reviewing API code:
 1. Are resources properly modeled? (nouns, not verbs)
 2. Are DTOs used for input/output? (never expose entities)
 3. Is pagination configured on all collections?
-4. Are proper HTTP status codes returned?
+4. Are proper response status codes returned?
 5. Is authentication/authorization configured per operation?
 6. Are custom providers/processors used instead of event listeners?
 7. Is OpenAPI documentation accurate and complete?

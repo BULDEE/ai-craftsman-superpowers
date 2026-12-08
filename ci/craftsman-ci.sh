@@ -70,7 +70,7 @@ _ci_source_engine() {
     local lib
     for lib in "${_CI_REQUIRED_LIBS[@]}"; do
         if [[ ! -f "$PLUGIN_ROOT/hooks/lib/$lib" ]]; then
-            echo "craftsman-ci: hooks/lib/$lib is missing under $PLUGIN_ROOT." >&2
+            echo "craftsman-ci: $PLUGIN_ROOT/hooks/lib/$lib is missing." >&2
             echo "craftsman-ci: the gate cannot judge anything without it, so it reports no verdict. Reinstall the plugin." >&2
             exit 2
         fi
@@ -108,7 +108,7 @@ if [[ "${1:-}" == "ci" ]]; then
     # A Claude directory install leaves the provider adapters out (CR-419):
     # the pipeline runs this mode from a checkout of the repository.
     if [[ ! -f "${SCRIPT_DIR}/adapters/adapter.sh" ]]; then
-        echo "craftsman-ci: the pipeline mode needs ci/adapters/, which this install does not carry. Run it from a checkout of https://github.com/BULDEE/ai-craftsman-superpowers, as ci/templates/ does." >&2
+        echo "craftsman-ci: the pipeline mode needs ci/adapters/, which this install does not carry. Run it from a checkout of the BULDEE/ai-craftsman-superpowers repository on GitHub, as its ci/templates/ do." >&2
         exit 2
     fi
     source "${SCRIPT_DIR}/adapters/adapter.sh"
@@ -294,7 +294,7 @@ fi
 if [[ "${1:-}" == "install-hooks" ]]; then
     shift
     source "${SCRIPT_DIR}/git-hooks.sh"
-    git_hooks_install "$PLUGIN_ROOT" "${1:-}"
+    git_hooks_install "$PLUGIN_ROOT/ci" "${1:-}"
     exit $?
 fi
 
@@ -306,6 +306,12 @@ if [[ "${1:-}" == "init" ]]; then
     fi
 
     TEMPLATE_DIR="${SCRIPT_DIR}/templates"
+    # A Claude directory install leaves the templates out with the adapters
+    # they call (CR-422).
+    if [[ ! -d "$TEMPLATE_DIR" ]]; then
+        echo "craftsman-ci: this install does not carry the pipeline templates. Take them from ci/templates/ in the BULDEE/ai-craftsman-superpowers repository on GitHub." >&2
+        exit 2
+    fi
     case "$INIT_PROVIDER" in
         github)
             mkdir -p .github/workflows
@@ -415,8 +421,11 @@ done
 # =============================================================================
 PLUGIN_ROOT="$(dirname "$SCRIPT_DIR")"
 
-# Provide defaults for Claude Code-specific env vars (standalone mode)
-export CLAUDE_PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT:-$PLUGIN_ROOT}"
+# Provide defaults for Claude Code-specific env vars (standalone mode). The
+# plugin root is not one of them (CR-422): every library sourced below finds
+# the folder it reads beside itself when no host names a root
+# (hooks/lib/plugin-dirs.sh), and a variable that hands the root alone to
+# every child is what the Claude directory refuses.
 export CLAUDE_PLUGIN_DATA="${CLAUDE_PLUGIN_DATA:-${HOME}/.claude/plugins/data/craftsman}"
 
 # Source shared libraries if available (plugin context)

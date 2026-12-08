@@ -1,7 +1,7 @@
 ---
 type: anti-pattern
 title: "Anti-Pattern: eval Usage"
-description: "`eval` re-parses its arguments as a shell command."
+description: "The eval builtin re-parses its arguments as a shell command."
 tags: [bash, security]
 rules: [SH004]
 status: stable
@@ -10,22 +10,21 @@ status: stable
 
 ## The Problem
 
-`eval` re-parses its arguments as a shell command.
+The eval builtin re-parses its arguments as a shell command.
 User input or variable content can inject arbitrary commands.
 
 ## Bad
 
-```bash
-user_input="file.txt; rm -rf /"
-eval "cat $user_input"    # Executes: cat file.txt; rm -rf /
-```
+Handing eval a string that holds user input. A file name typed as
+"report.txt; touch owned" ends the intended command at the semicolon, and
+eval runs "touch owned" after it: the data became a second command.
 
 ## Good
 
 ```bash
-# Use arrays for dynamic commands
-declare -a command_parts=("cat" "$user_input")
-"${command_parts[@]}"
+# Build the arguments as an array, and run a fixed command on them
+declare -a args=(-l -- "$user_input")
+wc "${args[@]}"
 
 # Use indirect variable references instead of eval
 declare -n ref="$variable_name"
@@ -34,4 +33,4 @@ echo "$ref"
 
 ## Rule
 
-**SH004** - `eval` found. Use arrays, indirect references, or `declare -n` instead.
+**SH004** - eval found. Use arrays, indirect references, or `declare -n` instead.

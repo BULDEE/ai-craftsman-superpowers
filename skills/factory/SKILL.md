@@ -103,7 +103,7 @@ For `run <issue>`: the same, for that issue only.
 
 **Starting an agent.** Use the Agent tool, in the background:
 `subagent_type` = `<agent>`, `name` = `<name>`, `prompt` = `<prompt>` exactly as
-printed, `model` = `<model>` unless it is `-` (then pass none: the agent's own
+printed, `model` = `<model>` unless it is `-` (then leave it out: the agent's own
 frontmatter decides). Start every `SPAWN` line of one step in the same
 message, so reviewers run in parallel.
 

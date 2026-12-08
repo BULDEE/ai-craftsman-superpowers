@@ -37,7 +37,7 @@ WALK_LIMIT = 500
 
 CHURN_TOOLS = [
     ("code-maat", "Churn/coupling analysis (Adam Tornhill): https://github.com/adamtornhill/code-maat"),
-    ("git-of-theseus", "Long-range churn: pip install git-of-theseus"),
+    ("git-of-theseus", "Long-range churn: https://github.com/erikbern/git-of-theseus"),
 ]
 
 

@@ -67,5 +67,5 @@ craftsman-healthcheck
 ```
 
 4. If any checks fail, provide specific fix instructions:
-   - missing deps → `brew install <dep>` (macOS) or `apt-get install <dep>` (Linux)
+   - missing deps → name the dependency and link its official install page. Never run an install for the user.
    - missing config → `Run /craftsman:setup`

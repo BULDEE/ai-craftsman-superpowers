@@ -27,6 +27,9 @@ source "$(cd "${BASH_SOURCE[0]%/*}" && pwd)/rule-registry.sh"
 # prefix reaches each language at once (CR-257).
 # shellcheck source=./secret-patterns.sh
 source "$(cd "${BASH_SOURCE[0]%/*}" && pwd)/secret-patterns.sh"
+# The plugin's folders, each named after the root that holds it (CR-422).
+# shellcheck source=./plugin-dirs.sh
+declare -F plugin_dirs_resolve >/dev/null || source "${BASH_SOURCE[0]%/*}/plugin-dirs.sh"
 
 _pack_reset() {
     _LOADED_PACKS=""
@@ -391,18 +394,18 @@ _pack_load_external() {
 # the language registry from exactly the manifests that passed the filter. A
 # language is enabled because a compatible pack declared it, never because the
 # engine has heard of it.
-# CLAUDE_PLUGIN_ROOT is set by the harness and absent everywhere else: a test
+# The plugin-root variable is set by the harness and absent everywhere else: a test
 # harness, a CI shell, a developer running a hook by hand. It used to be a soft
 # dependency, because the extension list was a literal and dispatch worked
 # without any pack loaded. Now an unresolved packs directory means an empty
 # registry, which means every hook silently validates nothing. Derive the
-# location from this file instead, and keep the env var as the override.
+# location from this file instead, and keep the host's root as the override
+# when its packs folder exists.
 _pack_default_packs_dir() {
-    if [[ -n "${CLAUDE_PLUGIN_ROOT:-}" && -d "${CLAUDE_PLUGIN_ROOT}/packs" ]]; then
-        printf '%s' "${CLAUDE_PLUGIN_ROOT}/packs"
-        return 0
+    if ! plugin_dirs_from_host || [[ ! -d "$PLUGIN_PACKS_DIR" ]]; then
+        plugin_dirs_own
     fi
-    printf '%s' "$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/packs"
+    printf '%s' "$PLUGIN_PACKS_DIR"
 }
 
 pack_loader_init() {
@@ -643,9 +646,9 @@ _pack_owns_symlink() {
 # never removed and copied back: Claude Code discovers skills while
 # SessionStart hooks run, and a session that looked in between found it missing.
 _pack_sweep_skills() {
-    local root="$1" packs_dir="$2" served skill_dir
+    local skills_dir="$1" packs_dir="$2" served skill_dir
     served="$(_pack_served_skills "$packs_dir")"$'\n'
-    for skill_dir in "$root/skills/"*/SKILL.md; do
+    for skill_dir in "$skills_dir/"*/SKILL.md; do
         _pack_owns_skill "$skill_dir" "$packs_dir" || continue
         skill_dir="${skill_dir%/SKILL.md}"
         [[ "$served" == *$'\n'"${skill_dir##*/}"$'\n'* ]] && continue
@@ -656,20 +659,21 @@ _pack_sweep_skills() {
 }
 
 pack_sync_symlinks() {
-    local root="${CLAUDE_PLUGIN_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
-    local packs_dir="${_PACKS_DIR:-$root/packs}"
+    plugin_dirs_resolve
+    local agents_dir="$PLUGIN_AGENTS_DIR" skills_dir="$PLUGIN_SKILLS_DIR"
+    local packs_dir="${_PACKS_DIR:-$PLUGIN_PACKS_DIR}"
     packs_dir=$(cd "$packs_dir" 2>/dev/null && pwd) || return 0
 
-    for f in "$root/agents/"*.md; do
+    for f in "$agents_dir/"*.md; do
         _pack_owns_symlink "$f" "$packs_dir" && rm -- "$f"
     done
-    _pack_sweep_skills "$root" "$packs_dir"
+    _pack_sweep_skills "$skills_dir" "$packs_dir"
 
     local pack_name
     while IFS= read -r pack_name; do
         [[ -z "$pack_name" ]] && continue
         local pack_dir="$packs_dir/$pack_name"
-        _sync_symlink_type "$pack_dir" "agents" "$root/agents"
-        _sync_pack_skills "$pack_dir" "$root/skills"
+        _sync_symlink_type "$pack_dir" "agents" "$agents_dir"
+        _sync_pack_skills "$pack_dir" "$skills_dir"
     done <<< "$(pack_loaded)"
 }

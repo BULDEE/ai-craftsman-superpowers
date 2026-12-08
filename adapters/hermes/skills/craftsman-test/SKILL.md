@@ -234,7 +234,7 @@ Focus on:
 ### Presentation Layer (Functional Tests)
 
 Focus on:
-- HTTP status codes
+- Response status codes
 - Response structure
 - Authentication/Authorization
 

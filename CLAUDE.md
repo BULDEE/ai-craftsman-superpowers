@@ -43,8 +43,8 @@ Claude Code plugin that transforms Claude into a disciplined Senior Software Cra
   declares none as NOT JUDGED rather than borrowing a number, and prints the
   share of production files it judged. Declare it only with the rule that
   states it. `quality_tooling` (`<needle>|<label>|<report command>`),
-  `quality_suggestions` (`<label>|<install>`), `security_tooling`
-  (`<tool>|<command>|<catches>`) and `quality_configs`
+  `quality_suggestions` (`<label>|<install page>`), `security_tooling`
+  (`<tool>|<command or install page>|<catches>`) and `quality_configs`
   (`<file>|<label>|<report command>`, the file at the project root declares
   the tool) are what `hooks/lib/tooling_detect.py` reports for a project.
   Write them as block sequences of single-quoted strings, one entry per line: the reader without PyYAML splits an inline list

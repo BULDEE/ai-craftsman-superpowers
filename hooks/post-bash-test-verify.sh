@@ -46,7 +46,7 @@ OUTPUT=$(printf '%s' "$DECODED" | jq -r '.output // empty')
 # run-tests.sh stays here because it is this plugin's own runner, not any
 # language's: it belongs to the engine, and no pack should have to claim it.
 # The runner has to be INVOKED: it STARTS a command, optionally behind a
-# launcher (npx, poetry run, python -m) or a path (./bin/pytest). `echo pytest`
+# launcher its pack declares (`test_launchers`) or a path (./bin/pytest). `echo pytest`
 # and `cat docs/pytest-notes.md` matched the bare word (review of e372e85, F3),
 # and `echo 'python -m pytest -q'` matched the launcher inside a quoted string
 # (challenge review of e2acf22, F4): the pattern is anchored at the start of
@@ -61,16 +61,23 @@ _runner_names() {
     printf '(%s)' "$pattern"
 }
 
+# Commands and launchers become part of a regex, and manifests are
+# repository-supplied data: a conservative charset, dots escaped.
+_alternation() { # <first alternative> <capability>
+    local pattern="$1" entry
+    while IFS= read -r entry; do
+        [[ -z "$entry" ]] && continue
+        [[ ! "$entry" =~ ^[A-Za-z0-9_./\ -]+$ ]] && continue
+        pattern="${pattern}|$(printf '%s' "$entry" | sed 's/[.]/\\./g')"
+    done <<< "$(lang_all_capability "$2" 2>/dev/null | sort -u)"
+    printf '%s' "$pattern"
+}
+
 _test_command_pattern() {
-    local pattern="run-tests\\.sh" command
-    while IFS= read -r command; do
-        [[ -z "$command" ]] && continue
-        # Commands become part of a regex, and manifests are repository-supplied
-        # data. Accept a conservative charset and escape the rest.
-        [[ ! "$command" =~ ^[A-Za-z0-9_./\ -]+$ ]] && continue
-        pattern="${pattern}|$(printf '%s' "$command" | sed 's/[.]/\\./g')"
-    done <<< "$(lang_all_capability test_commands 2>/dev/null)"
-    printf '^[[:space:]]*((npx|bunx|poetry run|pipenv run|uv run|python3? -m|php|time|env) )?([^[:space:]'"'"'"]*/)?(%s)([[:space:]]|$)' "$pattern"
+    local launchers commands
+    launchers=$(_alternation "time|env" test_launchers)
+    commands=$(_alternation "run-tests\\.sh" test_commands)
+    printf '^[[:space:]]*((%s) )?([^[:space:]'"'"'"]*/)?(%s)([[:space:]]|$)' "$launchers" "$commands"
 }
 
 # A green run proves the suite only when the suite ran. Each pack declares

@@ -2,10 +2,10 @@
 # =============================================================================
 # craftsman-path - print an absolute path inside THIS installation
 #
-# Usage: craftsman-path [relative/path]     (no argument prints the root)
+# Usage: craftsman-path <relative/path>
 #
 # A skill's body is text handed to a model, not a hook command: the host does
-# not expand `${CLAUDE_PLUGIN_ROOT}` there, and Claude Code 2.1.278 does not
+# not expand the plugin-root variable there, and Claude Code 2.1.278 does not
 # export that variable to the Bash tool at all (measured 2026-09-20: the tool
 # sees CLAUDECODE and the session id, nothing else). Five skills sourced
 # libraries through it, so `/craftsman:healthcheck` ran `source
@@ -24,8 +24,20 @@ while [[ -L "$_self" ]]; do
     [[ "$_target" == /* ]] && _self="$_target" || _self="$(dirname "$_self")/$_target"
 done
 ROOT="$(cd "$(dirname "$_self")/.." && pwd)"
-if [[ $# -eq 0 ]]; then
-    printf '%s\n' "$ROOT"
-else
-    printf '%s\n' "${ROOT%/}/${1#/}"
+# A path under one of the folders skills read, never the root alone, never one
+# that climbs out with `..`: Claude Code loads the mod's files itself, and a
+# command handed their path could change them after the Claude directory
+# reviewed them (CR-422). The folders are named, not matched by a pattern.
+relative="${1#/}"
+IFS=/ read -r top _ <<< "$relative"
+if [[ "$relative" == "$top" || "$relative" != "${relative/../}" ]]; then
+    top=""
 fi
+case "$top" in
+    agents|bin|ci|hooks|knowledge|packs|scripts|skills|teams)
+        printf '%s\n' "${ROOT%/}/${relative}"
+        exit 0
+        ;;
+esac
+echo "craftsman-path: give a file under agents, bin, ci, hooks, knowledge, packs, scripts, skills or teams, without '..' (got '${1:-}')" >&2
+exit 2

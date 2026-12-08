@@ -67,10 +67,24 @@ while IFS= read -r line; do
     done < <(grep -o '!`[^`]*`' <<< "$rest" || true)
 done < <(grep -rn '!`[^`]*`' "$ROOT_DIR/skills" --include='SKILL.md' 2>/dev/null || true)
 
-if [[ "$FOUND" -gt 0 ]]; then
-    log_pass "found $FOUND injected pattern(s) to check"
+# No skill carries inline shell any more: the Claude directory accepts it only
+# from Verified organizations, and craftsman-context gives every host the same
+# sources (CR-422). A pattern that comes back is still checked above, and fails
+# here. The extractor is proven on a seeded file, so a broken grep cannot read
+# as a clean tree.
+SEEDED="$WORK/seeded-skill/SKILL.md"; mkdir -p "$(dirname "$SEEDED")"
+cat > "$SEEDED" <<'SEED'
+- Probe: !`echo probe`
+SEED
+if grep -q '!`[^`]*`' "$SEEDED"; then
+    log_pass "the extractor finds a seeded inline shell line"
 else
-    log_fail "pattern discovery" "no !\`...\` pattern found under skills/, the extractor is broken"
+    log_fail "pattern discovery" "the extractor missed a seeded !\`...\` line"
+fi
+if [[ "$FOUND" -eq 0 ]]; then
+    log_pass "no skill carries inline shell (the Claude directory refuses it from a non-Verified organization)"
+else
+    log_fail "inline shell in a skill" "$FOUND !\`...\` line(s) under skills/: run them through craftsman-context instead"
 fi
 
 # Only SKILL.md is expanded. A reference file is read with the Read tool, so an

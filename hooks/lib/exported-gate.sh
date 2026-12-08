@@ -25,7 +25,7 @@
 # a root it also ships would switch the write gate off (CR-368).
 # =============================================================================
 
-[[ -n "${GROK_PLUGIN_ROOT:-}" && -n "${GROK_HOOK_EVENT:-}" && -z "${CRAFTSMAN_EXPORTED_GATE:-}" ]] || return 0
+[[ "${GROK_PLUGIN_ROOT:-}/hooks" != "/hooks" && -n "${GROK_HOOK_EVENT:-}" && -z "${CRAFTSMAN_EXPORTED_GATE:-}" ]] || return 0
 
 _exported_gate_own_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)
 _exported_gate_live() { # <gate file>

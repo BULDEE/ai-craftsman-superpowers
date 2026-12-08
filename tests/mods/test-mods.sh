@@ -82,10 +82,10 @@ trap 'rm -rf "$FIXTURES"' EXIT
 make_plugin() {
     local root="$FIXTURES/$1"
     mkdir -p "$root/.claude-plugin" "$root/.codex-plugin" "$root/hooks" "$root/mods/cockpit"
-    echo '{"name": "bad", "hooks": "./hooks/claude-code.json"}' > "$root/.claude-plugin/plugin.json"
+    echo '{"name": "bad", "hooks": "./mods/claude-code.json"}' > "$root/.claude-plugin/plugin.json"
     echo '{"name": "bad", "hooks": "./hooks/hooks.json"}' > "$root/.codex-plugin/plugin.json"
     echo '{"hooks": {"Stop": []}}' > "$root/hooks/hooks.json"
-    echo '{"modules": ["../mods/cockpit/register.tsx"]}' > "$root/hooks/claude-code.json"
+    echo '{"modules": ["./cockpit/register.tsx"]}' > "$root/mods/claude-code.json"
     echo 'export const register = () => {}' > "$root/mods/cockpit/register.tsx"
     printf '%s' "$root"
 }
@@ -115,11 +115,11 @@ echo '{"name": "bad"}' > "$unnamed/.claude-plugin/plugin.json"
 expect_problem "a module file the manifest does not name is refused" "$(plugin_problems "$unnamed")" "names no hooks file"
 
 mixed=$(make_plugin mixed)
-echo '{"modules": ["../mods/cockpit/register.tsx"], "hooks": {"Stop": []}}' > "$mixed/hooks/claude-code.json"
+echo '{"modules": ["./cockpit/register.tsx"], "hooks": {"Stop": []}}' > "$mixed/mods/claude-code.json"
 expect_problem "command hooks in the module file are refused" "$(plugin_problems "$mixed")" "more than modules"
 
 leaked=$(make_plugin leaked)
-echo '{"name": "bad", "hooks": "./hooks/claude-code.json"}' > "$leaked/.codex-plugin/plugin.json"
+echo '{"name": "bad", "hooks": "./mods/claude-code.json"}' > "$leaked/.codex-plugin/plugin.json"
 expect_problem "another host's manifest naming the module file is refused" "$(plugin_problems "$leaked")" "another host"
 
 sql=$(make_plugin sql)

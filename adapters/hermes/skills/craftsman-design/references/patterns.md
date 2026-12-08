@@ -7,7 +7,7 @@ status: stable
 ---
 # Design Patterns
 
-> Reference: [refactoring.guru/design-patterns](https://refactoring.guru/design-patterns)
+> Reference: the Refactoring Guru design patterns catalog
 
 ## Creational Patterns
 
@@ -440,8 +440,8 @@ The patterns above are the ones you reach for most, shown in depth. The rest of 
 
 | Resource | Focus |
 |----------|-------|
-| [refactoring.guru/design-patterns](https://refactoring.guru/design-patterns) | Visual catalog with examples in multiple languages |
-| [martinfowler.com/eaaCatalog](https://martinfowler.com/eaaCatalog/) | Patterns of Enterprise Application Architecture |
+| Refactoring Guru, design patterns catalog | Visual catalog with examples in multiple languages |
+| Martin Fowler, catalog of Patterns of Enterprise Application Architecture | Patterns of Enterprise Application Architecture |
 
 > "Each pattern describes a problem which occurs over and over again in our environment, and then describes the core of the solution to that problem." - Christopher Alexander
 ```
