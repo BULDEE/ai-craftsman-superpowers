@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.28.1] - 2026-12-09
+
 ### Changed
 - The tree the Claude plugin directory reads leaves the cockpit mod out
   (CR-424). The directory accepts a mod only from Verified organizations and
@@ -36,6 +38,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   verdict form. `tests/core/test-challenge-skill.sh` pins the case offline,
   the grader's pattern included. The paid verifying run
   (`--case routing-challenge`) is owed by the maintainer after merge.
+
+### Fixed
+- The factory's Linear queue trusts a person by user id, never by display
+  name (CR-420, #238). A comment reaches `issue.md` as trusted only when its
+  author is the issue's author or the operator, and on Linear that was
+  compared by display name, which a workspace does not keep unique: a member
+  who took the author's or the operator's name had their comments quoted as
+  trusted. `packs/factory/scripts/factorylib/linear_api.py` now reads `id` on
+  `viewer`, `creator` and each comment's `user`, and
+  `packs/factory/connectors/linear-mcp.yml` asks the courier for the Linear
+  user id. A comment with the trusted name and another id is left out
+  (`tests/packs/factory_test.py`). Not verified against a live server: that
+  the Linear MCP tools return the same id as the GraphQL `User.id`.
+- A factory builder no longer hands back a round while its checks still run
+  (CR-423, #244). Job 034 escalated on a provisional `## Blocked` its builder
+  wrote while the suite ran in the background. The builder's contract
+  (`packs/factory/agents/factory-builder.md` and its shipped copy) now runs
+  every verification in the foreground, ends the turn only when `build.md`
+  holds the round's final result, forbids a provisional `STATUS: BLOCKED` or
+  `## Blocked`, and records as "not run" under `## Validation` a command that
+  cannot finish within the longest Bash timeout.
 
 ## [4.28.0] - 2026-12-09
 
