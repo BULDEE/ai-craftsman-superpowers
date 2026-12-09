@@ -1,0 +1,21 @@
+{
+  "version": "4.28.1",
+  "timestamp": "2026-12-09T16:18:53Z",
+  "config": {
+    "strictness": "strict",
+    "stack": "react"
+  },
+  "scope": {
+    "changed_only": true,
+    "base": "04b3d1ea5adc409dfe28cf188108796f37e72cd9",
+    "base_source": "explicit"
+  },
+  "summary": {
+    "files_scanned": 1,
+    "violations": 0,
+    "warnings": 0,
+    "debt": {"markers": 0, "no_trigger": 0, "overdue": 0}
+  },
+  "violations": [
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "task": "t12-product-weight",
+  "repo": "ts",
+  "behavior": false,
+  "arch": true,
+  "blocking": 0,
+  "judge_error": false,
+  "warnings": 0,
+  "changed_files": 3,
+  "test_files": 1,
+  "cost_main": 0.18510980000000002,
+  "turns": 4,
+  "error": false,
+  "cost_verify": 0.031653,
+  "cost": 0.21676280000000003
+}

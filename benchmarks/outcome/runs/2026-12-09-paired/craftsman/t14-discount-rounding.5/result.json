@@ -1,0 +1,16 @@
+{
+  "task": "t14-discount-rounding",
+  "repo": "ts",
+  "behavior": false,
+  "arch": true,
+  "blocking": 0,
+  "judge_error": false,
+  "warnings": 0,
+  "changed_files": 2,
+  "test_files": 1,
+  "cost_main": 0.21034049999999999,
+  "turns": 6,
+  "error": false,
+  "cost_verify": 0.065714,
+  "cost": 0.2760545
+}

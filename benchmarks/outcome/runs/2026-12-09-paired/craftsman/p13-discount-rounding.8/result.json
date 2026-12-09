@@ -1,0 +1,16 @@
+{
+  "task": "p13-discount-rounding",
+  "repo": "php",
+  "behavior": true,
+  "arch": true,
+  "blocking": 0,
+  "judge_error": false,
+  "warnings": 0,
+  "changed_files": 2,
+  "test_files": 1,
+  "cost_main": 0.17150680000000001,
+  "turns": 6,
+  "error": false,
+  "cost_verify": 0.067449,
+  "cost": 0.2389558
+}
