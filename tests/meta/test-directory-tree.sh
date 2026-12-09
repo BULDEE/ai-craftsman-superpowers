@@ -38,9 +38,22 @@ for kept in .claude-plugin/plugin.json .claude-plugin/icon.svg README.md hooks/h
 done
 
 for left_out in bin/craftsman-grok-install ci/adapters ci/templates ci/host_hooks.py \
-    packs/factory/connectors/linear.yml packs/factory/scripts/factorylib/linear_api.py; do
+    packs/factory/connectors/linear.yml packs/factory/scripts/factorylib/linear_api.py mods; do
     [[ ! -e "$TREE/$left_out" ]] && log_pass "the tree leaves out $left_out" || log_fail "still in the tree" "$left_out"
 done
+
+# The cockpit mod stays out (CR-424): the directory accepts a mod only from
+# Verified organizations. Its plugin.json names no file under mods/, and the
+# repository's own still does, so an install from the repository keeps it.
+TREE_KEYS=$(jq -r 'keys | join(" ")' "$TREE/.claude-plugin/plugin.json")
+[[ " $TREE_KEYS " != *" hooks "* && " $TREE_KEYS " != *" types "* ]] \
+    && log_pass "the tree's plugin.json names neither the mod's hooks nor its types" \
+    || log_fail "plugin.json still names the mod" "$TREE_KEYS"
+assert_contains "the repository's plugin.json still names the mod" \
+    "$(jq -r '.hooks // ""' "$ROOT_DIR/.claude-plugin/plugin.json")" "./mods/"
+[[ "$(jq -r '.version' "$TREE/.claude-plugin/plugin.json")" == "$(jq -r '.version' "$ROOT_DIR/.claude-plugin/plugin.json")" ]] \
+    && log_pass "and keeps every other key, the version included" \
+    || log_fail "plugin.json lost its version" "$TREE_KEYS"
 
 # No hook RUNS a package launcher. Only a command position is judged: the
 # start of a line, a command after one of the characters `;&|{`, a backtick,
@@ -165,6 +178,15 @@ _expect_refused "an image in the tree is refused" "$CASE" "image or font the dir
 CASE=$(_seeded no-icon)
 rm -f "$CASE/.claude-plugin/icon.svg"
 _expect_refused "a tree without its icon is refused" "$CASE" "no icon: .claude-plugin/icon.svg"
+
+CASE=$(_seeded mod)
+printf '{ "modules": ["./cockpit/register.tsx"] }\n' > "$CASE/hooks/cockpit.json"
+_expect_refused "a mod is refused" "$CASE" "mod the directory accepts only from Verified organizations: hooks/cockpit.json"
+
+CASE=$(_seeded dangling)
+jq '. + {types: "./mods/cockpit/types/index.d.ts"}' "$TREE/.claude-plugin/plugin.json" > "$CASE/.claude-plugin/plugin.json"
+_expect_refused "a plugin.json naming a path the tree lacks is refused" "$CASE" \
+    "plugin.json names a path the tree does not hold: ./mods/cockpit/types/index.d.ts"
 
 CASE=$(_seeded crowded)
 mkdir -p "$CASE/filler"

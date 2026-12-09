@@ -57,20 +57,9 @@ No hook approves a tool call, and no hook changes a tool call's input. A hook do
 - **The factory (`/craftsman:factory`, only when you run it).** It reads issues and opens pull requests through your own `gh` CLI. For a Linear queue it goes through the Linear tools you connected. The transport that calls Linear with an API key ships with the repository, not with this install.
 - **The pipeline front-end is not in this install.** `craftsman-ci` runs here for local work (the baseline of `/craftsman:setup`, the factory's gate) and sends nothing. Annotating a pull request from a pipeline needs the provider adapters and the pipeline templates, which ship with the repository: a pipeline installs from https://github.com/BULDEE/ai-craftsman-superpowers and posts with the token that pipeline provides (`GITHUB_TOKEN`, `GITLAB_TOKEN`, `BITBUCKET_TOKEN`).
 
-## The cockpit mod
+## No mod in this install
 
-The plugin ships one mod, `mods/cockpit`, which draws a band above the prompt with the session's gate status, and a pane to review the candidate skills the correction learning proposes.
-
-- **It runs one program, and why:** `bin/craftsman-helper` inside this plugin, with arguments it builds from your session (the session id, your project directory). It is the only way the mod reads the gate's status and the candidate skills, which live in the plugin's local SQLite metrics. The helper writes nothing outside your machine and makes no network call.
-- **It reads:** the session id, the working directory, `HOME` to find the session's data directory, and the plugin's own files.
-- **It writes:** when you approve a candidate skill in its pane, the helper writes that skill to `.claude/skills/` in your project. When you reject one, the helper records the rejection in the plugin's local metrics database. Nothing is written without your click.
-- **It sends nothing out.** It has no network call. What it reads stays in the band and the pane it draws.
-- **The hooks it adds, what each does and what it changes:**
-  - `session.start` registers the `/instincts` command. It changes nothing else.
-  - `command.run` on `/instincts` opens the pane of candidate skills. It answers that command only, and no other command passes through it.
-  - `ui.render` draws the band above the prompt and the pane. It adds those two views and leaves every other view as it is.
-  - `classic.PostToolUse` waits for the tool call to finish, then refreshes the band after a write. It returns the call's result unchanged: no input, output, setting, instruction or tool description is altered.
-  - `turn.start` and `turn.complete` count what the gate saw during the turn and show one receipt line after it. Claude's reply is not edited, and no prompt is changed.
+The repository's plugin also ships a mod, the cockpit: a band above the prompt with the session's gate status, and a pane to review candidate skills. This install leaves it out, because the directory accepts a mod only from Verified organizations. The gate, the skills and the correction learning work without it, and candidate skills are reviewed with `/craftsman:metrics`. The cockpit comes with an install from https://github.com/BULDEE/ai-craftsman-superpowers.
 
 ## Options
 

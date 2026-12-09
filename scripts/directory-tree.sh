@@ -20,8 +20,14 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # runs an interpreter on a path it cannot resolve as one that could (CR-422).
 RUNTIME_PATHS=(
     .claude-plugin/plugin.json .claude-plugin/icon.svg
-    hooks skills agents knowledge packs bin mods rules schemas teams ci LICENSE
+    hooks skills agents knowledge packs bin rules schemas teams ci LICENSE
 )
+# The cockpit mod (mods/) stays out (CR-424): the directory accepts a mod only
+# from Verified organizations, and refuses four of its traits besides. The
+# tree's plugin.json drops every key that names a file under mods/ (`hooks`
+# and `types` today), so it names nothing the tree does not hold. The mod
+# ships with an install from the repository.
+MOD_PREFIX="./mods/"
 # What a directory install never runs, left out (CR-419): the pipeline's
 # provider adapters, which read GITLAB_TOKEN and BITBUCKET_TOKEN and reach a
 # pipeline from the repository, the pipeline templates, which install a
@@ -50,6 +56,8 @@ build_tree() {
     [[ -z "$(ls -A "$out")" ]] || { echo "directory-tree: $out is not empty" >&2; exit 2; }
     git -C "$ROOT_DIR" archive "$ref" "${RUNTIME_PATHS[@]}" "${EXCLUDED_PATHS[@]/#/:(exclude)}" | tar -x -C "$out"
     git -C "$ROOT_DIR" show "$ref:$README_SOURCE" > "$out/README.md"
+    git -C "$ROOT_DIR" show "$ref:.claude-plugin/plugin.json" |
+        jq --arg mods "$MOD_PREFIX" 'with_entries(select(.value | tostring | startswith($mods) | not))' > "$out/.claude-plugin/plugin.json"
     check_tree "$out"
 }
 
@@ -89,6 +97,18 @@ asset_findings() {
     return 0
 }
 
+# The tree has its README, holds no mod (a hooks file with a `modules` entry),
+# and its plugin.json names only paths the tree holds (CR-424).
+manifest_findings() {
+    local dir="$1" path
+    [[ -f "$dir/README.md" ]] || echo "no README.md"
+    { grep -rl --include='*.json' '"modules"' "$dir" || true; } | sed "s|^$dir/|mod the directory accepts only from Verified organizations: |"
+    while IFS= read -r path; do
+        [[ -e "$dir/$path" ]] || echo "plugin.json names a path the tree does not hold: $path"
+    done < <(jq -r '.. | strings | select(startswith("./"))' "$dir/.claude-plugin/plugin.json")
+    return 0
+}
+
 tree_findings() {
     local dir="$1" count
     count="$(find "$dir" -type f | wc -l | tr -d ' ')"
@@ -98,7 +118,7 @@ tree_findings() {
     find "$dir" -name '.DS_Store' -o -name 'Thumbs.db' -o -name '__MACOSX' | sed "s|^$dir/|system file: |"
     oversized_text "$dir"
     asset_findings "$dir"
-    [[ -f "$dir/README.md" ]] || echo "no README.md"
+    manifest_findings "$dir"
     return 0
 }
 
