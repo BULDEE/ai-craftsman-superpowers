@@ -1272,11 +1272,13 @@ class BuilderContractTest(unittest.TestCase):
                 self.assert_contract((ROOT / relative).read_text())
 
     def assert_contract(self, contract: str) -> None:
-        missing = [phrase for phrase in self.PHRASES if phrase not in contract]
-        self.assertEqual(missing, [])
-        provisional = [block for block in contract.split('\n\n') if 'provisional' in block]
-        self.assertTrue(provisional)
-        self.assertIn('## Blocked', provisional[0])
+        for phrase in self.PHRASES:
+            self.assertIn(phrase, contract)
+        self.assertIn('## Blocked', self.paragraph_with('provisional', contract))
+
+    @staticmethod
+    def paragraph_with(needle: str, text: str) -> str:
+        return next((block for block in text.split('\n\n') if needle in block), '')
 
 
 if __name__ == '__main__':
