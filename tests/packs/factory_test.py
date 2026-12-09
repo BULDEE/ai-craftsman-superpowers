@@ -496,6 +496,20 @@ class ReviewAndRoundsTest(SandboxCase):
         self.box.factory('step', '1')
         self.assertEqual(self.box.job('1')['stage'], 'needs-human')
 
+    def test_a_builder_that_returns_on_an_earlier_round_is_asked_again_never_judged(self) -> None:
+        self.box.add_issue('1')
+        self.box.to_review('1', {'src/Total.php': GOOD_PHP})
+        self.box.review('1', 'symfony', 'CHANGES high')
+        self.box.factory('step', '1')
+        (self.box.folder('1') / 'build.md').write_text(
+            'STATUS: BLOCKED\nROUND: 1\n\n## Summary\n- the suite is still running\n\n## Blocked\nrewritten when it ends\n')
+        result = self.box.factory('step', '1', '--returned', f'builder-{self.box.job("1")["id"]}')
+        job = self.box.job('1')
+        self.assertIn('previous run ended without its deliverable', result.stdout)
+        self.assertEqual([spawn[2] for spawn in self.spawns(result)], ['craftsman:factory-builder'])
+        self.assertEqual((job['stage'], job['round']), ('build', 2))
+        self.assertFalse((self.box.folder('1') / 'escalation.md').exists())
+
     def test_an_uncommitted_tree_is_sent_back_once(self) -> None:
         self.box.add_issue('1')
         self.box.factory('create', '1')
@@ -1246,6 +1260,25 @@ class TrackerNeutralityTest(unittest.TestCase):
         from factorylib.base import DEFAULTS
         self.assertNotIn('kind', DEFAULTS['queue'])
         self.assertEqual(set(DEFAULTS['queue']) & set(shipped_names()), set())
+
+
+class BuilderContractTest(unittest.TestCase):
+    CONTRACTS = ('packs/factory/agents/factory-builder.md', 'agents/factory-builder.md')
+    PHRASES = ('in the foreground', 'never in the background', 'final result of this round', 'provisional')
+
+    def test_the_builder_runs_its_checks_in_the_foreground_and_never_blocks_provisionally(self) -> None:
+        for relative in self.CONTRACTS:
+            with self.subTest(file=relative):
+                self.assert_contract((ROOT / relative).read_text())
+
+    def assert_contract(self, contract: str) -> None:
+        for phrase in self.PHRASES:
+            self.assertIn(phrase, contract)
+        self.assertIn('## Blocked', self.paragraph_with('provisional', contract))
+
+    @staticmethod
+    def paragraph_with(needle: str, text: str) -> str:
+        return next((block for block in text.split('\n\n') if needle in block), '')
 
 
 if __name__ == '__main__':

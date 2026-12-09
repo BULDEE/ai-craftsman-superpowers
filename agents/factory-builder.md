@@ -92,6 +92,13 @@ It runs what the factory will run: the rules engine on your diff, the
 repository's checks, the protected paths. It must print `GATE: PASS`. Then
 verify every acceptance criterion and record the evidence.
 
+Run every check in the foreground, never in the background:
+`craftsman-factory check` and any test suite you choose to run. Give the Bash
+call a timeout long enough for the command to end. When a command cannot end
+within the longest timeout your Bash tool accepts, do not start it in the
+background: record it under `## Validation` as not run, with the reason. End
+your turn only once build.md holds the final result of this round.
+
 ## Commit
 
 - Commit on the job branch, one commit per distinct piece of work, messages in
@@ -135,6 +142,10 @@ The first two lines are read by a script: `STATUS:` then `ROUND:`, exactly.
 Write `STATUS: BLOCKED` instead when you cannot meet the spec: it contradicts
 itself, it needs a decision only a human can make, a rule refuses what the spec
 requires, or the environment fails. Explain exactly what blocks you under
-`## Blocked`. Never paper over a failure to reach READY.
+`## Blocked`. Never paper over a failure to reach READY. Never write a
+provisional `STATUS: BLOCKED` or `## Blocked` while a command still runs, or
+one that promises a later rewrite: the factory reads it as a real block and
+hands the job to a human. `BLOCKED` means one of the blocks above, or the final
+one the Turn Budget allows.
 
 Reply with one line: the first line of build.md.
