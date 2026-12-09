@@ -47,7 +47,9 @@ outside any repository. `check` and `update` start that walk at each file they
 judge, never at the shell's directory: a hook fired from a checkout on a file
 in a worktree nested inside it keyed that file against the OUTER checkout and
 wrote it into the outer mark (issue 179). A worktree's `.git` is a file, and
-it ends the walk like a directory does. A file outside any repository is
+it ends the walk like a directory does. Whatever chose the anchor (the file's
+repository, cwd, CRAFTSMAN_PROJECT_ROOT or --baseline), a key never crosses a
+`.git` below it into another checkout (CR-429). A file outside any repository is
 still anchored on cwd. A file git ignores in its own
 repository is never born clean: a row for it would land in a tracked mark.
 """
@@ -439,12 +441,26 @@ def _relative(path: Path, anchor=None):
 
     Outside files are never recorded: an absolute path written into a committed
     baseline leaks local directory structure to everyone who clones the
-    repository, and adds entries no teammate can act on.
+    repository, and adds entries no teammate can act on. A file under another
+    checkout nested below the anchor is outside it too (CR-429).
     """
+    base = Path(anchor or project_root())
     try:
-        return str(path.resolve().relative_to(anchor or project_root()))
+        relative = path.resolve().relative_to(base)
     except ValueError:
         return None
+    if _crosses_checkout(base, relative.parts):
+        return None
+    return str(relative)
+
+
+def _crosses_checkout(base: Path, parts: tuple) -> bool:
+    """A `.git` strictly between the anchor and the file: another checkout.
+
+    A worktree, a submodule or a nested clone keys its files against its own
+    mark. The anchor itself and the directories above it are not tested.
+    """
+    return any((base.joinpath(*parts[:depth]) / ".git").exists() for depth in range(1, len(parts)))
 
 
 def _current_entry(file_path: Path, anchor=None):
