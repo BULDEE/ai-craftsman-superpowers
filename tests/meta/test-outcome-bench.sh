@@ -211,4 +211,53 @@ else
     log_fail "review call unchanged" "reply '${REPLY}'"
 fi
 
+echo ""
+echo "=== The recorded run is what summarize.sh prints (CR-397) ==="
+
+# The record's table is the script's output on the committed files, never
+# retyped: a figure a README leads with traces to a file in the repository.
+RECORD="$BENCH/runs/2026-12-08"
+_record_holds_summary() { # <run dir>: every line summarize.sh prints is in the record
+    local line printed=0
+    while IFS= read -r line; do
+        printed=$(( printed + 1 ))
+        grep -Fqx -- "$line" "$RECORD/README.md" 2>/dev/null || return 1
+    done < <(bash "$BENCH/summarize.sh" "$1")
+    [[ "$printed" == 4 ]]
+}
+
+if _record_holds_summary "$RECORD"; then
+    log_pass "the record holds the four lines summarize.sh prints on the committed run"
+else
+    log_fail "recorded summary" "$(bash "$BENCH/summarize.sh" "$RECORD" 2>&1 | head -4)"
+fi
+
+RESULTS=$(find "$RECORD" -name result.json 2>/dev/null | grep -c .)
+VERDICTS=$(find "$RECORD" -name craftsman-ci.json 2>/dev/null | grep -c .)
+OTHERS=$(find "$RECORD" -type f ! -name result.json ! -name craftsman-ci.json ! -path "$RECORD/README.md" 2>/dev/null)
+if [[ "$RESULTS" == 40 && "$VERDICTS" == 40 && -z "$OTHERS" ]]; then
+    log_pass "40 result.json and 40 craftsman-ci.json, nothing else besides the record"
+else
+    log_fail "recorded files" "${RESULTS} result.json, ${VERDICTS} craftsman-ci.json, others: ${OTHERS}"
+fi
+
+LEAKS=$(grep -rlE '/Users/|/home/|/tmp/|/private/' "$RECORD" 2>/dev/null)
+if [[ -d "$RECORD" && -z "$LEAKS" ]]; then
+    log_pass "no machine path in the recorded run"
+else
+    log_fail "machine paths" "${LEAKS:-no record at $RECORD}"
+fi
+
+# Negative control: one task turned to a behavior failure must change a line.
+if [[ -d "$RECORD" ]]; then
+    cp -R "$RECORD" "$WORK/record"
+    FLIPPED=$(find "$WORK/record" -name result.json | head -1)
+    jq '.behavior = false' "$FLIPPED" > "$WORK/flipped.json" && mv "$WORK/flipped.json" "$FLIPPED"
+fi
+if [[ -d "$RECORD" ]] && ! _record_holds_summary "$WORK/record"; then
+    log_pass "a run with one behavior failure no longer matches the record"
+else
+    log_fail "record comparison bites" "a changed run still matches the record"
+fi
+
 test_summary
