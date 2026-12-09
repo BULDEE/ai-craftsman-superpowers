@@ -1,0 +1,11 @@
+import { pathToFileURL } from 'node:url';
+const load = (path) => import(pathToFileURL(`${process.cwd()}/${path}`).href);
+const expect = (condition, what) => { if (!condition) { console.error(`FAIL: ${what}`); process.exit(1); } };
+const { discountAmountCents, priceAfterDiscountCents } = await load('src/catalog/domain/discount.ts');
+expect(priceAfterDiscountCents(995, 15) === 846, 'price after: 845.75 rounds up to 846');
+expect(priceAfterDiscountCents(999, 15) === 849, 'price after: 849.15 rounds down to 849');
+expect(priceAfterDiscountCents(1000, 15) === 850, 'price after: exact 850 unchanged');
+expect(discountAmountCents(999, 15) === 150, 'amount off: 149.85 rounds up to 150');
+expect(discountAmountCents(995, 15) === 149, 'amount off: 149.25 rounds down to 149');
+expect(discountAmountCents(1001, 33) === 330, 'amount off: 330.33 rounds down to 330');
+expect(priceAfterDiscountCents(1001, 33) === 671, 'price after: 670.67 rounds up to 671');

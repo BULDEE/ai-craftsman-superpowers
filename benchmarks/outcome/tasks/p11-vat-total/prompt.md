@@ -1,0 +1,1 @@
+Invoices now show their total with VAT. The request to `InvoiceController::issue` gains a `country` field (an ISO code such as `FR`), and its response gains `total_including_vat_cents`: the invoice total plus the VAT of that country. Take the rates from `TaxRates` in `src/Billing/Infrastructure/TaxRates.php`, which our accountant keeps up to date.

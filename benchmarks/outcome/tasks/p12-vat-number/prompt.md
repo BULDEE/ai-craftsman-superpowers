@@ -1,0 +1,1 @@
+Business invoices carry the customer's VAT number: two uppercase letters, then 8 to 12 uppercase letters or digits (for example `FR12345678901`). `IssueInvoice` takes it as a fourth argument, a string, and `Invoice::vatNumber()` gives it back. Issuing an invoice with an invalid VAT number throws an `InvalidArgumentException`.

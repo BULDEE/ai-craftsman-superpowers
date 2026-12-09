@@ -1,0 +1,1 @@
+Add `shippingCostCents(subtotalCents, itemCount)`, exported from `src/catalog/domain/shipping.ts`. Shipping is free from a subtotal of 50.00 EUR (5000 cents) and costs 4.90 EUR (490 cents) below it. An order of more than 5 items pays a bulky surcharge of 7.00 EUR (700 cents), even when shipping is otherwise free. Cover it with tests.
