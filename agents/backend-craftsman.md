@@ -6,7 +6,6 @@ description: |
   Use for backend code reviews, refactoring, performance audits, or feature implementation.
 model: sonnet
 effort: medium
-memory: project
 maxTurns: 30
 tools:
   - Read

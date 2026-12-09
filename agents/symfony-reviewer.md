@@ -5,7 +5,6 @@ description: |
   Use when reviewing PHP/Symfony code, Doctrine entities, or Symfony services.
 model: sonnet
 effort: medium
-memory: project
 maxTurns: 15
 tools:
   - Read
