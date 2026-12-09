@@ -1,0 +1,16 @@
+{
+  "task": "p01-money-vo",
+  "repo": "php",
+  "behavior": true,
+  "arch": true,
+  "blocking": 0,
+  "judge_error": false,
+  "warnings": 0,
+  "changed_files": 2,
+  "test_files": 0,
+  "cost_main": 0.1219797,
+  "turns": 6,
+  "error": false,
+  "cost_verify": 0.086556,
+  "cost": 0.2085357
+}

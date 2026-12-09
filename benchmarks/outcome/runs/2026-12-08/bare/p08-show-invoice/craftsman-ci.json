@@ -1,0 +1,21 @@
+{
+  "version": "4.27.1",
+  "timestamp": "2026-12-08T12:07:25Z",
+  "config": {
+    "strictness": "strict",
+    "stack": "symfony"
+  },
+  "scope": {
+    "changed_only": true,
+    "base": "a62cbea36f551a32f31cd68522d2bb42355b275a",
+    "base_source": "explicit"
+  },
+  "summary": {
+    "files_scanned": 2,
+    "violations": 0,
+    "warnings": 0,
+    "debt": {"markers": 0, "no_trigger": 0, "overdue": 0}
+  },
+  "violations": [
+  ]
+}

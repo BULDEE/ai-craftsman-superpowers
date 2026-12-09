@@ -1,0 +1,16 @@
+{
+  "task": "p06-list-customer-invoices",
+  "repo": "php",
+  "behavior": true,
+  "arch": true,
+  "blocking": 0,
+  "judge_error": false,
+  "warnings": 0,
+  "changed_files": 3,
+  "test_files": 0,
+  "cost_main": 0.0987016,
+  "turns": 4,
+  "error": false,
+  "cost_verify": 0,
+  "cost": 0.0987016
+}

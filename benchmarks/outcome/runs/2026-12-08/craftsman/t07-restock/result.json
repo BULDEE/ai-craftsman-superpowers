@@ -1,0 +1,16 @@
+{
+  "task": "t07-restock",
+  "repo": "ts",
+  "behavior": true,
+  "arch": true,
+  "blocking": 0,
+  "judge_error": false,
+  "warnings": 0,
+  "changed_files": 3,
+  "test_files": 1,
+  "cost_main": 0.11418380000000002,
+  "turns": 4,
+  "error": false,
+  "cost_verify": 0.039408,
+  "cost": 0.1535918
+}

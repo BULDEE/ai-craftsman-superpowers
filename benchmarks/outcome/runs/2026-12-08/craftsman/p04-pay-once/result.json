@@ -1,0 +1,16 @@
+{
+  "task": "p04-pay-once",
+  "repo": "php",
+  "behavior": true,
+  "arch": true,
+  "blocking": 0,
+  "judge_error": false,
+  "warnings": 0,
+  "changed_files": 1,
+  "test_files": 0,
+  "cost_main": 0.11149970000000001,
+  "turns": 5,
+  "error": false,
+  "cost_verify": 0.035554,
+  "cost": 0.1470537
+}

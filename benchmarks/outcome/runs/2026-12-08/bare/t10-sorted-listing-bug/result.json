@@ -1,0 +1,16 @@
+{
+  "task": "t10-sorted-listing-bug",
+  "repo": "ts",
+  "behavior": true,
+  "arch": true,
+  "blocking": 0,
+  "judge_error": false,
+  "warnings": 0,
+  "changed_files": 2,
+  "test_files": 0,
+  "cost_main": 0.09038260000000001,
+  "turns": 4,
+  "error": false,
+  "cost_verify": 0,
+  "cost": 0.09038260000000001
+}

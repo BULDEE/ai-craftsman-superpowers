@@ -1,0 +1,16 @@
+{
+  "task": "p10-total-quantity-bug",
+  "repo": "php",
+  "behavior": true,
+  "arch": true,
+  "blocking": 0,
+  "judge_error": false,
+  "warnings": 0,
+  "changed_files": 2,
+  "test_files": 0,
+  "cost_main": 0.1426449,
+  "turns": 9,
+  "error": false,
+  "cost_verify": 0.055066,
+  "cost": 0.1977109
+}
