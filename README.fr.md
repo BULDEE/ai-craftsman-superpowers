@@ -211,9 +211,9 @@ Sur tous les hôtes, le garde-fou juge les outils d'écriture de l'hôte. Un
 fichier écrit par une commande shell que lance le modèle (`printf > file`,
 `sed -i`, un script) n'est pas contrôlé avant le disque : la CI
 (`ci/craftsman-ci.sh`) le rattrape. Le hook pre-push ne lit aucun fichier et
-se contente d'avertir quand la session n'a jamais été vérifiée ; seul Hermes
+se contente d'avertir quand la session n'a jamais été vérifiée. Seul Hermes
 refuse un push tant qu'une conclusion n'est pas passée sur l'arbre publié. GitHub Copilot
-a un adaptateur pour son contrat de hooks documenté ; aucune surface Copilot
+a un adaptateur pour son contrat de hooks documenté. Aucune surface Copilot
 n'est encore qualifiée, donc pas de badge.
 
 ## Commandes
@@ -234,7 +234,7 @@ Laravel, Slim ou du PHP sans framework, et les règles de couches lisent votre
 namespace racine dans `composer.json` et ne se déclenchent que là où une couche
 Domain ou Application existe. La profondeur Symfony (Doctrine, API Platform,
 Messenger) s'ajoute par-dessus, en connaissances, en relecteurs et en
-templates. Deux comportements de règle connaissent Doctrine ; la [FAQ](FAQ.md)
+templates. Deux comportements de règle connaissent Doctrine. La [FAQ](FAQ.md)
 les nomme.
 
 ## Pour aller plus loin
