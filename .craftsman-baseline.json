@@ -65,7 +65,7 @@
 {"complexity":0,"ignores":0,"instrument":3,"max_fn_lines":1,"path":"benchmarks/outcome/tasks/p11-vat-total/solution/src/Billing/Domain/VatRates.php"},
 {"complexity":0,"ignores":0,"instrument":3,"max_fn_lines":4,"path":"benchmarks/outcome/tasks/p11-vat-total/solution/src/Billing/Infrastructure/AccountantVatRates.php"},
 {"complexity":0,"ignores":0,"instrument":3,"max_fn_lines":9,"path":"benchmarks/outcome/tasks/p11-vat-total/solution/src/Billing/Presentation/InvoiceController.php"},
-{"complexity":1,"ignores":0,"instrument":3,"max_fn_lines":1,"path":"benchmarks/outcome/tasks/p12-vat-number/check.php"},
+{"complexity":8,"ignores":0,"instrument":3,"max_fn_lines":14,"path":"benchmarks/outcome/tasks/p12-vat-number/check.php","reason":"CR-428: the check reads by reflection the App\\Billing\\Domain type Invoice holds and calls that type's public entry points, one small function per rule (p11-vat-total/check.php holds 5 and 14)"},
 {"complexity":1,"ignores":0,"instrument":3,"max_fn_lines":9,"path":"benchmarks/outcome/tasks/p12-vat-number/known-bad/src/Billing/Application/IssueInvoice.php"},
 {"complexity":1,"ignores":0,"instrument":3,"max_fn_lines":8,"path":"benchmarks/outcome/tasks/p12-vat-number/known-bad/src/Billing/Domain/Invoice.php"},
 {"complexity":1,"ignores":0,"instrument":3,"max_fn_lines":9,"path":"benchmarks/outcome/tasks/p12-vat-number/solution/src/Billing/Application/IssueInvoice.php"},

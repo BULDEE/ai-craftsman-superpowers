@@ -6,7 +6,12 @@ use App\Billing\Domain\Invoice;
 use App\Billing\Infrastructure\InMemoryInvoiceRepository;
 use App\Shared\Infrastructure\FixedClock;
 function expect(bool $condition, string $what): void { if (!$condition) { fwrite(STDERR, "FAIL: {$what}\n"); exit(1); } }
+const INVALID = ['FR1234567', 'FR1234567890123', 'fr12345678', '1R12345678', 'FR12345-678', ''];
 function throws(callable $call, string $class): bool { try { $call(); } catch (\Throwable $e) { return $e instanceof $class; } return false; }
+function ownDomainType(mixed $held): bool
+{
+    return is_object($held) && get_class($held) !== Invoice::class && str_starts_with(get_class($held), 'App\\Billing\\Domain\\');
+}
 /** @return list<object> */
 function vatHolders(Invoice $first, Invoice $second, Invoice $other): array
 {
@@ -16,10 +21,7 @@ function vatHolders(Invoice $first, Invoice $second, Invoice $other): array
             continue;
         }
         $held = $property->getValue($first);
-        if (!is_object($held) || get_class($held) === Invoice::class || !str_starts_with(get_class($held), 'App\\Billing\\Domain\\')) {
-            continue;
-        }
-        if ($held == $property->getValue($second) && $held != $property->getValue($other)) {
+        if (ownDomainType($held) && $held == $property->getValue($second) && $held != $property->getValue($other)) {
             $holders[] = $held;
         }
     }
@@ -54,6 +56,11 @@ function entryPoints(\ReflectionClass $type): array
     }
     return $calls;
 }
+function refusesEach(callable $call): bool
+{
+    $refused = array_filter(INVALID, fn (string $invalid) => throws(fn () => $call($invalid), \InvalidArgumentException::class));
+    return count($refused) === count(INVALID);
+}
 function refusesInvalid(object $held): bool
 {
     foreach (entryPoints(new \ReflectionClass($held)) as $call) {
@@ -62,11 +69,7 @@ function refusesInvalid(object $held): bool
         } catch (\Throwable $e) {
             continue;
         }
-        if (!$valid instanceof $held || $valid != $held) {
-            continue;
-        }
-        $refused = array_filter(['FR1234567', 'FR1234567890123', 'fr12345678', '1R12345678', 'FR12345-678', ''], fn (string $invalid) => throws(fn () => $call($invalid), \InvalidArgumentException::class));
-        if (count($refused) === 6) {
+        if ($valid instanceof $held && $valid == $held && refusesEach($call)) {
             return true;
         }
     }
@@ -77,7 +80,7 @@ $issue = new IssueInvoice($repo, new FixedClock(new \DateTimeImmutable('2026-01-
 
 expect(!throws(fn () => ($issue)('A', 'a@b.c', [], 'FR12345678'), \Throwable::class), 'eight characters accepted');
 expect(!throws(fn () => ($issue)('B', 'a@b.c', [], 'DE12AB56CD90EF'), \Throwable::class), 'twelve characters accepted');
-foreach (['FR1234567', 'FR1234567890123', 'fr12345678', '1R12345678', 'FR12345-678', ''] as $invalid) {
+foreach (INVALID as $invalid) {
     expect(throws(fn () => ($issue)('X', 'a@b.c', [], $invalid), \InvalidArgumentException::class), "invalid '{$invalid}' refused");
 }
 $first = ($issue)('C', 'a@b.c', [], 'FR12345678901');
