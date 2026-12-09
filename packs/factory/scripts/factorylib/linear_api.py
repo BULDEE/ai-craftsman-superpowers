@@ -19,7 +19,7 @@ LINEAR_URL = 'https://api.linear.app/graphql'
 
 
 def _linear_comment(row: dict) -> dict:
-    return {'author': (row.get('user') or {}).get('name', ''), 'body': row.get('body') or '',
+    return {'author': (row.get('user') or {}).get('id', ''), 'body': row.get('body') or '',
             'created': row.get('createdAt', '')}
 
 
@@ -50,7 +50,7 @@ class LinearQueue(ConnectedQueue):
         return answer.get('data') or {}
 
     def operator(self) -> str:
-        return (self._query('query { viewer { name } }', {}).get('viewer') or {}).get('name', '')
+        return (self._query('query { viewer { id } }', {}).get('viewer') or {}).get('id', '')
 
     def list_open(self, label: str) -> list[dict]:
         issue_filter = {'labels': {'name': {'eq': label}}, 'state': {'type': {'nin': ['completed', 'canceled']}}}
@@ -63,8 +63,8 @@ class LinearQueue(ConnectedQueue):
     def _node(self, ref: str) -> dict:
         data = self._query(
             'query($id: String!) { issue(id: $id) { id identifier title description url '
-            'state { type } creator { name } labels { nodes { id name } } '
-            'comments { nodes { body createdAt user { name } } } } }', {'id': ref})
+            'state { type } creator { id } labels { nodes { id name } } '
+            'comments { nodes { body createdAt user { id } } } } }', {'id': ref})
         if not data.get('issue'):
             raise Refused(f'Linear has no issue {ref}')
         return data['issue']
@@ -74,7 +74,7 @@ class LinearQueue(ConnectedQueue):
         closed = (node.get('state') or {}).get('type') in ('completed', 'canceled')
         return {
             'ref': node['identifier'], 'title': node['title'], 'body': node.get('description') or '',
-            'author': (node.get('creator') or {}).get('name', ''), 'url': node.get('url', ''),
+            'author': (node.get('creator') or {}).get('id', ''), 'url': node.get('url', ''),
             'state': 'closed' if closed else 'open',
             'labels': [label['name'] for label in node['labels']['nodes']],
             'comments': [_linear_comment(comment) for comment in node['comments']['nodes']],

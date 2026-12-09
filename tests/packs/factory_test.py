@@ -812,15 +812,24 @@ class MarkerParityTest(unittest.TestCase):
         return {int(line.split(':', 1)[0]) for line in result.stdout.splitlines()}
 
 
-def linear_comment(author: str, body: str) -> dict:
-    return {'body': body, 'createdAt': '2026-01-01T00:00:00Z', 'user': {'name': author}}
+LINEAR_ALICE = '3f1c9a52-6b0e-4d8a-9c21-7e5b4f0a1d11'
+LINEAR_MALLORY = '8d2e7b14-0c5f-4a93-b6e8-2f9d1c3a5e22'
+LINEAR_OPERATOR = 'a7b6c5d4-e3f2-4a1b-9c8d-7e6f5a4b3c33'
+LINEAR_IMPOSTOR = 'c0ffee00-1234-4abc-8def-0123456789ab'
+PERSON_NAME_SELECTED = re.compile(r'\b(viewer|creator|user)\s*\{[^}]*\bname\b')
+
+
+def linear_comment(user_id: str, name: str, body: str) -> dict:
+    return {'body': body, 'createdAt': '2026-01-01T00:00:00Z', 'user': {'id': user_id, 'name': name}}
 
 
 def linear_issue() -> dict:
     return {'id': 'uuid-1', 'identifier': 'LIN-1', 'title': 'Add a total', 'description': 'Please.',
-            'url': 'https://example.invalid/LIN-1', 'state': {'type': 'started'}, 'creator': {'name': 'Alice'},
+            'url': 'https://example.invalid/LIN-1', 'state': {'type': 'started'},
+            'creator': {'id': LINEAR_ALICE, 'name': 'Alice'},
             'labels': {'nodes': [{'id': 'label-factory', 'name': 'factory'}]},
-            'comments': {'nodes': [linear_comment('Alice', 'euros'), linear_comment('Mallory', INJECTION)]}}
+            'comments': {'nodes': [linear_comment(LINEAR_ALICE, 'Alice', 'euros'),
+                                   linear_comment(LINEAR_MALLORY, 'Mallory', INJECTION)]}}
 
 
 class LinearHandler(BaseHTTPRequestHandler):
@@ -843,7 +852,7 @@ class LinearHandler(BaseHTTPRequestHandler):
         if 'issues(' in query:
             return {'issues': {'nodes': self.listed(variables['filter'])}}
         if 'viewer' in query:
-            return {'viewer': {'name': 'Operator'}}
+            return {'viewer': {'id': LINEAR_OPERATOR, 'name': 'Operator'}}
         self.mutate(query, variables)
         return {'issue': LinearHandler.issue, 'commentCreate': {'success': True},
                 'issueAddLabel': {'success': True}, 'issueRemoveLabel': {'success': True}}
@@ -856,7 +865,8 @@ class LinearHandler(BaseHTTPRequestHandler):
                 change(variables)
 
     def commented(self, variables: dict) -> None:
-        LinearHandler.issue['comments']['nodes'].append(linear_comment('Operator', variables['input']['body']))
+        LinearHandler.issue['comments']['nodes'].append(
+            linear_comment(LINEAR_OPERATOR, 'Operator', variables['input']['body']))
 
     def labelled(self, variables: dict) -> None:
         name = variables['label'].replace('label-', '', 1)
@@ -908,7 +918,7 @@ class LinearTest(unittest.TestCase):
         self.assertEqual(queue.list_open('factory'), [{'ref': 'LIN-1', 'title': 'Add a total'}])
         issue = queue.fetch('LIN-1')
         self.assertEqual((issue['ref'], issue['author'], issue['state'], issue['labels']),
-                         ('LIN-1', 'Alice', 'open', ['factory']))
+                         ('LIN-1', LINEAR_ALICE, 'open', ['factory']))
         self.assertEqual(issue['comments'][0]['body'], 'euros')
         queue.comment('LIN-1', 'hello')
         queue.remove_label('LIN-1', 'factory')
@@ -933,7 +943,8 @@ class LinearTest(unittest.TestCase):
         inbox = self.repo / '.craftsman-factory' / 'inbox'
         inbox.mkdir(parents=True)
         (inbox / 'queue.json').write_text(json.dumps([{'ref': 'LIN-1', 'title': 'Add a total'}]))
-        (inbox / 'LIN-1.json').write_text(json.dumps({'title': 'Add a total', 'body': 'Please.', 'author': 'Alice'}))
+        (inbox / 'LIN-1.json').write_text(json.dumps({'title': 'Add a total', 'body': 'Please.',
+                                                       'author': LINEAR_ALICE}))
         self.assertEqual(queue.list_open('factory')[0]['ref'], 'LIN-1')
         self.assertEqual(queue.fetch('LIN-1')['state'], 'open')
         queue.comment('LIN-1', 'hello')
@@ -942,6 +953,45 @@ class LinearTest(unittest.TestCase):
         self.assertEqual(queue.closing_line('LIN-1'), 'Fixes LIN-1')
         actions = [json.loads(line) for line in (inbox.parent / 'outbox.jsonl').read_text().splitlines()]
         self.assertEqual([action['action'] for action in actions], ['comment', 'add_label'])
+
+    def test_the_api_operator_is_the_viewer_id(self) -> None:
+        queue = build_queue(self.repo, {'kind': 'linear', 'linear': {'team': 'ENG'}})
+        self.assertEqual(queue.operator(), LINEAR_OPERATOR)
+
+    def test_an_api_comment_named_like_the_operator_is_not_trusted(self) -> None:
+        rendered = self.render_with_impostor('Operator', 'impostor speaking as the operator')
+        self.assertNotIn('impostor speaking as the operator', rendered)
+        self.assertIn('euros', rendered)
+
+    def test_an_api_comment_named_like_the_author_is_not_trusted(self) -> None:
+        rendered = self.render_with_impostor('Alice', 'impostor speaking as the author')
+        self.assertNotIn('impostor speaking as the author', rendered)
+        self.assertIn('euros', rendered)
+
+    def test_the_api_queue_selects_no_display_name_for_a_person(self) -> None:
+        queue = build_queue(self.repo, {'kind': 'linear', 'linear': {'team': 'ENG'}})
+        queue.operator()
+        queue.fetch('LIN-1')
+        selected = [call['query'] for call in LinearHandler.calls if PERSON_NAME_SELECTED.search(call['query'])]
+        self.assertEqual(selected, [])
+
+    def test_a_courier_comment_named_like_the_operator_is_not_trusted(self) -> None:
+        from factorylib.adapters import render_issue
+        shutil.copytree(str(COURIER_FIXTURES / 'linear-mcp'), str(self.repo / '.craftsman-factory' / 'inbox'))
+        queue = build_queue(self.repo, {'kind': 'linear', 'linear': {'transport': 'mcp', 'team': 'ENG'}})
+        issue = queue.fetch('LIN-1')
+        self.assertEqual(issue['author'], LINEAR_ALICE)
+        issue['comments'].append({'author': 'Operator', 'body': 'impostor speaking as the operator',
+                                  'created': '2026-01-03T00:00:00Z'})
+        rendered = render_issue(issue, queue.operator())
+        self.assertNotIn('impostor speaking as the operator', rendered)
+        self.assertIn('euros', rendered)
+
+    def render_with_impostor(self, name: str, body: str) -> str:
+        from factorylib.adapters import render_issue
+        LinearHandler.issue['comments']['nodes'].append(linear_comment(LINEAR_IMPOSTOR, name, body))
+        queue = build_queue(self.repo, {'kind': 'linear', 'linear': {'team': 'ENG'}})
+        return render_issue(queue.fetch('LIN-1'), queue.operator())
 
 
 SHIPPED_CONNECTORS = ROOT / 'packs' / 'factory' / 'connectors'
@@ -1233,6 +1283,14 @@ class CourierCommandTest(SandboxCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('Mission: issue FAC-1', result.stdout)
         self.assertIn('accountId', result.stdout)
+
+    def test_the_linear_courier_writes_identities_as_user_ids(self) -> None:
+        self.box.configure({'queue': {'kind': 'linear', 'linear': {'transport': 'mcp', 'team': 'ENG'}}})
+        result = self.box.factory('courier', 'issue', 'LIN-1')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(result.stdout.splitlines()), 1)
+        for expected in ('Mission: issue LIN-1', 'user id', 'never a display name'):
+            self.assertIn(expected, result.stdout)
 
     def test_an_empty_courier_inbox_names_the_command_that_fills_it(self) -> None:
         from factorylib.base import Refused
