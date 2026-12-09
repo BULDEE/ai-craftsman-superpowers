@@ -8,6 +8,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- The tree the Claude plugin directory reads leaves the cockpit mod out
+  (CR-424). The directory accepts a mod only from Verified organizations and
+  refused four of its traits besides: measured on the `directory` branch, the
+  validation went from 13 blocking findings and 8 refusals to 12 and 4.
+  `scripts/directory-tree.sh` drops `mods/` and writes the tree's
+  `plugin.json` without the keys that name a file under it (`hooks`,
+  `types`), and `check` now refuses a tree that holds a mod (a JSON file with
+  a `modules` entry) or whose `plugin.json` names a path the tree lacks. The
+  repository's own `plugin.json` is unchanged, so an install from the
+  repository keeps the cockpit. `docs/directory/README.md` says what that
+  install leaves out and where the cockpit comes from.
 - The `routing-challenge` eval judges inline code, not a guess (CR-421,
   #240). Its prompt asked for a merge verdict on a branch its sandbox never
   held, so an honest "show me the code" scored 0 and a guessed verdict passed.
