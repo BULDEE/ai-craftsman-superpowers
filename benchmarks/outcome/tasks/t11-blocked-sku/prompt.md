@@ -1,0 +1,1 @@
+Our supplier blocks some skus, listed in `src/catalog/infrastructure/blocked-skus.ts`. Creating a product with a blocked sku through the handler that `createProductHandler(products)` returns must answer 400 with the body `{ error: 'blocked sku' }`, and the product is not saved. Other skus behave as today.

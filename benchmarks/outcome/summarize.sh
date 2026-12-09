@@ -18,3 +18,19 @@ for arm_dir in "$OUT"/*/; do
         "| \($arm) | \(length) | \(map(select(.behavior)) | length) | \(map(select(.arch)) | length) | \(map(select(.behavior and .arch)) | length) | \(map(.blocking // 0) | add) | \(map(select((.blocking // 0) > 0)) | length) | \(map(.warnings // 0) | add) | \(map(select(.blocking == null)) | length) | \(map(select((.test_files // 0) > 0)) | length) | \(map(.cost) | add | . * 100 | round / 100) | \(map(.turns) | add) |"
         end'
 done
+
+# Repeated runs (run.sh --runs) get one row per arm and task, grouped by the
+# task each result names. One run per task prints nothing more.
+_runs_by_task() {
+    local arm_dir
+    for arm_dir in "$OUT"/*/; do
+        cat "$arm_dir"*/result.json 2>/dev/null | jq -c --arg arm "$(basename "$arm_dir")" '{arm: $arm, task, behavior, arch}'
+    done
+}
+
+_runs_by_task | jq -rs '
+    group_by([.arm, .task]) | if any(length >= 2) then
+        "", "| Arm | Task | Runs | Behavior pass | Arch pass | Both pass |",
+        "|-----|------|------|---------------|-----------|-----------|",
+        (.[] | "| \(.[0].arm) | \(.[0].task) | \(length) | \(map(select(.behavior)) | length) | \(map(select(.arch)) | length) | \(map(select(.behavior and .arch)) | length) |")
+    else empty end'

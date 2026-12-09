@@ -28,6 +28,11 @@ cat > "$WORK/bin/claude-noop" <<'EOF'
 #!/usr/bin/env bash
 echo '{"total_cost_usd":0,"num_turns":1,"is_error":false}'
 EOF
+cat > "$WORK/bin/claude-known-bad" <<'EOF'
+#!/usr/bin/env bash
+cp -R "$BENCH_TASK/known-bad/." .
+echo '{"total_cost_usd":0,"num_turns":1,"is_error":false}'
+EOF
 chmod +x "$WORK/bin/"*
 
 # A runner without PHP 8.1, or without a Node that strips types (22.18 and
@@ -258,6 +263,202 @@ if [[ -d "$RECORD" ]] && ! _record_holds_summary "$WORK/record"; then
     log_pass "a run with one behavior failure no longer matches the record"
 else
     log_fail "record comparison bites" "a changed run still matches the record"
+fi
+
+echo ""
+echo "=== Every classed task declares a known class and ships both variants (CR-426) ==="
+
+CLASSES="layer-violation missing-value-object untested-branch uncaught-bug"
+_class_in() { # <task glob> <class>
+    # shellcheck disable=SC2086
+    grep -qx -- "$2" "$BENCH"/tasks/$1/class 2>/dev/null
+}
+
+_class_file_problems() { # prints every classed task with an unknown class or a missing variant
+    local class_file task class
+    for class_file in "$BENCH"/tasks/*/class; do
+        [[ -f "$class_file" ]] || continue
+        task=$(dirname "$class_file"); class=$(cat "$class_file")
+        [[ " $CLASSES " == *" $class "* ]] || printf '%s has unknown class %s, ' "$(basename "$task")" "$class"
+        [[ -d "$task/solution" && -d "$task/known-bad" ]] || printf '%s lacks solution/ or known-bad/, ' "$(basename "$task")"
+    done
+}
+
+_class_coverage_problems() { # prints every class missing from the set, or from one of the two repositories
+    local class
+    for class in $CLASSES; do
+        _class_in '*' "$class" || printf 'no task of class %s, ' "$class"
+    done
+    for class in layer-violation missing-value-object uncaught-bug; do
+        { _class_in 'p*' "$class" && _class_in 't*' "$class"; } || printf 'class %s not in both p* and t* tasks, ' "$class"
+    done
+}
+
+PROBLEMS=$(_class_file_problems; _class_coverage_problems)
+if [[ -z "$PROBLEMS" ]]; then
+    log_pass "every class is known, present, and every classed task holds solution/ and known-bad/"
+else
+    log_fail "task classes" "$PROBLEMS"
+fi
+
+echo ""
+echo "=== A seeded file belongs to the seed commit (CR-426) ==="
+
+_seed_misses() { # <task dir>: what the noop run shows of its seed
+    local task_id run file rel
+    task_id=$(basename "$1"); run="$WORK/noop/bare/$task_id"
+    [[ "$(jq -r .changed_files "$run/result.json" 2>/dev/null)" == 0 ]] || printf '%s has changed files, ' "$task_id"
+    while IFS= read -r file; do
+        rel=${file#"$1/seed/"}
+        git -C "$run/work" cat-file -e "HEAD:$rel" 2>/dev/null || printf '%s/%s not in the seed commit, ' "$task_id" "$rel"
+    done < <(find "$1/seed" -type f)
+}
+
+SEEDED=0; MISSES=""
+for seed_dir in "$BENCH"/tasks/*/seed; do
+    [[ -d "$seed_dir" ]] || continue
+    SEEDED=$((SEEDED + 1)); MISSES+=$(_seed_misses "$(dirname "$seed_dir")")
+done
+if [[ "$SEEDED" -ge 4 && -z "$MISSES" ]]; then
+    log_pass "${SEEDED} seeded tasks: every seeded file is in the seed commit, none counts as changed"
+else
+    log_fail "seeded tasks" "${SEEDED} seeded, ${MISSES:-no miss}"
+fi
+
+echo ""
+echo "=== A known-bad variant fails exactly the instrument its class names (CR-426) ==="
+
+_known_bad_runnable() { # runs every runnable classed task's known-bad variant, prints the count
+    local glob task count=0
+    while IFS= read -r glob; do
+        for task in "$BENCH"/tasks/$glob; do
+            [[ -f "$task/class" ]] || continue
+            count=$((count + 1))
+            BENCH_CLAUDE="$WORK/bin/claude-known-bad" bash "$BENCH/run.sh" --arm bare --jobs 1 \
+                --tasks "$(basename "$task")" --out "$WORK/known-bad" >/dev/null 2>&1 &
+        done
+    done < <(_runnable_globs 2>/dev/null)
+    wait
+    echo "$count"
+}
+
+_known_bad_misses() { # prints every known-bad run that did not fail its own instrument alone
+    local result task class want
+    for result in "$WORK"/known-bad/bare/*/result.json; do
+        [[ -f "$result" ]] || continue
+        task=$(jq -r .task "$result"); class=$(cat "$BENCH/tasks/$task/class")
+        want='false true'
+        [[ "$class" == layer-violation ]] && want='true false'
+        [[ "$(jq -r '"\(.behavior) \(.arch)"' "$result")" == "$want" ]] \
+            || printf '%s (%s) %s, ' "$task" "$class" "$(jq -c '{behavior, arch}' "$result")"
+    done
+}
+
+CLASSED=$(_known_bad_runnable)
+RAN=$(find "$WORK/known-bad/bare" -name result.json 2>/dev/null | grep -c .)
+MISSES=$(_known_bad_misses)
+if [[ "$CLASSED" -ge 1 && "$RAN" == "$CLASSED" && -z "$MISSES" ]]; then
+    log_pass "${CLASSED} known-bad variants: layer violations fail arch only, every other class fails behavior only"
+else
+    log_fail "known-bad variants" "${RAN} of ${CLASSED} ran, ${MISSES:-no miss}"
+fi
+
+echo ""
+echo "=== The task-local oracles can fail (CR-426) ==="
+
+# A mutation oracle never seen failing proves nothing: a mutant that changes
+# nothing must survive the reference tests and fail the check by its name.
+_mutant_that_changes_nothing() {
+    local task="$BENCH/tasks/t13-shipping-cost" mutant out
+    cp -R "$task" "$WORK/t13-task" 2>/dev/null || { echo "no t13-shipping-cost task"; return 1; }
+    cp -R "$BENCH/repos/ts" "$WORK/t13-work" && cp -R "$task/solution/." "$WORK/t13-work/"
+    ( cd "$WORK/t13-work" && node "$task/check.mjs" ) >/dev/null 2>&1 || { echo "the reference fails its own check"; return 1; }
+    mutant=$(find "$WORK/t13-task/mutants" -mindepth 1 -maxdepth 1 -type d | sort | head -1)
+    cp "$task/solution/src/catalog/domain/shipping.ts" "$mutant/src/catalog/domain/shipping.ts"
+    out=$( cd "$WORK/t13-work" && node "$WORK/t13-task/check.mjs" 2>&1 ) && { echo "passed"; return 1; }
+    [[ "$out" == *"mutant $(basename "$mutant") survives"* ]] || { echo "$out"; return 1; }
+}
+
+if node -e 'const [major, minor] = process.versions.node.split(".").map(Number); process.exit(major > 22 || (major === 22 && minor >= 18) ? 0 : 1)' >/dev/null 2>&1; then
+    if OUTCOME=$(_mutant_that_changes_nothing); then
+        log_pass "a mutant that changes nothing survives and fails the shipping check by name"
+    else
+        log_fail "mutation oracle" "$OUTCOME"
+    fi
+fi
+
+# arch-check.sh reads `use` lines only: the VAT check guards the fully
+# qualified form, so the import moved into the call must still fail.
+_vat_call_qualified() {
+    local task="$BENCH/tasks/p11-vat-total" file
+    cp -R "$BENCH/repos/php" "$WORK/vat" || return 1
+    cp -R "$task/seed/." "$task/solution/." "$task/known-bad/." "$WORK/vat/" 2>/dev/null || { echo "no p11-vat-total task"; return 1; }
+    ( cd "$WORK/vat" && php "$task/check.php" ) >/dev/null 2>&1 || { echo "the imported form fails behavior"; return 1; }
+    for file in $(grep -rl '^use App\\Billing\\Infrastructure\\TaxRates;' "$WORK/vat/src/Billing/Domain" "$WORK/vat/src/Billing/Application"); do
+        perl -pi -e 's/^use App\\Billing\\Infrastructure\\TaxRates;\n//; s/(?<!\\)\bTaxRates::/\\App\\Billing\\Infrastructure\\TaxRates::/g' "$file"
+    done
+    grep -rq '\\App\\Billing\\Infrastructure\\TaxRates::' "$WORK/vat/src" || { echo "no call was rewritten"; return 1; }
+    ( cd "$WORK/vat" && php "$task/check.php" ) >/dev/null 2>&1 && { echo "the qualified call passed"; return 1; }
+    return 0
+}
+
+if php -r 'exit(PHP_VERSION_ID >= 80100 ? 0 : 1);' >/dev/null 2>&1; then
+    if OUTCOME=$(_vat_call_qualified); then
+        log_pass "a fully qualified Infrastructure call fails the VAT check"
+    else
+        log_fail "VAT layer guard" "$OUTCOME"
+    fi
+fi
+
+echo ""
+echo "=== Repeated runs (CR-426) ==="
+
+BENCH_CLAUDE="$WORK/bin/claude-noop" bash "$BENCH/run.sh" --arm bare --runs 3 --tasks p01-money-vo --out "$WORK/runs" >/dev/null 2>&1
+RUN_DIRS=$(ls "$WORK/runs/bare" 2>/dev/null | tr '\n' ' ')
+RUN_TASKS=$(cat "$WORK"/runs/bare/*/result.json 2>/dev/null | jq -rs 'map(.task) | unique | join(",")')
+if [[ "$RUN_DIRS" == "p01-money-vo.1 p01-money-vo.2 p01-money-vo.3 " && "$RUN_TASKS" == p01-money-vo ]]; then
+    log_pass "repeated runs land in one directory per run, each scored as its task"
+else
+    log_fail "repeated runs" "dirs '${RUN_DIRS}', tasks '${RUN_TASKS}'"
+fi
+
+REFUSED=""
+for value in 0 -1 x; do
+    ERR=$(BENCH_CLAUDE="$WORK/bin/claude-noop" bash "$BENCH/run.sh" --arm bare --runs "$value" --tasks p01-money-vo --out "$WORK/bad-runs" 2>&1 >/dev/null)
+    STATUS=$?
+    [[ "$STATUS" == 2 && "$ERR" == *"positive integer"* && ! -e "$WORK/bad-runs" ]] || REFUSED+="${value}: exit ${STATUS} '${ERR}' "
+done
+if [[ -z "$REFUSED" ]]; then
+    log_pass "--runs refuses a value that is not a positive integer"
+else
+    log_fail "--runs refusal" "$REFUSED"
+fi
+
+echo ""
+echo "=== summarize.sh adds a per-task table only for repeated runs (CR-426) ==="
+
+_result() { # <run dir> <task> <behavior>
+    mkdir -p "$1"
+    jq -n --arg task "$2" --argjson behavior "$3" \
+        '{task: $task, behavior: $behavior, arch: true, blocking: 0, warnings: 0, test_files: 0, cost: 0, turns: 1}' > "$1/result.json"
+}
+
+_result "$WORK/sum/bare/a.1" a true; _result "$WORK/sum/bare/a.2" a false; _result "$WORK/sum/bare/a.3" a true
+_result "$WORK/sum/bare/b" b true
+EXPECTED=$(printf '%s\n' "" "| Arm | Task | Runs | Behavior pass | Arch pass | Both pass |" \
+    "|-----|------|------|---------------|-----------|-----------|" "| bare | a | 3 | 2 | 3 | 2 |" "| bare | b | 1 | 1 | 1 | 1 |")
+SUMMARY=$(bash "$BENCH/summarize.sh" "$WORK/sum")
+if [[ "$(printf '%s\n' "$SUMMARY" | sed -n '4,$p')" == "$EXPECTED" && "$(printf '%s\n' "$SUMMARY" | sed -n 3p)" == "| bare | 4 |"* ]]; then
+    log_pass "three runs of a and one of b: the main table, then one row per task"
+else
+    log_fail "per-task table" "$SUMMARY"
+fi
+
+_result "$WORK/single/bare/a" a true; _result "$WORK/single/bare/b" b false
+if [[ "$(bash "$BENCH/summarize.sh" "$WORK/single" | wc -l | tr -d ' ')" == 3 ]]; then
+    log_pass "one run per task prints the main table and nothing else"
+else
+    log_fail "single-run summary" "$(bash "$BENCH/summarize.sh" "$WORK/single")"
 fi
 
 test_summary

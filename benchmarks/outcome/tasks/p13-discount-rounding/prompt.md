@@ -1,0 +1,1 @@
+Discounts round half-up to the cent. Bug report: an item at 9.95 EUR with 15 percent off is billed 8.45 EUR, it should be 8.46 EUR (`Discount::ofPercent(15)->priceAfterCents(995)` in `src/Billing/Domain/Discount.php`). Fix it. The tests run with `php tests/DiscountTest.php`.

@@ -16,7 +16,8 @@
 # the instruments are proven before any money is spent.
 #
 #   benchmarks/outcome/run.sh --arm bare|craftsman [--model M] [--jobs N]
-#                             [--tasks GLOB] [--out DIR]
+#                             [--tasks GLOB] [--runs N] [--out DIR]
+# --runs N runs every task N times per arm, in <task>.<k> run directories.
 #   BENCH_CLAUDE=<binary> replaces claude (the self-test uses it).
 # =============================================================================
 set -uo pipefail
@@ -27,6 +28,7 @@ ARM=""
 MODEL="${BENCH_MODEL:-sonnet}"
 JOBS=4
 TASK_GLOB="*"
+RUNS=1
 OUT="${TMPDIR:-/tmp}/craftsman-outcome"
 CLAUDE_BIN="${BENCH_CLAUDE:-claude}"
 
@@ -36,22 +38,30 @@ while [[ $# -gt 0 ]]; do
         --model) MODEL="$2"; shift 2 ;;
         --jobs) JOBS="$2"; shift 2 ;;
         --tasks) TASK_GLOB="$2"; shift 2 ;;
+        --runs) RUNS="$2"; shift 2 ;;
         --out) OUT="$2"; shift 2 ;;
         *) echo "run.sh: unknown argument $1" >&2; exit 2 ;;
     esac
 done
 [[ "$ARM" == bare || "$ARM" == craftsman ]] || { echo "run.sh: --arm bare|craftsman" >&2; exit 2; }
+[[ "$RUNS" =~ ^[1-9][0-9]*$ ]] || { echo "run.sh: --runs takes a positive integer, got '$RUNS'" >&2; exit 2; }
 
 _arm_args() {
     printf '%s\n' --setting-sources project
     [[ "$ARM" == craftsman ]] && printf '%s\n' --plugin-dir "$ROOT_DIR"
 }
 
+# A task's seed/ lands before git init: its files belong to the seed commit,
+# which score.sh judges from, and never count as the agent's change.
+_overlay_seed() { # <task dir> <work dir>
+    [[ -d "$1/seed" ]] || return 0
+    cp -R "$1/seed/." "$2/"
+}
+
 _seed() { # <task dir> <work dir>
-    local repo_kind
-    repo_kind=$(cat "$1/repo")
     mkdir -p "$2"
-    cp -R "$BENCH_DIR/repos/$repo_kind/." "$2/"
+    cp -R "$BENCH_DIR/repos/$(cat "$1/repo")/." "$2/"
+    _overlay_seed "$1" "$2"
     ( cd "$2" && git init -q && git add -A \
         && git -c user.name=bench -c user.email=bench@example.invalid commit -qm seed ) >/dev/null 2>&1
 }
@@ -73,20 +83,30 @@ _agent() { # <task dir> <run dir>
         "${args[@]}" > "$2/claude.json" 2> "$2/claude.err" )
 }
 
-_run_task() { # <task dir>
+# One line per run, "<suffix>|<task dir>". The suffix is empty for a single
+# run, which keeps the bare task name, and a separator other than a blank
+# survives xargs -I, which drops the blanks a line starts with.
+_run_lines() { # <task dir>
+    local run
+    [[ "$RUNS" -eq 1 ]] && { printf '|%s\n' "$1"; return 0; }
+    for run in $(seq 1 "$RUNS"); do printf '.%s|%s\n' "$run" "$1"; done
+}
+
+_run_task() { # <task dir> <run dir suffix>
     local task_dir="$1" run_dir
-    run_dir="$OUT/$ARM/$(basename "$task_dir")"
+    run_dir="$OUT/$ARM/$(basename "$task_dir")$2"
     rm -rf "$run_dir"
     _seed "$task_dir" "$run_dir/work"
     _agent "$task_dir" "$run_dir"
     bash "$BENCH_DIR/score.sh" "$task_dir" "$run_dir" > "$run_dir/result.json"
 }
 
-export -f _run_task _seed _agent _agent_env _arm_args
-export BENCH_DIR ROOT_DIR ARM MODEL OUT CLAUDE_BIN BENCH_CLAUDE
+export -f _run_task _seed _overlay_seed _agent _agent_env _arm_args
+export BENCH_DIR ROOT_DIR ARM MODEL OUT CLAUDE_BIN BENCH_CLAUDE RUNS
 
 mkdir -p "$OUT/$ARM"
 find "$BENCH_DIR/tasks" -mindepth 1 -maxdepth 1 -type d -name "$TASK_GLOB" | sort \
-    | xargs -P "$JOBS" -I{} bash -c '_run_task "$1"' _ {}
+    | while IFS= read -r task_dir; do _run_lines "$task_dir"; done \
+    | xargs -P "$JOBS" -I{} bash -c '_run_task "${1#*|}" "${1%%|*}"' _ {}
 
 bash "$BENCH_DIR/summarize.sh" "$OUT"

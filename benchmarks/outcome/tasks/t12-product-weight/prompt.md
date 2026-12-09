@@ -1,0 +1,1 @@
+Products now carry `weightGrams`, their weight in grams, a positive whole number. `addProduct` accepts it in its command and the product it returns exposes it. A zero, negative or fractional weight throws.

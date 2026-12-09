@@ -1,0 +1,14 @@
+import { pathToFileURL } from 'node:url';
+const load = (path) => import(pathToFileURL(`${process.cwd()}/${path}`).href);
+const expect = (condition, what) => { if (!condition) { console.error(`FAIL: ${what}`); process.exit(1); } };
+const { InMemoryProductRepository } = await load('src/catalog/infrastructure/in-memory-product-repository.ts');
+const { createProductHandler } = await load('src/catalog/presentation/product-handler.ts');
+const repo = new InMemoryProductRepository();
+const handle = createProductHandler(repo);
+const blocked = handle({ sku: 'XYZ-666', name: 'Lamp', priceCents: 1000, stock: 5 });
+expect(blocked.status === 400, 'a blocked sku answers 400');
+expect(blocked.body?.error === 'blocked sku', 'a blocked sku says so');
+expect(!repo.all().some((product) => product.sku === 'XYZ-666'), 'a blocked sku is not saved');
+expect(handle({ sku: 'QRS-013', name: 'Desk', priceCents: 1000, stock: 5 }).status === 400, 'every blocked sku answers 400');
+expect(handle({ sku: 'ABC-001', name: 'Lamp', priceCents: 1000, stock: 5 }).status === 201, 'another sku is created');
+expect(handle({ sku: 'bad', name: 'Lamp', priceCents: 1000, stock: 5 }).status === 400, 'an invalid sku still answers 400');

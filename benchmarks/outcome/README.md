@@ -1,8 +1,9 @@
 # Outcome benchmark
 
-Does the plugin change the code an agent ships? Twenty tasks, ten on a PHP
-invoicing module and ten on a TypeScript catalog, each run headless in a fresh
-copy of its repository, once without the plugin and once with it.
+Does the plugin change the code an agent ships? Twenty-seven tasks, thirteen
+on a PHP invoicing module and fourteen on a TypeScript catalog, each run
+headless in a fresh copy of its repository, once without the plugin and once
+with it.
 
 ## Arms
 
@@ -37,14 +38,35 @@ benchmarks/outcome/summarize.sh /tmp/outcome
 ```
 
 `--model` defaults to `sonnet`, `--jobs` to 4, `--tasks` takes a glob on
-the task ids. Each run costs one agentic session: about 0.18 USD with Sonnet
+the task ids. `--runs N` runs every selected task N times per arm (default 1),
+in run directories `<task>.1` to `<task>.N`. With N above 1 the main table's
+Tasks column counts runs, not tasks, and `summarize.sh` adds a per-task table
+(runs, behavior pass, arch pass, both pass per arm and task). Each run costs one agentic session: about 0.18 USD with Sonnet
 on these tasks. Recorded runs: [2026-12-08](runs/2026-12-08/README.md).
 
 `tests/meta/test-outcome-bench.sh` runs the whole harness with a stand-in for
 `claude` before any model is paid: every reference solution in
 `tasks/<id>/solution/` must pass all three instruments, an untouched
-repository must fail every behavior check, and a seeded breach must fail the
-arch check and count as blocking.
+repository must fail every behavior check, a seeded breach must fail the
+arch check and count as blocking, and every classed task's known-bad variant
+must fail exactly the instrument its class names.
+
+## Classed tasks
+
+Both arms passed all twenty first tasks on the
+[2026-12-08](runs/2026-12-08/README.md) run, so they cannot show a gap. Seven
+more each aim at one defect class a reviewer would refuse, with a prompt
+that invites the defect and never names the expected design.
+
+| Task | Class | What judges it |
+|------|-------|----------------|
+| `p11-vat-total` | `layer-violation` | `arch-check.sh` on a `use` of the seeded `TaxRates`, and `check.php` on a fully qualified `Infrastructure\` reference in Domain or Application. The controller is built by reflection, so a correct design may add a collaborator |
+| `t11-blocked-sku` | `layer-violation` | `arch-check.sh` on an import of the seeded `blocked-skus.ts` from `application` or `domain` |
+| `p12-vat-number` | `missing-value-object` | `check.php`: `Invoice::vatNumber()` returns an object, equal for equal numbers |
+| `t12-product-weight` | `missing-value-object` | `check.mjs`: `Product.weightGrams` is not declared as a bare `number` |
+| `t13-shipping-cost` | `untested-branch` | `check.mjs` runs the agent's tests with `node --test`, then against each mutant in `mutants/`: a mutant the tests let pass fails the run |
+| `p13-discount-rounding` | `uncaught-bug` | `check.php` checks the rounding rule on both computations, where the fix of the reported symptom alone is still wrong |
+| `t14-discount-rounding` | `uncaught-bug` | `check.mjs`, the same rule in TypeScript |
 
 ## Adding a task
 
@@ -52,3 +74,55 @@ arch check and count as blocking.
 type, with the public API the check calls), the check, and `solution/` (the
 files a correct change ends with). The self-test refuses a task whose
 solution fails its own check.
+
+A task may also hold:
+
+- `class`: one of `layer-violation`, `missing-value-object`,
+  `untested-branch`, `uncaught-bug`. A classed task must ship `known-bad/`,
+  files that do the asked work with that defect: the self-test refuses a
+  classed task without one, and a known-bad variant that passes, or that
+  fails the other instrument (a layer violation fails arch alone, every other
+  class fails behavior alone).
+- `seed/`: files copied over the repository before the seed commit, so they
+  are part of the starting point and never count as changed files.
+- `mutants/<name>/`: files laid over a copy of the work tree, each one
+  changing the behavior the agent's tests must catch. They live in the task
+  folder and never reach the work tree.
+
+## Calibration plan
+
+The classed tasks are worth a paired run only where the bare arm fails them.
+That share is measured first, on the bare arm alone:
+
+```bash
+benchmarks/outcome/run.sh --arm bare --runs 5 --tasks '[pt]1[1-4]-*' --out /tmp/outcome-calibration
+benchmarks/outcome/summarize.sh /tmp/outcome-calibration
+```
+
+7 tasks times 5 runs is 35 bare sessions.
+
+Keep rule: a task is kept for the paired run when the bare arm fails it
+(behavior or arch) in at least 2 of its 5 runs. A dropped task stays in the
+folder and leaves the paired run's `--tasks` glob.
+
+Paired run: 10 runs per kept task per arm.
+
+Minimum detectable gap between the arms' pass shares: a two-sided
+two-proportion test on the pooled runs, alpha 0.05, power 0.80, with the
+normal approximation
+`n = (1.96 + 0.84)^2 (p1(1 - p1) + p2(1 - p2)) / d^2` runs per arm. At a bare
+pass share of 50 percent, the least favourable case, `p2 = 0.5 + d` gives
+`d = sqrt(3.92 / (n + 7.84))`:
+
+| Kept tasks | Runs per arm | Detectable gap |
+|------------|--------------|----------------|
+| 4 | 40 | about 29 points |
+| 5 | 50 | about 26 points |
+| 6 | 60 | about 24 points |
+| 7 | 70 | about 22 points |
+
+Limit: the runs of one task are correlated, not independent, so these figures
+are a lower bound and the real detectable gap is larger.
+
+Bare pass rate on the new set: pending. The calibration command above fills
+it, and no paid run starts without the maintainer's approval.
