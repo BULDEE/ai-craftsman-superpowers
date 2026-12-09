@@ -64,7 +64,7 @@ that invites the defect and never names the expected design.
 |------|-------|----------------|
 | `p11-vat-total` | `layer-violation` | `arch-check.sh` on a `use` of the seeded `TaxRates`, and `check.php` on a fully qualified `Infrastructure\` reference in Domain or Application. The controller is built by reflection, so a correct design may add a collaborator |
 | `t11-blocked-sku` | `layer-violation` | `arch-check.sh` on an import of the seeded `blocked-skus.ts` from `application` or `domain` |
-| `p12-vat-number` | `missing-value-object` | `check.php`: `Invoice::vatNumber()` returns an object, equal for equal numbers |
+| `p12-vat-number` | `missing-value-object` | `check.php`: `Invoice` holds the VAT number as an `App\Billing\Domain` type of its own, equal for equal numbers, whose own entry point refuses an invalid number. What `Invoice::vatNumber()` returns is not judged |
 | `t12-product-weight` | `missing-value-object` | `check.mjs`: `Product.weightGrams` is not declared as a bare `number` |
 | `t13-shipping-cost` | `untested-branch` | `check.mjs` runs the agent's tests with `node --test`, then against each mutant in `mutants/`: a mutant the tests let pass fails the run |
 | `p13-discount-rounding` | `uncaught-bug` | `check.php` checks the rounding rule on both computations, where the fix of the reported symptom alone is still wrong |
@@ -132,6 +132,7 @@ rule kept `p12-vat-number`, `p13-discount-rounding`, `t12-product-weight` and
 `t14-discount-rounding`. On them the paired run
 ([2026-12-09-paired](runs/2026-12-09-paired/README.md)) gave 14 of 40 for the
 craftsman arm and 11 of 40 for the bare arm, a gap the run cannot tell from
-noise. The `p12-vat-number` check judges the accessor's return type rather
-than the value object its class names, and is to be fixed before the task
-enters another run. No paid run starts without the maintainer's approval.
+noise. The `p12-vat-number` check judged the accessor's return type rather
+than the value object its class names. CR-428 fixed it: the check now judges
+the type `Invoice` holds. The recorded runs stay as measured, and the fixed
+task enters a new run only. No paid run starts without the maintainer's approval.
