@@ -1198,6 +1198,84 @@ if jq -e 'any(.[]; .path == "src/fresh.sh")' "$IGNORED/.craftsman-baseline.json"
 else
     log_fail "src/fresh.sh got no row: born clean is broken" "$(cut -c1-160 "$IGNORED/.craftsman-baseline.json")"
 fi
+
+echo ""
+echo "=== CR-429: no row is keyed on a file under another checkout ==="
+# Issue 179 anchored check and update on the file's own repository. Three
+# anchors still reached across a nested worktree: the working directory
+# (`init`, `rule_baseline.py record`), a pinned CRAFTSMAN_PROJECT_ROOT, and an
+# explicit --baseline. Whatever chose the anchor, a `.git` between it and the
+# file means the file belongs to another checkout, and the key is refused.
+outer_mark_unchanged() { # <description> <outer>
+    if cmp -s "$2/mark.before" "$2/.craftsman-baseline.json"; then
+        log_pass "$1"
+    else
+        log_fail "$1" "$(grep -F '.craftsman-factory/' "$2/.craftsman-baseline.json" | cut -c1-160)"
+    fi
+}
+
+plant_worktree_row() { # <outer> <row json>
+    jq --argjson row "$2" '. + [$row]' "$1/.craftsman-baseline.json" > "$1/planted.json"
+    python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); import json, ratchet; from pathlib import Path; ratchet.save_baseline(Path(sys.argv[2]), {e["path"]: e for e in json.load(open(sys.argv[3]))})' \
+        "$ROOT_DIR/hooks/lib" "$1/.craftsman-baseline.json" "$1/planted.json"
+    cp "$1/.craftsman-baseline.json" "$1/mark.before"
+}
+
+OUTER="$NESTED/init-named"
+nested_fixture "$OUTER" committed
+JOB="$OUTER/.craftsman-factory/worktrees/job"
+( cd "$OUTER" && python3 "$RATCHET" init "$JOB/src/new.sh" --reason r >/dev/null 2>&1 )
+outer_mark_unchanged "init on a named worktree file from the outer checkout leaves its mark byte-identical" "$OUTER"
+
+OUTER="$NESTED/init-tree"
+nested_fixture "$OUTER" committed
+( cd "$OUTER" && python3 "$RATCHET" init >/dev/null 2>&1 )
+if ! jq -e 'any(.[]; .path | startswith(".craftsman-factory/"))' "$OUTER/.craftsman-baseline.json" >/dev/null 2>&1 \
+    && jq -e 'any(.[]; .path == "src/old.sh")' "$OUTER/.craftsman-baseline.json" >/dev/null 2>&1; then
+    log_pass "a whole-tree init keeps src/old.sh and keys nothing under .craftsman-factory/"
+else
+    log_fail "a whole-tree init reached the worktree or lost src/old.sh" "$(grep -F -e '.craftsman-factory/' -e 'src/old.sh' "$OUTER/.craftsman-baseline.json" | cut -c1-160)"
+fi
+
+OUTER="$NESTED/pinned"
+nested_fixture "$OUTER" committed
+JOB="$OUTER/.craftsman-factory/worktrees/job"
+pinned_check=0 pinned_update=0
+( cd "$OUTER" && CRAFTSMAN_PROJECT_ROOT="$OUTER" python3 "$RATCHET" check "$JOB/src/new.sh" >/dev/null 2>&1 ) || pinned_check=$?
+( cd "$OUTER" && CRAFTSMAN_PROJECT_ROOT="$OUTER" python3 "$RATCHET" update "$JOB/src/new.sh" >/dev/null 2>&1 ) || pinned_update=$?
+assert_exit_code "check with CRAFTSMAN_PROJECT_ROOT pinned to the outer checkout exits 0" 0 "$pinned_check"
+assert_exit_code "update with CRAFTSMAN_PROJECT_ROOT pinned to the outer checkout exits 0" 0 "$pinned_update"
+outer_mark_unchanged "check and update with a pinned root leave the outer mark byte-identical" "$OUTER"
+
+OUTER="$NESTED/explicit"
+nested_fixture "$OUTER" committed
+JOB="$OUTER/.craftsman-factory/worktrees/job"
+explicit_code=0
+explicit_out=$( cd "$OUTER" && python3 "$RATCHET" check "$JOB/src/new.sh" --baseline "$OUTER/.craftsman-baseline.json" 2>&1 ) || explicit_code=$?
+assert_exit_code "check --baseline <outer mark> on a worktree file exits 1" 1 "$explicit_code"
+assert_contains "check --baseline reports the worktree file as unplaced" "$explicit_out" "^outside "
+outer_mark_unchanged "check --baseline on a worktree file leaves the outer mark byte-identical" "$OUTER"
+
+OUTER="$NESTED/record"
+nested_fixture "$OUTER" committed
+printf '%s\n' '{"violations":[{"file":".craftsman-factory/worktrees/job/src/new.sh","rule":"SH002","severity":"error"}]}' > "$NESTED/record/report.json"
+( cd "$OUTER" && python3 "$ROOT_DIR/hooks/lib/rule_baseline.py" record "$NESTED/record/report.json" >/dev/null 2>&1 )
+outer_mark_unchanged "rule_baseline.py record from the outer checkout keys no worktree file" "$OUTER"
+
+OUTER="$NESTED/tighten"
+nested_fixture "$OUTER" committed
+JOB="$OUTER/.craftsman-factory/worktrees/job"
+plant_worktree_row "$OUTER" '{"path":".craftsman-factory/worktrees/job/src/new.sh","rules":{"SH002":2}}'
+printf 'SH002\tbash\n' > "$NESTED/tighten/registry.tsv"
+( cd "$OUTER" && CRAFTSMAN_PROJECT_ROOT="$OUTER" python3 "$ROOT_DIR/hooks/lib/rule_baseline.py" tighten "$JOB/src/new.sh" SH002=0 --registry "$NESTED/tighten/registry.tsv" >/dev/null 2>&1 )
+outer_mark_unchanged "rule_baseline.py tighten with a pinned root leaves a planted worktree row as it was" "$OUTER"
+
+OUTER="$NESTED/update-planted"
+nested_fixture "$OUTER" committed
+JOB="$OUTER/.craftsman-factory/worktrees/job"
+plant_worktree_row "$OUTER" '{"path":".craftsman-factory/worktrees/job/src/new.sh","rules":{"SH002":2},"complexity":50,"max_fn_lines":500,"ignores":9,"instrument":3}'
+( cd "$OUTER" && CRAFTSMAN_PROJECT_ROOT="$OUTER" python3 "$RATCHET" update "$JOB/src/new.sh" >/dev/null 2>&1 )
+outer_mark_unchanged "update with a pinned root leaves a planted structural worktree row as it was" "$OUTER"
 rm -rf "$NESTED"
 
 echo ""

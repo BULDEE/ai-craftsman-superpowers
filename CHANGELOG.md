@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- No baseline row is keyed on a file under another checkout (CR-429, #256).
+  The main checkout's `.craftsman-baseline.json` gained born-clean rows for
+  files under `.craftsman-factory/worktrees/`. The writer, named from the code
+  and not from a trace: the 4.26.0 `ratchet.py` ran `check`/`update` anchored
+  on the working directory, so a session started before 4.27.0 keeps hooks
+  that key a worktree file against the main checkout. On `main`,
+  `ratchet.py init` was still anchored on the working directory, and a pinned
+  `CRAFTSMAN_PROJECT_ROOT` or an explicit `--baseline` reached across the
+  worktree too. `_relative` in `hooks/lib/ratchet.py` now refuses a key when a
+  `.git` lies strictly between the anchor and the file, whatever chose the
+  anchor, and every writer keys through it: `ratchet.py check`, `update` and
+  `init`, and `rule_baseline.py record` and `tighten`. A refused file is
+  treated like a file outside the project: nothing is written for it, and
+  `check --baseline` reports it as `outside`. The rows already written stay:
+  run `git checkout -- .craftsman-baseline.json` in the main checkout, then
+  restart any session started before 4.27.0.
+
 ## [4.28.1] - 2026-12-09
 
 ### Changed
