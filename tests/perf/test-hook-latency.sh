@@ -256,10 +256,15 @@ fi
 # sits where a single fastest-of-7 sat, so no ceiling set from earlier
 # readings shifts. The bracket is per row and costs two calibrations a row.
 # Every ratio of the verdict, the self-checks' included, is measured here.
+# The before reading is also left in CALIBRATION_BEFORE_FILE for the timed
+# command to read: measure_ratio runs inside $(...), so no variable carries it
+# out, and the self-checks' slow run sizes itself from it (CR-425).
+CALIBRATION_BEFORE_FILE="$WORK/calibration-before"
 # measure_ratio <command> <runs> -> "<ratio> <fastest> <median> <before> <after>"
 measure_ratio() {
     local before pair after ratio
     before="$(_calibrate)"
+    printf '%s\n' "$before" > "$CALIBRATION_BEFORE_FILE"
     pair="$(_min_ms "$1" "$2")"
     after="$(_calibrate)"
     ratio="$(latency_ratio "${pair%% *}" "$FLOOR_MS" "$before" "$after")"
@@ -568,10 +573,21 @@ if _is_measurement "$FLOOR_MS" && [[ "$FLOOR_MS" != "0" ]] && [[ "$SMALLEST_CEIL
     # The confirmation, seen on both sides with the real rows' own code: a run
     # slow once must end as a pass, a run slow every time as a crossing. The
     # counter makes "once" mean the whole first measure, all three runs of it.
+    # The slow run is sized when it runs, from max(opening, before) of the
+    # measure timing it (CR-425, issue #248). Sized once from FLOOR_MS, it fell
+    # under the ceiling when the load rose: the ratio divides by the median of
+    # the opening, before and after readings, and a sleep does not stretch with
+    # load. The median of three never exceeds the larger of two of them and a
+    # sleep never returns early, so the run stays over the ceiling whatever
+    # the after reading does. The fast phase of "noisy once" runs nothing but
+    # its counter: forks timed at one moment and divided by readings taken at
+    # others crossed the ceiling under a spike (1.41x), and the pass this
+    # check proves is the confirmation's, not the workload's.
+    OVER_COMMAND="$(latency_over_command "$SMALLEST_CEILING" "$FLOOR_MS" "$CALIBRATION_BEFORE_FILE")"
     NOISY_COUNTER="$WORK/noisy-invocations"
-    NOISY_COMMAND="n=\$((\$(cat '$NOISY_COUNTER' 2>/dev/null || echo 0) + 1)); echo \$n > '$NOISY_COUNTER'; if [ \$n -le 3 ]; then sleep $OVER_SECONDS; else $UNDER_WORKLOAD; fi"
+    NOISY_COMMAND="n=\$((\$(cat '$NOISY_COUNTER' 2>/dev/null || echo 0) + 1)); echo \$n > '$NOISY_COUNTER'; if [ \$n -le 3 ]; then $OVER_COMMAND; else :; fi"
     check_synthetic_row "noisy once" "$NOISY_COMMAND" pass
-    check_synthetic_row "regressed" "sleep $OVER_SECONDS" confirmed
+    check_synthetic_row "regressed" "$OVER_COMMAND" confirmed
 else
     log_fail "the instrument could be checked against itself" \
         "no measurement to derive a synthetic regression from"

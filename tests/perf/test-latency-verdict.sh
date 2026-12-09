@@ -136,4 +136,135 @@ else
     log_pass "a missing calibration reading gives no ratio"
 fi
 
+# =============================================================================
+# The self-checks' slow run, sized from the reading it is judged by (CR-425).
+#
+# Issue #248: `regressed` ended `got 'under' (first 0.71x)` while no hook
+# changed. Its sleep was sized once from the opening calibration and divided by
+# the median of that reading and two later ones, so a load that rose during
+# the run lifted the median and left the sleep where it was. The new rule sizes
+# the sleep from max(opening, before), and the median of three readings never
+# exceeds the larger of two of them.
+# =============================================================================
+echo "=== The self-checks' slow run (replay of issue #248) ==="
+
+# Criterion 1: the larger of the two readings sizes the run, rounded up to the ms.
+for case in "120.0|0.138" "90.0|0.115"; do
+    over="$(latency_over_seconds 1.0 100.0 "${case%|*}")"
+    if [[ "$over" == "${case#*|}" ]]; then
+        log_pass "the slow run at ceiling 1.0, opening 100.0 and reading ${case%|*} sleeps ${over}s"
+    else
+        log_fail "the slow run at ceiling 1.0, opening 100.0 and reading ${case%|*} sleeps ${case#*|}s" "got '${over}'"
+    fi
+done
+
+# Criterion 2: no number, no duration.
+for refused in busy ""; do
+    if over="$(latency_over_seconds 1.0 100.0 "$refused")" || [[ -n "$over" ]]; then
+        log_fail "a reading of '${refused}' gives no duration" "got '${over}' and a zero status or an output"
+    else
+        log_pass "a reading of '${refused}' gives no duration"
+    fi
+done
+
+# slow_run_seconds <rule> <ceiling> <opening ms> <before ms> -> the slow run's
+# sleep. The old rule is the code before CR-425: the opening reading alone.
+slow_run_seconds() {
+    if [[ "$1" == "old" ]]; then
+        python3 -c 'import sys; print("%.3f" % (1.15 * float(sys.argv[1]) * float(sys.argv[2]) / 1000.0))' "$2" "$3"
+        return
+    fi
+    latency_over_seconds "$2" "$3" "$4"
+}
+
+# slow_run_ratio <rule> <ceiling> <opening ms> <before ms> <after ms> -> the
+# ratio of a run that takes exactly its sleep, through the verdict's own rule
+slow_run_ratio() {
+    local seconds duration_ms
+    seconds="$(slow_run_seconds "$1" "$2" "$3" "$4")" || return 1
+    duration_ms="$(latency_divide "$seconds" 0.001)" || return 1
+    latency_ratio "$duration_ms" "$3" "$4" "$5"
+}
+
+# not_over <rule> <grid> -> the grid rows whose slow run is not above its ceiling
+not_over() {
+    local rule="$1" ceiling opening before after ratio missed=""
+    while IFS='|' read -r ceiling opening before after; do
+        ratio="$(slow_run_ratio "$rule" "$ceiling" "$opening" "$before" "$after")"
+        if [[ -z "$ratio" ]] || latency_at_most "$ratio" "$ceiling"; then
+            missed="${missed}${missed:+, }${ceiling}x at ${opening}/${before}/${after}ms (${ratio:-no ratio})"
+        fi
+    done <<< "$2"
+    printf '%s' "$missed"
+}
+
+# ceiling|opening|before|after: every reading rising, falling or mixed, at the
+# 1.0x ceiling and at the Darwin post-write 3.45x.
+GRID="$(python3 -c '
+import itertools, sys
+for ceiling in ("1.0", "3.45"):
+    for row in itertools.product(sys.argv[1:], repeat=3):
+        print("|".join((ceiling,) + row))
+' 80.0 100.0 130.0 160.0)"
+
+# Criterion 4 first: the old rule reproduces the issue's failure.
+RISING="1.0|100.0|130.0|130.0"
+old_ratio="$(slow_run_ratio old 1.0 100.0 130.0 130.0)"
+old_missed="$(not_over old "$RISING")"
+if [[ "$old_ratio" == "0.88" && -n "$old_missed" ]]; then
+    log_pass "the old rule puts the slow run under its ceiling when the load rises (${old_missed})"
+else
+    log_fail "the old rule puts the slow run under its ceiling when the load rises" \
+        "got '${old_ratio}', missed '${old_missed}'"
+fi
+
+# Criterion 3: the new rule keeps every row of the grid above its ceiling.
+grid_rows="$(printf '%s\n' "$GRID" | wc -l | tr -d ' ')"
+new_missed="$(not_over new "$GRID")"
+if [[ "$grid_rows" == "128" && -z "$new_missed" ]]; then
+    log_pass "sized from max(opening, before), the slow run stays above its ceiling in all ${grid_rows} cases"
+else
+    log_fail "sized from max(opening, before), the slow run stays above its ceiling in all 128 cases" \
+        "${grid_rows} rows, not over on: ${new_missed}"
+fi
+
+# Criteria 5 and 6: the built command reads its reading when it runs. A stub
+# `sleep` records what it was asked and returns at once.
+STUB_DIR="$(mktemp -d "${TMPDIR:-/tmp}/latency-verdict.XXXXXX")"
+trap 'rm -rf "$STUB_DIR"' EXIT
+cat > "$STUB_DIR/sleep" <<STUB
+#!/bin/sh
+printf '%s' "\$1" >> '$STUB_DIR/slept'
+STUB
+chmod +x "$STUB_DIR/sleep"
+READING_FILE="$STUB_DIR/calibration before"
+
+# run_over_command -> the built command's status, with the stub first on PATH
+run_over_command() {
+    rm -f "$STUB_DIR/slept"
+    env "PATH=$STUB_DIR:$PATH" bash -c "$(latency_over_command 1.0 100.0 "$READING_FILE")" >/dev/null 2>&1
+}
+
+for case in "120.0|0.138" "90.0|0.115"; do
+    printf '%s\n' "${case%|*}" > "$READING_FILE"
+    run_over_command
+    slept="$(cat "$STUB_DIR/slept" 2>/dev/null)"
+    if [[ "$slept" == "${case#*|}" ]]; then
+        log_pass "the built command sleeps ${slept}s when the reading file holds ${case%|*}"
+    else
+        log_fail "the built command sleeps ${case#*|}s when the reading file holds ${case%|*}" "the stub recorded '${slept}'"
+    fi
+done
+
+for reading in absent busy; do
+    rm -f "$READING_FILE"
+    [[ "$reading" == "busy" ]] && printf 'busy\n' > "$READING_FILE"
+    if run_over_command || [[ -f "$STUB_DIR/slept" ]]; then
+        log_fail "a reading file ${reading} runs no sleep and fails" \
+            "the stub recorded '$(cat "$STUB_DIR/slept" 2>/dev/null)', or the command exited 0"
+    else
+        log_pass "a reading file ${reading} runs no sleep and fails"
+    fi
+done
+
 test_summary
