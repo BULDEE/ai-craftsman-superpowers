@@ -7,6 +7,7 @@ description: |
   from scratch. Use for legacy rescue, taming a god class, or getting code under test.
 model: opus
 effort: high
+memory: project
 isolation: worktree
 maxTurns: 25
 tools:

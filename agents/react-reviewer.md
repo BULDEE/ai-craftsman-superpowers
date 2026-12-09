@@ -5,6 +5,7 @@ description: |
   Use when reviewing React components, hooks, or TypeScript code.
 model: sonnet
 effort: medium
+memory: project
 maxTurns: 15
 tools:
   - Read

@@ -1,0 +1,6 @@
+[
+  {"start": null, "end": "2026-09-13", "affects": "ignored-recount", "reference": "#68, commit bb7ee90"},
+  {"start": "2026-09-14", "end": "2026-11-16", "affects": "blocking", "reference": "CR-300, CHANGELOG 4.14.1, commit a9b0f51"},
+  {"start": null, "end": "2026-12-03", "affects": "advisory", "reference": "#151, CHANGELOG 4.25.0"},
+  {"start": null, "end": "2026-12-07", "affects": "advisory-open", "reference": "#205, CHANGELOG 4.27.0"}
+]

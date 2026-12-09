@@ -2,6 +2,14 @@
 name: refactor
 model: opus
 description: Systematic refactoring with behavior preservation. Use when improving existing code structure, reducing technical debt, or when code smells are detected.
+paths:
+  - "**/*.php"
+  - "**/*.ts"
+  - "**/*.tsx"
+  - "**/*.py"
+  - "**/*.sh"
+  - "**/*.go"
+  - "**/*.rs"
 effort: high
 disable-model-invocation: true
 ---

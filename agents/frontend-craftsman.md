@@ -6,6 +6,7 @@ description: |
   Use for frontend reviews, component refactoring, or feature implementation.
 model: sonnet
 effort: medium
+memory: project
 maxTurns: 30
 tools:
   - Read

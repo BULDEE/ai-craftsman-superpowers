@@ -6,6 +6,7 @@ description: |
   Use for documentation audits, API doc generation, or technical writing tasks.
 model: haiku
 effort: low
+memory: project
 maxTurns: 20
 tools:
   - Read

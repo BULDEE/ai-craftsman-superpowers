@@ -7,6 +7,7 @@ description: |
   Use for architecture reviews, design validation, or system design sessions.
 model: opus
 effort: high
+memory: project
 maxTurns: 60
 tools:
   - Read

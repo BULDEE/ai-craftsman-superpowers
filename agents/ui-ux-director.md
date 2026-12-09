@@ -6,6 +6,7 @@ description: |
   Use for design reviews, a11y audits, or UX improvements.
 model: sonnet
 effort: medium
+memory: project
 maxTurns: 20
 tools:
   - Read

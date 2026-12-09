@@ -6,6 +6,7 @@ description: |
   and MLOps practices. Use for AI feature reviews, RAG audits, or AI system design.
 model: sonnet
 effort: medium
+memory: project
 maxTurns: 30
 tools:
   - Read

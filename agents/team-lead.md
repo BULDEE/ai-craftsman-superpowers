@@ -6,6 +6,7 @@ description: |
   Proactively delegates, challenges decisions, and consolidates deliverables.
 model: opus
 effort: high
+memory: user
 maxTurns: 50
 tools:
   - Read
