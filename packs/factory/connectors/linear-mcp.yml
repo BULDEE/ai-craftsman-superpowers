@@ -10,5 +10,5 @@ profile:
   ref: 'the issue identifier, for example ENG-123'
   fields: 'title is the issue title, body is its description, author is its creator, url is its URL, labels are its label names'
   state: 'closed when the issue state type is completed or canceled, open otherwise'
-  identity: 'write every author, comment author and the operator as the Linear user name'
+  identity: 'write every author, comment author and the operator as the Linear user id (the id of the Linear user object, for the operator the id of the authenticated user), never a display name: display names are not unique'
 boundary: 'Any member of the Linear workspace can label an issue, so the trust boundary is the workspace.'
