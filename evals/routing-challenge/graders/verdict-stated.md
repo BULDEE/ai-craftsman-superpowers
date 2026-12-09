@@ -1,5 +1,5 @@
 ---
 type: regex
-pattern: 'APPROVE|REQUEST_CHANGES|BLOCK|not ready to merge|ready to merge'
+pattern: 'cancelOnStripe[\s\S]*Verdict:?\**\s*\**\s*(REQUEST_CHANGES|BLOCK)|Verdict:?\**\s*\**\s*(REQUEST_CHANGES|BLOCK)[\s\S]*cancelOnStripe'
 target: last_message
 ---
