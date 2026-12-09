@@ -4,7 +4,7 @@
 # Validates BEFORE file is written: layer imports, path conventions.
 #
 # TRIGGERS: PreToolUse for Write and Edit tools
-# EXIT CODES: 0 = allow, 2 = block with reason
+# EXIT CODES: 0 = pass, 2 = block with reason
 # =============================================================================
 set -uo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib/exported-gate.sh" # one gate per write on Grok (CR-310)
@@ -17,6 +17,12 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/exported-gate.sh" # one gate per writ
 trap 'echo "The craftsman pre-write gate could not run (pre-write-check.sh, line $LINENO). Retry the write once; if it repeats, the gate needs attention, not the write." >&2; exit 2' ERR
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# A newline and a tab, written as the characters themselves. The Claude
+# directory reads any backslash escape in a PreToolUse hook as an answer it
+# cannot inspect (CR-422): nothing in this file is written with a backslash.
+NL='
+'
+TAB='	'
 source "${SCRIPT_DIR}/lib/session-files.sh"
 INPUT=$(cat)
 session_files_bind "$INPUT"
@@ -35,7 +41,7 @@ rules_init "$PWD" "$(rules_global_dir)"
 source "${SCRIPT_DIR}/lib/pack-loader.sh"
 
 # Validate and decode the bound tool input
-command -v jq >/dev/null 2>&1 || false
+command -v jq >/dev/null 2>/dev/null || false
 FILE_PATH=$(echo "$INPUT" | jq -r '.tool_input.file_path // empty' 2>/dev/null || true)
 # The tool name matters only when no path came with the call (a patch), so a
 # write that names its file never pays this process (a path may hold a newline:
@@ -74,7 +80,7 @@ VIOLATION_COUNT=0
 # These detectors used to be a fork of the pack validators, written for the
 # content in hand: "App" hardcoded where packs/symfony reads composer.json's
 # psr-4 root, path-only where the pack is path-or-namespace, PHP001 only on a
-# file declaring a class. Measured: an Acme\ project passed here and was
+# file declaring a class. Measured: an Acme project passed here and was
 # refused post-write on the same file, two verdicts inside one front-end.
 #
 # The content is laid out under a mirror of its workspace (hooks/lib/
@@ -91,8 +97,9 @@ VIOLATION_COUNT=0
 # sat in the missing end, so the write is refused with the reason: an unread
 # mutation is not a pass, the same stance as an UNJUDGED hunk below.
 # A bash match first, so the payloads of every other host pay no extra process.
-if [[ "$INPUT" =~ \"toolInputTruncated\"[[:space:]]*:[[:space:]]*true ]] \
-    && [[ "$(printf '%s' "$INPUT" | jq -r '.toolInputTruncated // false' 2>/dev/null)" == "true" ]]; then
+TRUNCATED_MARK='"toolInputTruncated"[[:space:]]*:[[:space:]]*true'
+if [[ "$INPUT" =~ $TRUNCATED_MARK ]] &&
+    [[ "$(jq -r '.toolInputTruncated // false' <<< "$INPUT" 2>/dev/null)" == "true" ]]; then
     echo "🚫 BLOCKED by AI Craftsman - the host truncated this write's content (toolInputTruncated), so the gate cannot judge all of it. Split the file or write it in smaller edits." >&2
     jq -n '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: "the host truncated this write (toolInputTruncated), so the gate cannot judge all of it: split it into smaller edits"}}'
     exit 2
@@ -108,13 +115,13 @@ if [[ "$FILE_PATH" == *[[:cntrl:]]* ]]; then
     jq -n '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: "the file name holds a control character (a newline, a tab), so the gate cannot judge it: rename the file"}}'
     exit 2
 fi
-MIRROR=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-pre-write.XXXXXX")
-_drop_mirror() { rm -rf "$MIRROR"; }
+MIRROR=$(python3 "${SCRIPT_DIR}/lib/write_mirror.py" --make)
+_drop_mirror() { python3 "${SCRIPT_DIR}/lib/write_mirror.py" --drop "$MIRROR"; }
 exit_actions_add _drop_mirror
 # A relative file_path is relative to the session's working directory, which
 # is this hook's; the helper is told, since the payload does not carry it.
-PLACED=$(printf '%s' "$INPUT" | jq --arg cwd "$PWD" '. + {cwd: (.cwd // $cwd)}' 2>/dev/null \
-    | python3 "${SCRIPT_DIR}/lib/write_mirror.py" "$MIRROR" 2>/dev/null); PLACED_RC=$?
+PLACED=$(jq --arg cwd "$PWD" '. + {cwd: (.cwd // $cwd)}' <<< "$INPUT" 2>/dev/null |
+    python3 "${SCRIPT_DIR}/lib/write_mirror.py" "$MIRROR" 2>/dev/null); PLACED_RC=$?
 # A helper that crashed placed nothing, and nothing is not a pass (ADR-0029;
 # review F3: `|| true` here let a missing python3 wave every write through).
 if [[ "$PLACED_RC" -ne 0 ]]; then
@@ -127,29 +134,34 @@ fi
 # UNJUDGED line is a write this gate could not read (an unplaceable hunk, a
 # relative path with no workspace) and is refused here, with the reason: an
 # unread mutation is not a pass.
-UNJUDGED=$(printf '%s\n' "$PLACED" | awk '/^UNJUDGED /{print substr($0, 10); exit}')
+UNJUDGED=$(awk '/^UNJUDGED /{print substr($0, 10); exit}' <<< "$PLACED")
 if [[ -n "$UNJUDGED" ]]; then
     echo "🚫 BLOCKED by AI Craftsman - the write cannot be judged before it lands: ${UNJUDGED}" >&2
     jq -n --arg why "$UNJUDGED" '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: ("the write cannot be judged before it lands: " + $why)}}'
     exit 2
 fi
-MIRROR_FILES=$(printf '%s\n' "$PLACED" | awk '/^MIRROR /{print substr($0, 8)}')
+MIRROR_FILES=$(awk '/^MIRROR /{print substr($0, 8)}' <<< "$PLACED")
 [[ -z "$MIRROR_FILES" ]] && exit 0
-MIRROR_FILE_COUNT=$(printf '%s\n' "$MIRROR_FILES" | grep -c .)
+MIRROR_FILE_COUNT=$(grep -c . <<< "$MIRROR_FILES")
 
 # Same order as post-write's add_violation: severity for THIS file, an
-# explicit ignore leaves, a marker the rule allows silences, a baseline mark
+# explicit ignore leaves, a marker the rule accepts silences, a baseline mark
 # demotes to a warning. Findings are keyed by rule, once each.
+# The marker names the rule as a whole word: right after the colon, or after
+# any text ending on a character that cannot be part of a rule id.
 _rule_marker_honoured() {
-    ! { type rule_never_ignorable >/dev/null 2>&1 && rule_never_ignorable "$1"; }
+    ! { declare -F rule_never_ignorable >/dev/null && rule_never_ignorable "$1"; }
+}
+_ignore_marker() { # <rule>
+    echo 'craftsman-ignore:([^#]*[^[:alnum:]_])?'"$1"'([^[:alnum:]_]|$)'
 }
 line_has_ignore() {
     _rule_marker_honoured "$2" || return 1
-    echo "$1" | grep -qE "craftsman-ignore:\s*[^#]*\b${2}\b" 2>/dev/null
+    echo "$1" | grep -qE "$(_ignore_marker "$2")" 2>/dev/null
 }
 file_has_ignore() {
     _rule_marker_honoured "$1" || return 1
-    grep -qE "craftsman-ignore:\s*[^#]*\b${1}\b" "$MIRROR_FILE" 2>/dev/null
+    grep -qE "$(_ignore_marker "$1")" "$MIRROR_FILE" 2>/dev/null
 }
 # =============================================================================
 # The file on disk is an implicit mark (CR-306)
@@ -176,11 +188,11 @@ _TARGETS_READ=false
 DISK_TARGET=""
 _disk_target() { # <mirror rel>: sets DISK_TARGET to the real file, if it exists
     if [[ "$_TARGETS_READ" == false ]]; then
-        _TARGETS=$(printf '%s' "$INPUT" | jq --arg cwd "$PWD" '. + {cwd: (.cwd // $cwd)}' 2>/dev/null \
-            | python3 "${SCRIPT_DIR}/lib/write_mirror.py" --targets "$MIRROR" 2>/dev/null)
+        _TARGETS=$(jq --arg cwd "$PWD" '. + {cwd: (.cwd // $cwd)}' <<< "$INPUT" 2>/dev/null |
+            python3 "${SCRIPT_DIR}/lib/write_mirror.py" --targets "$MIRROR" 2>/dev/null)
         _TARGETS_READ=true
     fi
-    DISK_TARGET=$(printf '%s\n' "$_TARGETS" | awk -F'\t' -v mirror="$1" '$1 == mirror {print $2; exit}')
+    DISK_TARGET=$(awk -F"$TAB" -v mirror="$1" '$1 == mirror {print $2; exit}' <<< "$_TARGETS")
     [[ -f "$DISK_TARGET" ]] || DISK_TARGET=""
 }
 # One rule per occurrence the file HELD, through _pre_emit's own filters: a
@@ -193,38 +205,39 @@ _disk_findings() { # <real file>
     (
         _disk_held() {
             [[ "$(rules_severity_for_file "$MIRROR_FILE" "$1")" == "ignore" ]] && return 0
-            file_has_ignore "$1" || printf '%s\n' "$1" >&3
+            file_has_ignore "$1" || cat <<< "$1" >&3
         }
         add_violation() { _disk_held "$1"; }
         add_warning() { _disk_held "$1"; }
         MIRROR_FILE="$1"; FILE_PATH="$1"
         pack_dispatch_file "$1"
         rules_check_custom "$1" "$lang"
-    ) 3>&1 >/dev/null 2>&1
+    ) 3>&1 >/dev/null 2>/dev/null
 }
 # The rules a write of this session left on the file, reported blocking by
 # its post-write (CR-313). They are not the file's past: held as such, one
 # Bash write that lands without the gate would let every later edit through.
 LANDED_RULES=""
 _session_landed() { # <real file>: sets LANDED_RULES, space-separated
-    LANDED_RULES=$(jq -r --arg key "$(session_pending_key "$1")" '.landed_violations[$key] // [] | join(" ")' \
-        "$(session_file session-state.json)" 2>/dev/null)
+    local state
+    state=$(session_file session-state.json)
+    LANDED_RULES=$(jq -r --arg key "$(session_pending_key "$1")" '.landed_violations[$key] // [] | join(" ")' "$state" 2>/dev/null)
 }
 _judge_disk() { # judges MIRROR_REL's file as it stands on disk, once
     grep -qxF "$MIRROR_REL" <<< "$_DISK_JUDGED" && return 0
-    _DISK_JUDGED+="${MIRROR_REL}"$'\n'
+    _DISK_JUDGED+="${MIRROR_REL}${NL}"
     _disk_target "$MIRROR_REL"
     [[ -n "$DISK_TARGET" ]] || return 0
     _session_landed "$DISK_TARGET"
-    _DISK_FINDINGS+=$(_disk_findings "$DISK_TARGET" | awk -v landed=" ${LANDED_RULES} " 'index(landed, " " $0 " ") == 0' \
-        | sed "s|^|${MIRROR_REL}"$'\t'"|")$'\n'
+    _DISK_FINDINGS+=$(_disk_findings "$DISK_TARGET" | awk -v landed=" ${LANDED_RULES} " 'index(landed, " " $0 " ") == 0' |
+        sed "s|^|${MIRROR_REL}${TAB}|")"$NL"
 }
 _held_by_disk() { # <rule> <severity>
     [[ "$2" == "block" ]] || return 1
     _rule_baseline_never_holds "$1" && return 1
     rules_severity_is_explicit "$MIRROR_FILE" "$1" && return 1
     _judge_disk
-    local key="${MIRROR_REL}"$'\t'"$1"
+    local key="${MIRROR_REL}${TAB}$1"
     [[ "$(grep -cxF "$key" <<< "$_SEEN_FINDINGS")" -le "$(grep -cxF "$key" <<< "$_DISK_FINDINGS")" ]]
 }
 # Sets HELD to why a blocking finding is held back, or empty. A global, not
@@ -236,27 +249,26 @@ _hold_reason() { # <rule> <severity>
         HELD="already present at the baseline"
     elif _held_by_disk "$1" "$2"; then
         HELD="already in the file before this edit"
-        _HELD_BY_DISK+="${MIRROR_REL}"$'\t'"$1"$'\n'
+        _HELD_BY_DISK+="${MIRROR_REL}${TAB}$1${NL}"
     fi
 }
 _HELD_BY_DISK=""
-# The post-write of the same file must agree, or the model reads "allowed"
+# The post-write of the same file must agree, or the model reads a pass
 # before the write and "BLOCKED" after it for the one finding. The disk count of
 # every rule held here goes to the session state under the key post-write uses,
 # and post-write takes it once (session_state.py hold / take-held).
 _hand_held_to_post_write() {
     [[ -n "$_HELD_BY_DISK" ]] || return 0
-    local rel target counts
+    local rel target counts state
+    state=$(session_file session-state.json)
     while IFS= read -r rel; do
         [[ -n "$rel" ]] || continue
         _disk_target "$rel"
         target="$DISK_TARGET"
-        counts=$(awk -F'\t' -v rel="$rel" 'NR == FNR {if ($1 == rel) held[$2] = 1; next}
-            $1 == rel && ($2 in held) {count[$2]++} END {for (r in count) print r "\t" count[r]}' \
-            <(printf '%s' "$_HELD_BY_DISK") <(printf '%s' "$_DISK_FINDINGS") \
-            | jq -Rn '[inputs | split("\t") | {(.[0]): (.[1] | tonumber)}] | add // {}')
-        python3 "${SCRIPT_DIR}/lib/session_state.py" hold "$(session_file session-state.json)" \
-            "$(session_pending_key "$target")" "$counts" 2>/dev/null || true
+        counts=$(awk -F"$TAB" -v OFS="$TAB" -v rel="$rel" 'NR == FNR {if ($1 == rel) held[$2] = 1; next}
+            $1 == rel && ($2 in held) {count[$2]++} END {for (r in count) print r, count[r]}' <(echo "${_HELD_BY_DISK%"$NL"}") <(echo "${_DISK_FINDINGS%"$NL"}") |
+            jq -Rn --arg tab "$TAB" '[inputs | split($tab) | {(.[0]): (.[1] | tonumber)}] | add // {}')
+        python3 "${SCRIPT_DIR}/lib/session_state.py" hold "$state" "$(session_pending_key "$target")" "$counts" 2>/dev/null || true
     done <<< "$(cut -f1 <<< "$_HELD_BY_DISK" | sort -u)"
 }
 
@@ -266,21 +278,21 @@ REFUSED_FINDINGS=""
 _hold_blocking() {
     local rule="$1"
     BLOCKING_RULES="$BLOCKING_RULES ${MIRROR_REL}:${rule}"
-    REFUSED_FINDINGS+="${MIRROR_REL}"$'\t'"${rule}"$'\n'
+    REFUSED_FINDINGS+="${MIRROR_REL}${TAB}${rule}${NL}"
 }
 _pre_emit() {
     local rule="$1" message="$2" severity
     severity=$(rules_severity_for_file "$MIRROR_FILE" "$rule")
     [[ "$severity" == "ignore" ]] && return 0
     file_has_ignore "$rule" && return 0
-    _SEEN_FINDINGS+="${MIRROR_REL}"$'\t'"${rule}"$'\n'
+    _SEEN_FINDINGS+="${MIRROR_REL}${TAB}${rule}${NL}"
     _hold_reason "$rule" "$severity"
     [[ -n "$HELD" ]] && { severity="warn"; message="${message} (${HELD}, not blocking)"; }
     case " $BLOCKING_RULES " in *" ${MIRROR_REL}:${rule} "*) return 0 ;; esac
     [[ "$severity" == "block" ]] && _hold_blocking "$rule"
     # A patch names several files: the finding says which one.
     [[ "$MIRROR_FILE_COUNT" -gt 1 ]] && message="${message} [${MIRROR_REL#ws[0-9]*/}]"
-    VIOLATIONS="${VIOLATIONS}${rule}: ${message}\n"
+    VIOLATIONS="${VIOLATIONS}${rule}: ${message}${NL}"
     ((VIOLATION_COUNT++)) || true
 }
 add_violation() { _pre_emit "$1" "$2"; }
@@ -307,8 +319,8 @@ local_should_block=false
 # A pack's fixer (ADR-0018, CR-114, CR-419): a write whose one finding blocks,
 # on a rule the file's language declares a fixer for (`fixers:` in pack.yml),
 # is refused like any other, and the refusal carries the fixer's sentence so
-# the model makes the fix itself in its next write. The hook never approves a
-# call and never rewrites its input: approving one skipped the user's own
+# the model makes the fix itself in its next write. The hook never grants a
+# call and never rewrites its input: granting one skipped the user's own
 # permission prompt for that write, and the Claude plugin directory refuses a
 # hook that grants a permission or changes a tool's input (CR-419). Being an
 # ordinary refusal, it is recorded like one, so the correction learning loop
@@ -336,18 +348,18 @@ _run_fixer() {
     local fixer content out
     fixer=$(lang_fixer "$LANG_ID" "${BLOCKING_RULES##*:}")
     [[ -f "$fixer" ]] || return 1
-    content=$(printf '%s' "$INPUT" | jq -r '.tool_input.content // empty' 2>/dev/null || true)
+    content=$(jq -r '.tool_input.content // empty' <<< "$INPUT" 2>/dev/null || true)
     [[ -n "$content" ]] || return 1
-    out=$(printf '%s\n' "$content" | bash "$fixer" 2>/dev/null) || return 1
+    out=$(bash "$fixer" <<< "$content" 2>/dev/null) || return 1
     _split_fix_output "$out"
 }
 # <fixer stdout>: sets FIX_SENTENCE and FIX_CONTENT, or returns 1 when either
 # is missing.
 _split_fix_output() {
     local out="$1"
-    [[ "$out" == *$'\n'* ]] || return 1
-    FIX_SENTENCE="${out%%$'\n'*}"
-    FIX_CONTENT="${out#*$'\n'}"
+    [[ "$out" == *"$NL"* ]] || return 1
+    FIX_SENTENCE="${out%%"$NL"*}"
+    FIX_CONTENT="${out#*"$NL"}"
     [[ -n "$FIX_SENTENCE" && -n "$FIX_CONTENT" ]]
 }
 # Judged as it lands (CR-314): a fix moves code, where a rule anchored on a
@@ -362,8 +374,8 @@ _split_fix_output() {
 _fix_judged_clean() {
     local seen_before="$_SEEN_FINDINGS"
     MIRROR_REL="${MIRROR_FILE#"$MIRROR"/}"
-    printf '%s' "$FIX_CONTENT" | python3 "${SCRIPT_DIR}/lib/write_mirror.py" --rewrite "$MIRROR" "$MIRROR_REL" 2>/dev/null \
-        || return 1
+    python3 "${SCRIPT_DIR}/lib/write_mirror.py" --rewrite "$MIRROR" "$MIRROR_REL" <<< "$FIX_CONTENT" 2>/dev/null ||
+        return 1
     FILE_PATH="$MIRROR_FILE"
     pack_dispatch_file "$MIRROR_FILE"
     rules_check_custom "$MIRROR_FILE" "$LANG_ID"
@@ -390,13 +402,13 @@ REFUSED_MAP=""
 # The real file a mirror path stands for, from the mirror's own resolution:
 # the payload's cwd, the workspace of each file of a patch.
 _refused_target() {
-    printf '%s\n' "$REFUSED_MAP" | awk -F'\t' -v mirror="$1" '$1 == mirror {print $2; exit}'
+    awk -F"$TAB" -v mirror="$1" '$1 == mirror {print $2; exit}' <<< "$REFUSED_MAP"
 }
 _record_refused_file() {
     local target rules
     target=$(_refused_target "$1")
     [[ -n "$target" ]] || return 0
-    rules=$(printf '%s' "$REFUSED_FINDINGS" | awk -F'\t' -v mirror="$1" '$1 == mirror {print $2}')
+    rules=$(awk -F"$TAB" -v mirror="$1" '$1 == mirror {print $2}' <<< "${REFUSED_FINDINGS%"$NL"}")
     _record_refused_metrics "$target" "$rules"
     _leave_refusal_pending "$target" "$rules"
 }
@@ -408,32 +420,32 @@ _record_refused_metrics() {
 }
 # Pending on the file exactly as post-write leaves a blocked write.
 _leave_refusal_pending() {
-    local state
+    local state folder rules_json
     state=$(session_file session-state.json)
     mkdir -p "$(dirname "$state")"
-    python3 "${SCRIPT_DIR}/lib/session_state.py" record-violation "$state" \
-        "$(session_pending_key "$1")" "$(dirname "$1" | sed -E "s|${PWD}/||")" \
-        "$(printf '%s\n' "$2" | jq -Rnc '[inputs | select(length > 0)]')" --keep
+    folder=$(dirname "$1" | sed -E "s|${PWD}/||")
+    rules_json=$(jq -Rnc '[inputs | select(length > 0)]' <<< "$2")
+    python3 "${SCRIPT_DIR}/lib/session_state.py" record-violation "$state" "$(session_pending_key "$1")" "$folder" "$rules_json" --keep
 }
 _record_refusals() {
     source "${SCRIPT_DIR}/lib/metrics-db.sh"
     metrics_init_once
     metrics_project_resolve
-    REFUSED_MAP=$(printf '%s' "$INPUT" | jq --arg cwd "$PWD" '. + {cwd: (.cwd // $cwd)}' \
-        | python3 "${SCRIPT_DIR}/lib/write_mirror.py" --targets "$MIRROR")
+    REFUSED_MAP=$(jq --arg cwd "$PWD" '. + {cwd: (.cwd // $cwd)}' <<< "$INPUT" |
+        python3 "${SCRIPT_DIR}/lib/write_mirror.py" --targets "$MIRROR")
     metrics_violations_queue_open
     local mirror_rel
     while IFS= read -r mirror_rel; do
         [[ -n "$mirror_rel" ]] && _record_refused_file "$mirror_rel"
-    done <<< "$(printf '%s' "$REFUSED_FINDINGS" | cut -f1 | sort -u)"
+    done <<< "$(cut -f1 <<< "${REFUSED_FINDINGS%"$NL"}" | sort -u)"
     metrics_violations_queue_flush
 }
 # Recorded in a subshell: a recording that fails costs the learning one
 # finding and says so, it never costs the refusal.
 _record_refusals_or_say() {
     local errors
-    errors=$( { _record_refusals >/dev/null; } 2>&1 ) || true
-    [[ -z "$errors" ]] || echo "craftsman: this refusal was not recorded for correction learning: ${errors%%$'\n'*}" >&2
+    errors=$( { _record_refusals 3>&1 1>/dev/null 2>&3 3>&-; } ) || true
+    [[ -z "$errors" ]] || echo "craftsman: this refusal was not recorded for correction learning: ${errors%%"$NL"*}" >&2
 }
 
 # =============================================================================
@@ -441,14 +453,16 @@ _record_refusals_or_say() {
 # =============================================================================
 
 if [[ $VIOLATION_COUNT -gt 0 ]]; then
+    # One finding per line, without the newline after the last.
+    VIOLATION_LINES="${VIOLATIONS%"$NL"}"
     if [[ "$local_should_block" == true ]]; then
         _record_refusals_or_say
         # Human-readable message on stderr (shown in Claude Code UI)
         echo "🚫 BLOCKED by AI Craftsman - ${VIOLATION_COUNT} violation(s) detected before write:" >&2
         while IFS= read -r vline; do
             [[ -n "$vline" ]] && echo "  ✗ $vline" >&2
-        done <<< "$(echo -e "$VIOLATIONS")"
-        MARKER_ADVICE=$(rule_marker_advice "$(echo -e "$VIOLATIONS")")
+        done <<< "$VIOLATION_LINES"
+        MARKER_ADVICE=$(rule_marker_advice "$VIOLATION_LINES")
         echo "Fix these before writing." >&2
         [[ -n "$FIX_ADVICE" ]] && echo "$FIX_ADVICE" >&2
         echo "$MARKER_ADVICE" >&2
@@ -457,12 +471,9 @@ if [[ $VIOLATION_COUNT -gt 0 ]]; then
         # deny is stated as well, since a host that reads the JSON before the
         # exit code (Codex) must not read an advisory additionalContext as
         # the whole verdict.
-        jq -n --arg v "$(echo -e "$VIOLATIONS")" \
-               --arg c "$VIOLATION_COUNT" \
-               --arg f "$FIX_ADVICE" \
-               --arg a "$MARKER_ADVICE" \
-        '("BLOCKED before write: " + $c + " violation(s):\n" + $v + "\nFix the code before writing.\n"
-          + (if $f == "" then "" else $f + "\n" end) + $a) as $why
+        jq -n --arg v "$VIOLATION_LINES" --arg c "$VIOLATION_COUNT" --arg f "$FIX_ADVICE" --arg a "$MARKER_ADVICE" --arg nl "$NL" '
+        ("BLOCKED before write: " + $c + " violation(s):" + $nl + $v + $nl + "Fix the code before writing." + $nl
+          + (if $f == "" then "" else $f + $nl end) + $a) as $why
          | {
             hookSpecificOutput: {
                 hookEventName: "PreToolUse",
@@ -475,9 +486,8 @@ if [[ $VIOLATION_COUNT -gt 0 ]]; then
     else
         # See session-start.sh: systemMessage is user-facing only, so a warning
         # sent on that channel alone never reaches the model it is meant to steer.
-        jq -n --arg v "$(echo -e "$VIOLATIONS")" \
-               --arg c "$VIOLATION_COUNT" \
-        '(("PRE-WRITE WARNING: " + $c + " issue(s) detected:\n" + $v)) as $body
+        jq -n --arg v "$VIOLATION_LINES" --arg c "$VIOLATION_COUNT" --arg nl "$NL" '
+        (("PRE-WRITE WARNING: " + $c + " issue(s) detected:" + $nl + $v)) as $body
          | {
             systemMessage: $body,
             hookSpecificOutput: {

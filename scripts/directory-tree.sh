@@ -15,17 +15,26 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# The icon is an SVG, text the directory reads. A PNG is refused: the
+# directory refuses an image a script could reach, and counts every hook that
+# runs an interpreter on a path it cannot resolve as one that could (CR-422).
 RUNTIME_PATHS=(
-    .claude-plugin/plugin.json .claude-plugin/icon.png
+    .claude-plugin/plugin.json .claude-plugin/icon.svg
     hooks skills agents knowledge packs bin mods rules schemas teams ci LICENSE
 )
 # What a directory install never runs, left out (CR-419): the pipeline's
 # provider adapters, which read GITLAB_TOKEN and BITBUCKET_TOKEN and reach a
-# pipeline from the repository, and the Grok installer, another host's. The
-# rest of ci/ stays: the factory's gate and the setup skill's baseline run
-# ci/craftsman-ci.sh, the session context sources ci/doctrine-export.sh, and
-# the ci skill copies ci/templates/.
-EXCLUDED_PATHS=(ci/adapters bin/craftsman-grok-install)
+# pipeline from the repository, the pipeline templates, which install a
+# project's packages inside that pipeline and are useless without the
+# adapters (the ci skill and `craftsman-ci init` point at the repository's
+# copy), the factory's Linear API transport, which reads an API key from the
+# environment (the Linear tools the user connected serve that queue here), and
+# the Grok installer and the hook export to other hosts (ci/host_hooks.py),
+# which a Claude Code install never runs. The rest of ci/ stays: the
+# factory's gate and the setup skill's baseline run ci/craftsman-ci.sh, and
+# the session context sources ci/doctrine-export.sh.
+EXCLUDED_PATHS=(ci/adapters ci/templates ci/host_hooks.py bin/craftsman-grok-install
+    packs/factory/connectors/linear.yml packs/factory/scripts/factorylib/linear_api.py)
 README_SOURCE="docs/directory/README.md"
 MAX_FILES=512
 MAX_TEXT_BYTES=262144
@@ -69,6 +78,17 @@ check_tree() {
     return 1
 }
 
+# The directory refuses a binary a script could reach, so the tree holds no
+# image or font, and its icon ships as SVG text (CR-422).
+asset_findings() {
+    local dir="$1"
+    find "$dir" -type f \( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.gif' \
+        -o -iname '*.webp' -o -iname '*.ico' -o -iname '*.ttf' -o -iname '*.otf' -o -iname '*.woff' \
+        -o -iname '*.woff2' \) | sed "s|^$dir/|image or font the directory holds: |"
+    [[ -f "$dir/.claude-plugin/icon.svg" ]] || echo "no icon: .claude-plugin/icon.svg"
+    return 0
+}
+
 tree_findings() {
     local dir="$1" count
     count="$(find "$dir" -type f | wc -l | tr -d ' ')"
@@ -77,7 +97,7 @@ tree_findings() {
     find "$dir" -type f \( -iname 'claude.md' -o -iname 'claude.local.md' -o -iname 'agents.md' \) | sed "s|^$dir/|instruction file the directory refuses: |"
     find "$dir" -name '.DS_Store' -o -name 'Thumbs.db' -o -name '__MACOSX' | sed "s|^$dir/|system file: |"
     oversized_text "$dir"
-    [[ -f "$dir/.claude-plugin/icon.png" ]] || echo "no icon: .claude-plugin/icon.png"
+    asset_findings "$dir"
     [[ -f "$dir/README.md" ]] || echo "no README.md"
     return 0
 }

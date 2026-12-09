@@ -3,7 +3,7 @@
 # Pre-Push Verify Hook for Claude Code
 # Warns on git push when the session holds no verification evidence
 # (/craftsman:verify or a passing test run). It reads no file and never blocks:
-# the push is allowed either way (ADR-0023, Amendment).
+# the push goes ahead either way (ADR-0023, Amendment).
 #
 # TRIGGERS: PreToolUse for Bash (git push)
 # EXIT CODES: 0 always (a warning is additionalContext plus stderr)
@@ -11,7 +11,7 @@
 set -uo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib/exported-gate.sh" # one gate per write on Grok (CR-310)
 
-# Fail-open trap: if hook crashes, allow the push
+# Fail-open trap: if the hook crashes, the push goes ahead
 trap 'echo "WARNING: pre-push-verify.sh failed at line $LINENO" >&2; exit 0' ERR
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -36,7 +36,7 @@ SESSION_STATE=$(session_file session-state.json)
 
 # Only intercept git push commands
 COMMAND=$(echo "$INPUT" | jq -r '.tool_input.command // empty' 2>/dev/null)
-if [[ -z "$COMMAND" ]] || ! echo "$COMMAND" | grep -qE "git\s+push"; then
+if [[ -z "$COMMAND" ]] || ! echo "$COMMAND" | grep -qE "git[[:space:]]+push"; then
     exit 0
 fi
 
@@ -64,7 +64,7 @@ echo "WARNING: Session not verified. Run the project tests before pushing, or as
 jq -n '{
     hookSpecificOutput: {
         hookEventName: "PreToolUse",
-        additionalContext: "WARNING: Session not verified. Run the project tests before pushing, or ask the user to run /craftsman:verify. Push allowed."
+        additionalContext: "WARNING: Session not verified. Run the project tests before pushing, or ask the user to run /craftsman:verify. The push goes ahead."
     }
 }'
 exit 0

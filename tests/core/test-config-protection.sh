@@ -114,6 +114,8 @@ ALIAS_DIR=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-alias.XXXXXX") || exit 1
 ALIAS_DIR=$(cd "$ALIAS_DIR" && pwd -P)
 mkdir -p "$ALIAS_DIR/proj/.claude" "$ALIAS_DIR/proj/src"
 ln -s "$ALIAS_DIR/proj/.claude" "$ALIAS_DIR/proj/src/cfg"
+# A final symlink is resolved by hooks/lib/real_path.py (CR-422).
+ln -s "$ALIAS_DIR/proj/.claude/settings.json" "$ALIAS_DIR/proj/src/link.json"
 run_in() {
     local cwd="$1" file_path="$2" mode="${3:-default}"
     (cd "$cwd" && jq -n --arg fp "$file_path" --arg cwd "$cwd" --arg m "$mode" \
@@ -122,13 +124,13 @@ run_in() {
 }
 ALIAS_MISS=""
 for alias in ".claude/settings.json" "$ALIAS_DIR/proj//.claude/settings.json" "$ALIAS_DIR/proj/./.claude/settings.json" \
-             ".claude/sub/../settings.json" "src/cfg/settings.json" ".Claude/Settings.json" "PHPStan.neon" \
+             ".claude/sub/../settings.json" "src/cfg/settings.json" "src/link.json" ".Claude/Settings.json" "PHPStan.neon" \
              "$(printf '%s' "$ROOT_DIR" | tr '[:lower:]' '[:upper:]')/hooks/lib/rules-engine.sh"; do
     out=$(run_in "$ALIAS_DIR/proj" "$alias")
     [[ "${out##*|}" == "2" ]] || ALIAS_MISS+=" [$alias]"
 done
 if [[ -z "$ALIAS_MISS" ]]; then
-    log_pass "relative, doubled, dotted, dot-dot, symlinked-parent and case-changed aliases of protected files are denied"
+    log_pass "relative, doubled, dotted, dot-dot, symlinked-parent, final-symlink and case-changed aliases of protected files are denied"
 else
     log_fail "aliases of protected files are denied" "allowed:$ALIAS_MISS"
 fi

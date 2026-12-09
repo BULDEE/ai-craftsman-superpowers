@@ -89,10 +89,12 @@ source "${SCRIPT_DIR}/lib/pack-loader.sh"
 # default: .craft-config.yml and .craft-rules.yml never reached a subagent.
 rules_init "$PWD" "$(rules_global_dir)"
 metrics_init 2>/dev/null || true
-# The plugin root is two levels up from this script; CLAUDE_PLUGIN_ROOT is
-# absent outside the harness (tests, CI), and without it pack_loader_init
+# The packs folder sits beside this script's folder. The plugin-root variable is
+# absent outside the harness (tests, CI), and without a folder pack_loader_init
 # silently loads nothing and the gate reports a clean pass it never ran.
-pack_loader_init "${CLAUDE_PLUGIN_ROOT:-${KIMI_PLUGIN_ROOT:-$(dirname "$SCRIPT_DIR")}}/packs"
+source "${SCRIPT_DIR}/lib/plugin-dirs.sh"
+plugin_dirs_resolve
+pack_loader_init "$PLUGIN_PACKS_DIR"
 
 # Findings tagged with the agent that produced them; the `source` column is
 # how /craftsman:metrics separates subagent work from the main session.

@@ -116,48 +116,9 @@ For each smell, propose the refactoring:
 
 ### 1. Extract Email Value Object
 
-**From:**
-```php
-final class User
-{
-    private string $email;
+**From:** [the current code, quoted from the file with its lines]
 
-    public function setEmail(string $email): void
-    {
-        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
-            throw new \InvalidArgumentException('Invalid email');
-        }
-        $this->email = $email;
-    }
-}
-```
-
-**To:**
-```php
-final class Email
-{
-    private function __construct(private readonly string $value) {}
-
-    public static function fromString(string $value): self
-    {
-        if (!filter_var($value, FILTER_VALIDATE_EMAIL)) {
-            throw InvalidEmailException::invalid($value);
-        }
-        return new self($value);
-    }
-}
-
-final class User
-{
-    private Email $email;
-
-    public function changeEmail(Email $email): void
-    {
-        $this->email = $email;
-        $this->record(new UserEmailChanged($this->id, $email));
-    }
-}
-```
+**To:** [the target code]
 
 **Impact:**
 - Type safety improved
@@ -168,6 +129,9 @@ final class User
 
 **Proceed with this refactoring?** [Wait for confirmation]
 ```
+
+A worked From and To for this plan, in PHP, is in
+`knowledge/refactoring/php-worked-examples.md`.
 
 ### Step 4: Execute
 
@@ -257,69 +221,9 @@ For detailed techniques and legacy strategy, read these files:
 
 ## Refactoring Catalog
 
-### Extract Method
-```php
-// Before
-public function processOrder(): void
-{
-    // validate
-    if ($this->items->isEmpty()) { throw ... }
-    if ($this->total() < 0) { throw ... }
-
-    // calculate
-    $subtotal = 0;
-    foreach ($this->items as $item) {
-        $subtotal += $item->price() * $item->quantity();
-    }
-    // ... 50 more lines
-}
-
-// After
-public function processOrder(): void
-{
-    $this->validate();
-    $subtotal = $this->calculateSubtotal();
-    // ...
-}
-
-private function validate(): void { ... }
-private function calculateSubtotal(): Money { ... }
-```
-
-### Extract Value Object
-```php
-// Before
-private string $email;
-private string $phone;
-private int $amountCents;
-
-// After
-private Email $email;
-private Phone $phone;
-private Money $amount;
-```
-
-### Replace Conditional with Polymorphism
-```php
-// Before
-public function calculateFee(): Money
-{
-    return match ($this->type) {
-        'premium' => $this->amount->multiply(0.01),
-        'standard' => $this->amount->multiply(0.02),
-        'basic' => $this->amount->multiply(0.05),
-    };
-}
-
-// After
-interface FeeCalculator
-{
-    public function calculate(Money $amount): Money;
-}
-
-final class PremiumFeeCalculator implements FeeCalculator { ... }
-final class StandardFeeCalculator implements FeeCalculator { ... }
-```
+Extract Method, Extract Value Object and Replace Conditional with
+Polymorphism, each with its Before and After in PHP: read
+`knowledge/refactoring/php-worked-examples.md` when the plan uses one.
 
 ## Output Format
 
@@ -354,7 +258,7 @@ final class StandardFeeCalculator implements FeeCalculator { ... }
 
 ## References
 
-- [refactoring.guru](https://refactoring.guru/refactoring)
-- [refactoring.com](https://refactoring.com/)
+- Refactoring Guru, the refactoring catalog
+- Martin Fowler's online refactoring catalog
 
 > "Any fool can write code that a computer can understand. Good programmers write code that humans can understand." - Martin Fowler

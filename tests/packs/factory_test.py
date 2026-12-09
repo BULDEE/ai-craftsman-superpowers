@@ -1032,7 +1032,7 @@ class ConnectorManifestTest(ConnectorCase):
     def test_a_placeholder_is_never_a_template(self) -> None:
         refused = self.refusal(COURIER_MANIFEST.replace("'Fixes {ref}'", "'Closes {ref.__class__}'"))
         self.assertIn('{ref}', refused)
-        for module in ('adapters.py', 'trackers.py', 'connectors.py'):
+        for module in ('adapters.py', 'trackers.py', 'linear_api.py', 'connectors.py'):
             with self.subTest(module=module):
                 self.assertNotIn('.format(', (FACTORYLIB / module).read_text())
 

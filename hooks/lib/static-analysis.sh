@@ -17,8 +17,8 @@
 source "$(cd "${BASH_SOURCE[0]%/*}" && pwd)/portable-timeout.sh"
 
 # Every analyser was capped at 2 seconds, which is below the cold start of all
-# of them: phpstan, deptrac, eslint and an `npx` that has to resolve a package
-# first. Each one therefore hit the cap, the `|| true` around it flattened the
+# of them: phpstan, deptrac, eslint and a package runner that has to resolve a
+# package first. Each one therefore hit the cap, the `|| true` around it flattened the
 # 124 into success, and Levels 2 and 3 reported clean on every file they were
 # supposed to inspect. These are cold-start realistic, and they bound the worst
 # case only: a warm analyser answers well inside a second.

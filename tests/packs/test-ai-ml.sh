@@ -47,11 +47,13 @@ for f in rag.md mlops.md agent-design.md; do
     fi
 done
 
-# Test: setup script exists
-if [[ -f "$ROOT_DIR/packs/ai-ml/scripts/setup.sh" ]]; then
-    log_pass "Setup script exists"
+# Test: no setup script ships. It installed npm packages for the knowledge-rag
+# server ADR-0024 removed, and the directory refuses a plugin file that
+# downloads code.
+if [[ ! -e "$ROOT_DIR/packs/ai-ml/scripts/setup.sh" ]]; then
+    log_pass "no setup script installs packages for a removed server"
 else
-    log_fail "Setup script exists" "file not found"
+    log_fail "no setup script installs packages" "packs/ai-ml/scripts/setup.sh is back"
 fi
 
 # Test: no MCP server shipped (removed in v4.0.0, ADR-0024)

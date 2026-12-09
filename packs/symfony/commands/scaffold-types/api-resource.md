@@ -50,7 +50,7 @@ For a resource named `{Name}`:
 4. **State Processor** - `src/Infrastructure/Api/State/{Name}Processor.php`
    - Implements `ProcessorInterface`
    - Delegates to use cases / command bus
-   - Returns proper HTTP status codes
+   - Returns proper response status codes
 
 5. **Input DTOs** - `src/Presentation/Api/Dto/Create{Name}Input.php`, `Update{Name}Input.php`
    - Validation constraints

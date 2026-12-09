@@ -593,4 +593,20 @@ check_identity_served_from_list() {
 }
 check_identity_served_from_list
 
+# The plugin's folders (CR-422): named after the root a host names, in the
+# hosts' order (Claude Code, then Kimi, then beside the library), an empty
+# root counting as none, and never the root alone.
+check_plugin_dirs_order() {
+    local lib="$ROOT_DIR/hooks/lib/plugin-dirs.sh" got
+    got=$(env CLAUDE_PLUGIN_ROOT=/c KIMI_PLUGIN_ROOT=/k bash -c 'source "$1"; plugin_dirs_resolve; echo "$PLUGIN_PACKS_DIR"' _ "$lib")
+    got+=" $(env CLAUDE_PLUGIN_ROOT= KIMI_PLUGIN_ROOT=/k bash -c 'source "$1"; plugin_dirs_resolve; echo "$PLUGIN_HOOKS_DIR"' _ "$lib")"
+    got+=" $(env -u CLAUDE_PLUGIN_ROOT -u KIMI_PLUGIN_ROOT bash -c 'source "$1"; plugin_dirs_resolve; echo "$PLUGIN_MANIFEST_DIR"' _ "$lib")"
+    if [[ "$got" == "/c/packs /k/hooks $ROOT_DIR/.claude-plugin" ]]; then
+        log_pass "plugin folders: CLAUDE_PLUGIN_ROOT, then KIMI_PLUGIN_ROOT, then beside the library, each a folder after the root"
+    else
+        log_fail "plugin folders order" "$got"
+    fi
+}
+check_plugin_dirs_order
+
 test_summary

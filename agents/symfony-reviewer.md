@@ -64,7 +64,7 @@ correction trends. Do not re-scan the repository for what it already answers.
 
 - [ ] Thin controllers (delegate to handlers)
 - [ ] Input validation (ParamConverter, DTO)
-- [ ] Proper HTTP responses
+- [ ] Proper responses and status codes
 - [ ] No business logic
 
 ### Security
@@ -93,11 +93,11 @@ namespace App\Domain;
 ### Setter Abuse
 
 ```php
-// ❌ BAD
-$user->setStatus('verified');
+// ❌ BAD: any caller writes the state
+public function setStatus(string $status): void { ... }
 
-// ✅ GOOD
-$user->verify();
+// ✅ GOOD: the entity owns the transition and its rules
+public function verify(): void { ... }
 ```
 
 ### Primitive Obsession

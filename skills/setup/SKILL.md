@@ -46,7 +46,7 @@ Every mode (including `--quick`) ends with the observation step. The repository 
    ```
 2. On confirmation (automatic in `--quick` and `--refresh`), generate the project conventions skill:
    ```bash
-   bash "$(craftsman-path bin/craftsman-helper)" conventions generate "$PWD/.claude/skills"   # Codex reads "$PWD/.agents/skills" instead
+   bash "$(craftsman-path bin/craftsman-helper)" conventions generate .claude/skills   # Codex reads .agents/skills instead
    ```
    This writes `.claude/skills/project-conventions/SKILL.md` (`.agents/skills/...` on Codex; `user-invocable: false`, loaded as background knowledge, shareable via git, freely editable).
 3. Warm the codemap cache (review skills inject it as live context):
@@ -68,7 +68,7 @@ Two questions, no more:
 2. **Which quality tools do you like in each stack?** Propose the community standards from the tooling detector catalog:
 
    ```bash
-   python3 "$(craftsman-path hooks/lib/tooling_detect.py)" "$PWD" --json
+   python3 "$(craftsman-path hooks/lib/tooling_detect.py)" . --json
    ```
 
    The detector reports both what is declared here and what it suggests per stack (linters, architecture checkers, test runners, and the security section: secret scanners, dependency audit). For the workshop profile only the suggestion catalog matters, not this repository.
@@ -228,7 +228,7 @@ above documents what that function returns; it does not compute it.
 
 Every mode writes this one format, the one `schemas/craft-config.schema.json`
 describes and `hooks/lib/config.sh` reads. The project file is
-`$PWD/.craft-config.yml`: stack, strictness and guidance describe this
+`.craft-config.yml` at the project root: stack, strictness and guidance describe this
 repository, not the machine.
 
 ```yaml
@@ -293,7 +293,7 @@ When `$ARGUMENTS` contains `--quick`, skip ALL interactive questions and auto-ge
    - Run `git config user.name` via Bash tool
    - Fallback: `"Developer"` if not configured
 
-3. **Write the project file** with the `Write` tool: `$PWD/.craft-config.yml`, the v4 block of [The configuration file (v4)](#the-configuration-file-v4), with the detected stack, `guided: false`, and no `strictness` line (the plugin derives it with `config_default_strictness`).
+3. **Write the project file** with the `Write` tool: `.craft-config.yml` at the project root, the v4 block of [The configuration file (v4)](#the-configuration-file-v4), with the detected stack, `guided: false`, and no `strictness` line (the plugin derives it with `config_default_strictness`).
 
 4. **Take the baseline** exactly as [Step D](#step-d-take-the-baseline) says.
 
@@ -318,7 +318,7 @@ Run /craftsman:setup for full customization (situational questions, DISC profile
 
 ### Guard: Existing Config
 
-If `$PWD/.craft-config.yml` already exists (the workshop profile in `~/.claude/` is not a project config and does not stop a project setup):
+If `.craft-config.yml` already exists at the project root (the workshop profile in `~/.claude/` is not a project config and does not stop a project setup):
 
 ```
 Config already exists at {path}. Quick setup skipped.

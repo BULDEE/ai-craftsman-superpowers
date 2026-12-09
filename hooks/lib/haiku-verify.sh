@@ -13,8 +13,7 @@
 # asked for. The tiering guide's aliases are for work a human reads.
 #
 # It also carries the nearest retirement date of the current lineup, "not
-# sooner than October 15, 2026"
-# (https://platform.claude.com/docs/en/about-claude/models/overview), so this
+# sooner than October 15, 2026" (Anthropic's models overview page), so this
 # line is the one to revisit first. `claude-haiku-4-5` is the documented alias
 # and would not move the date: a dateless id from the 4.6 generation on is its
 # own pinned snapshot.

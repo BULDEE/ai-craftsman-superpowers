@@ -13,6 +13,7 @@ manifest text is never a template.
 """
 from __future__ import annotations
 
+import importlib.util
 import inspect
 import re
 from dataclasses import dataclass
@@ -146,10 +147,17 @@ def _only(mapping: dict, allowed: tuple, where: str) -> dict:
 
 
 def script_classes() -> dict:
-    """The queue classes `factorylib/trackers.py` defines, and nothing it merely imports."""
+    """The queue classes the script modules define, and nothing they merely import.
+
+    The Claude directory's install leaves out `linear_api.py`, which reads an API
+    key from the environment (CR-422): a Linear queue there goes through `linear-mcp`.
+    """
     from . import trackers
-    return {name: value for name, value in vars(trackers).items()
-            if inspect.isclass(value) and value.__module__ == trackers.__name__}
+    modules = [trackers]
+    if importlib.util.find_spec(f'{__package__}.linear_api') is not None:
+        modules.append(importlib.import_module(f'{__package__}.linear_api'))
+    return {name: value for module in modules for name, value in vars(module).items()
+            if inspect.isclass(value) and value.__module__ == module.__name__}
 
 
 def _class_name(tree: dict, transport: str, path: Path) -> str:
@@ -159,7 +167,8 @@ def _class_name(tree: dict, transport: str, path: Path) -> str:
         return ''
     name = _text(tree.get('class'), 'class', path)
     if name not in script_classes():
-        raise Refused(f'{path}: class {name!r} is not a queue class defined in factorylib/trackers.py')
+        raise Refused(f'{path}: class {name!r} is not a queue class this install carries '
+                      '(factorylib/trackers.py, or linear_api.py where the install keeps it)')
     return name
 
 

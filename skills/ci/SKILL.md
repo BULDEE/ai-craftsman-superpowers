@@ -30,7 +30,7 @@ Integrate Craftsman quality gates into your CI/CD pipeline.
 1. Read `.craft-config.yml` if it exists to pick up `strictness` and `stack` settings.
 2. Check for `composer.json` (PHP), `package.json` (Node.js), and `deptrac.yaml` to tailor the workflow.
 3. Copy the plugin's template, `"$(craftsman-path ci/templates/craftsman-quality-gate.yml)"`, into `.github/workflows/craftsman-quality-gate.yml`. The path is the plugin's, never the project's: `craftsman-path` prints it for this installation.
-   - If that file is absent, take the same template from the repository instead: https://github.com/BULDEE/ai-craftsman-superpowers/blob/main/ci/templates/craftsman-quality-gate.yml (the GitLab, Bitbucket and Jenkins templates sit beside it).
+   - If that file is absent, take the same template from the repository instead: `ci/templates/craftsman-quality-gate.yml` in the BULDEE/ai-craftsman-superpowers repository on GitHub (the GitLab, Bitbucket and Jenkins templates sit beside it).
    - If `.github/workflows/` does not exist, create it.
    - If the file already exists, ask the user before overwriting.
 4. Confirm the export with a summary:

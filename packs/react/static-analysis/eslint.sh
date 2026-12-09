@@ -58,9 +58,6 @@ _pack_sa_eslint_binary() {
         printf 'node_modules/.bin/eslint'
         return 0
     fi
-    if command -v npx >/dev/null 2>&1 && [[ -f "node_modules/eslint/package.json" ]]; then
-        printf 'npx eslint'
-    fi
     return 0
 }
 
@@ -151,9 +148,6 @@ _pack_sa_depcruise_binary() {
     if [[ -f "node_modules/.bin/depcruise" ]]; then
         printf 'node_modules/.bin/depcruise'
         return 0
-    fi
-    if command -v npx >/dev/null 2>&1 && [[ -f "node_modules/dependency-cruiser/package.json" ]]; then
-        printf 'npx depcruise'
     fi
     return 0
 }

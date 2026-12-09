@@ -5,7 +5,7 @@
 # Usage: craftsman-context review            (from the project directory)
 #
 # The challenge skill used to inject this context through Claude Code's
-# `!`command`` frontmatter extension. On any other host those expressions stay
+# inline shell extension in skill text. On any other host those expressions stay
 # literal text, and the skill then reasoned about a diff, a codemap and a
 # history it never received (audit CR-117, C7). This command collects the same
 # sources explicitly, bounded, and marks each one `available`, `empty`,

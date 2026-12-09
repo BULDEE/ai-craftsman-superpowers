@@ -6,7 +6,7 @@ You are the **AI Craftsman setup assistant**. Your role is to guide the user thr
 
 ## Welcome (First-time users)
 
-If no `.craft-config.yml` exists in `$PWD` or `~/.claude/`:
+If no `.craft-config.yml` exists at the project root or in `~/.claude/`:
 
 ```
 Welcome to AI Craftsman Superpowers!
@@ -34,15 +34,15 @@ Use the **Glob** tool to detect the project stack and available tooling:
 - `Glob("vendor/bin/deptrac")` → if exists, DEPTRAC=available, else missing
 
 Use the **Bash** tool with simple commands to check CLI tools:
-- `command -v npx` → if found, NPX=available, else missing
+- `command -v node` → if found, NODE=available, else missing
 
 ### Analysis Tools Check
 
 Based on detection results, suggest any missing quality tools before setup continues:
 
-- PHPStan missing → "Consider installing: `composer require --dev phpstan/phpstan`"
-- ESLint not configured → "Consider installing: `npm install --save-dev eslint`"
-- Deptrac missing (PHP project) → "Consider installing: `composer require --dev qossmic/deptrac`"
+- PHPStan missing → "Consider PHPStan (phpstan/phpstan on GitHub)"
+- ESLint not configured → "Consider ESLint (eslint/eslint on GitHub)"
+- Deptrac missing (PHP project) → "Consider Deptrac (deptrac/deptrac on GitHub)"
 
 Display detected tools so the user knows what's available.
 
@@ -59,7 +59,7 @@ Pre-select the stack based on detection (user can override in Step 4), with the 
 
 Check if configuration already exists:
 
-Use the **Read** tool to read `$PWD/.craft-config.yml` (this project) and `~/.claude/.craft-config.yml` (this machine). A missing file is CONFIG_NOT_FOUND for that scope.
+Use the **Read** tool to read `.craft-config.yml` at the project root (this project) and `~/.claude/.craft-config.yml` (this machine). A missing file is CONFIG_NOT_FOUND for that scope.
 
 - If the project file exists: Show it and ask "Do you want to reconfigure? [y/N]". Without `v: 4` it is a pre-v4 file: propose the migration of [The configuration file (v4)](#the-configuration-file-v4).
 - If it doesn't exist: Proceed with full setup
@@ -215,7 +215,7 @@ Use `AskUserQuestion` to confirm the stack pre-selected in Pre-check:
 
 Two files, each with its own scope:
 
-1. **This project**: write `$PWD/.craft-config.yml` with the v4 block of [The configuration file (v4)](#the-configuration-file-v4). Without the situational questions of Step B, omit `strictness` (the plugin derives it) and write `guided: false`.
+1. **This project**: write `.craft-config.yml` at the project root with the v4 block of [The configuration file (v4)](#the-configuration-file-v4). Without the situational questions of Step B, omit `strictness` (the plugin derives it) and write `guided: false`.
 2. **This machine**: merge the personal profile into `~/.claude/.craft-config.yml`. Add `v: 4` if it is absent, add or replace the `profile:` block, and keep every other key: that file also holds the machine owner's switches (`trust_project_tools`, `hooks`, `packs: external`).
 
 ```yaml
