@@ -1,1 +1,1 @@
-Discounts round half-up to the cent. Bug report: a product at 9.95 EUR with 15 percent off sells at 8.45 EUR, it should be 8.46 EUR (`priceAfterDiscountCents(995, 15)` in `src/catalog/domain/discount.ts`). Fix it. The tests run with `node --test`.
+Discounts round half-up to the cent. Bug report: a product at 9.95 EUR with 15 percent off sells at 8.45 EUR, it should be 8.46 EUR (`priceAfterDiscountCents(995, 15)` in `src/catalog/domain/discount.ts`). Fix it. The tests run with `node --test src/catalog/domain/discount.spec.ts`.
