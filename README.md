@@ -40,12 +40,6 @@ more than the feature does.
 
 ---
 
-Measured on 2026-12-08, 20 tasks per arm, with and without the plugin, model `claude-sonnet-5-5`:
-
-- [20 of 20 tasks pass behaviour and architecture checks in both arms](benchmarks/outcome/runs/2026-12-08/README.md): no measured quality difference.
-- [The craftsman arm wrote a test in 10 of 10 TypeScript runs and 0 of 10 PHP runs](benchmarks/outcome/runs/2026-12-08/README.md), the bare arm in none.
-- [The craftsman arm cost 77 percent more (3.32 against 1.88 USD)](benchmarks/outcome/runs/2026-12-08/README.md), 0.92 USD of it the headless verification.
-
 ## A prompt asks. This enforces.
 
 You can write "always use final classes" in your `CLAUDE.md` or `AGENTS.md`.

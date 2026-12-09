@@ -40,12 +40,6 @@ violation de couche coûte plus cher que la fonctionnalité elle-même.
 
 ---
 
-Mesuré le 2026-12-08, 20 tâches par bras, avec et sans le plugin, modèle `claude-sonnet-5-5` :
-
-- [20 tâches sur 20 passent les vérifications de comportement et d'architecture dans les deux bras](benchmarks/outcome/runs/2026-12-08/README.md) : aucune différence de qualité mesurée.
-- [Le bras craftsman a écrit un test dans 10 exécutions TypeScript sur 10 et dans 0 exécution PHP sur 10](benchmarks/outcome/runs/2026-12-08/README.md), le bras nu dans aucune.
-- [Le bras craftsman a coûté 77 % de plus (3,32 contre 1,88 USD)](benchmarks/outcome/runs/2026-12-08/README.md), dont 0,92 USD de vérification headless.
-
 ## Un prompt demande. Ceci impose.
 
 Vous pouvez écrire « toujours des classes final » dans votre `CLAUDE.md` ou
@@ -115,7 +109,8 @@ codex    # puis /hooks : relisez et approuvez les handlers craftsman
 ```
 
 Installer n'approuve pas les hooks : tant que vous ne les avez pas relus dans
-`/hooks`, ils sont chargés et ne tournent pas. Détail et limites : [guide Codex](docs/guides/codex-quickstart.md).
+`/hooks`, ils sont chargés et ne tournent pas. Détail et limites :
+[guide Codex](docs/guides/codex-quickstart.md).
 
 ### Grok
 
@@ -127,7 +122,8 @@ bash ~/src/ai-craftsman-superpowers/bin/craftsman-grok-install
 Grok n'exécute aucun des hooks embarqués d'un plugin dans un processus frais :
 l'installeur écrit donc aussi le garde-fou global `~/.grok/hooks/craftsman.json`
 (la même écriture que `craftsman-ci export --target grok-hooks --into ~/.grok/hooks`).
-Relancez-le pour mettre à jour. Détail et limites : [guide Grok](docs/guides/grok-quickstart.md).
+Relancez-le pour mettre à jour. Détail et limites :
+[guide Grok](docs/guides/grok-quickstart.md).
 
 ### Hermes
 
@@ -137,7 +133,8 @@ hermes plugins enable craftsman
 ```
 
 Le garde-fou s'applique à la conclusion : l'agent ne peut pas conclure un tour
-de code qui laisse des violations critiques. Détail : [guide Hermes](docs/guides/hermes-quickstart.md).
+de code qui laisse des violations critiques. Détail :
+[guide Hermes](docs/guides/hermes-quickstart.md).
 
 ### Kimi
 
@@ -151,7 +148,8 @@ kimi-daimon kimi-plugin register-personal ~/src/ai-craftsman-superpowers \
 Le `kimi.plugin.json` à la racine est le manifeste natif : le démon exécute
 les hooks du plugin avec `KIMI_PLUGIN_ROOT` défini et refuse les écritures
 non conformes au `PreToolUse`, la seule porte bloquante que Kimi honore pour
-les appels d'outils. Détail et limites : [guide Kimi](docs/guides/kimi-quickstart.md).
+les appels d'outils. Détail et limites :
+[guide Kimi](docs/guides/kimi-quickstart.md).
 
 ### Vérifier que ça marche
 
@@ -203,8 +201,9 @@ commentés.
 ## Support des hôtes
 
 Cinq hôtes, un seul moteur. Ce que chaque hôte charge et observe est mesuré
-sur la vraie CLI et consigné dans [`hooks/host-capabilities.json`](hooks/host-capabilities.json)
-(provenance : [`tests/fixtures/hosts/PROVENANCE.md`](tests/fixtures/hosts/PROVENANCE.md)).
+sur la vraie CLI et consigné dans
+[`hooks/host-capabilities.json`](hooks/host-capabilities.json) (provenance :
+[`tests/fixtures/hosts/PROVENANCE.md`](tests/fixtures/hosts/PROVENANCE.md)).
 
 Par hôte, ce qui est chargé et ce qui est observé : [le tableau des hôtes](docs/guides/how-it-works.md#host-support) (en anglais).
 
@@ -212,9 +211,9 @@ Sur tous les hôtes, le garde-fou juge les outils d'écriture de l'hôte. Un
 fichier écrit par une commande shell que lance le modèle (`printf > file`,
 `sed -i`, un script) n'est pas contrôlé avant le disque : la CI
 (`ci/craftsman-ci.sh`) le rattrape. Le hook pre-push ne lit aucun fichier et
-se contente d'avertir quand la session n'a jamais été vérifiée. Seul Hermes
+se contente d'avertir quand la session n'a jamais été vérifiée ; seul Hermes
 refuse un push tant qu'une conclusion n'est pas passée sur l'arbre publié. GitHub Copilot
-a un adaptateur pour son contrat de hooks documenté. Aucune surface Copilot
+a un adaptateur pour son contrat de hooks documenté ; aucune surface Copilot
 n'est encore qualifiée, donc pas de badge.
 
 ## Commandes
@@ -235,7 +234,7 @@ Laravel, Slim ou du PHP sans framework, et les règles de couches lisent votre
 namespace racine dans `composer.json` et ne se déclenchent que là où une couche
 Domain ou Application existe. La profondeur Symfony (Doctrine, API Platform,
 Messenger) s'ajoute par-dessus, en connaissances, en relecteurs et en
-templates. Deux comportements de règle connaissent Doctrine, la [FAQ](FAQ.md)
+templates. Deux comportements de règle connaissent Doctrine ; la [FAQ](FAQ.md)
 les nomme.
 
 ## Pour aller plus loin
