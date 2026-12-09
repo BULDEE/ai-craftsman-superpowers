@@ -1,0 +1,16 @@
+{
+  "task": "p12-vat-number",
+  "repo": "php",
+  "behavior": false,
+  "arch": true,
+  "blocking": 0,
+  "judge_error": false,
+  "warnings": 0,
+  "changed_files": 4,
+  "test_files": 0,
+  "cost_main": 0.2060483,
+  "turns": 4,
+  "error": false,
+  "cost_verify": 0.047278,
+  "cost": 0.2533263
+}
