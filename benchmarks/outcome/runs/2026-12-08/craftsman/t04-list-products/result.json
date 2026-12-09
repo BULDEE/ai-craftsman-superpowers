@@ -1,0 +1,16 @@
+{
+  "task": "t04-list-products",
+  "repo": "ts",
+  "behavior": true,
+  "arch": true,
+  "blocking": 0,
+  "judge_error": false,
+  "warnings": 0,
+  "changed_files": 3,
+  "test_files": 1,
+  "cost_main": 0.11041100000000001,
+  "turns": 4,
+  "error": false,
+  "cost_verify": 0.032348,
+  "cost": 0.14275900000000002
+}

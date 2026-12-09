@@ -38,7 +38,7 @@ benchmarks/outcome/summarize.sh /tmp/outcome
 
 `--model` defaults to `sonnet`, `--jobs` to 4, `--tasks` takes a glob on
 the task ids. Each run costs one agentic session: about 0.18 USD with Sonnet
-on these tasks.
+on these tasks. Recorded runs: [2026-12-08](runs/2026-12-08/README.md).
 
 `tests/meta/test-outcome-bench.sh` runs the whole harness with a stand-in for
 `claude` before any model is paid: every reference solution in

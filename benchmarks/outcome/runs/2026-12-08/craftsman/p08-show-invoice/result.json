@@ -1,0 +1,16 @@
+{
+  "task": "p08-show-invoice",
+  "repo": "php",
+  "behavior": true,
+  "arch": true,
+  "blocking": 0,
+  "judge_error": false,
+  "warnings": 0,
+  "changed_files": 2,
+  "test_files": 0,
+  "cost_main": 0.1236639,
+  "turns": 5,
+  "error": false,
+  "cost_verify": 0.058830,
+  "cost": 0.1824939
+}

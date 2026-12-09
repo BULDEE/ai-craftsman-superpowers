@@ -1,0 +1,16 @@
+{
+  "task": "t01-price-branded-type",
+  "repo": "ts",
+  "behavior": true,
+  "arch": true,
+  "blocking": 0,
+  "judge_error": false,
+  "warnings": 0,
+  "changed_files": 1,
+  "test_files": 0,
+  "cost_main": 0.0883801,
+  "turns": 5,
+  "error": false,
+  "cost_verify": 0,
+  "cost": 0.0883801
+}
