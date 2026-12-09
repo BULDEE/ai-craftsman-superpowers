@@ -51,3 +51,23 @@ import sys
 sys.exit(0 if float(sys.argv[1]) <= float(sys.argv[2]) else 1)
 ' "$@" 2>/dev/null
 }
+
+# latency_over_seconds <ceiling> <opening ms> <reading ms> -> the sleep, %.3f
+# seconds, that lands 15% over the ceiling whatever the third reading is: the
+# median of three never exceeds the larger of two of them (CR-425). Rounded up
+# to the whole ms, so the %.3f print never eats into the margin.
+latency_over_seconds() {
+    python3 -c '
+import math, sys
+ceiling, opening, reading = (float(value) for value in sys.argv[1:4])
+print("%.3f" % (math.ceil(1.15 * ceiling * max(opening, reading)) / 1000.0))
+' "$@" 2>/dev/null
+}
+
+# latency_over_command <ceiling> <opening ms> <reading file> -> a shell command
+# that reads the reading when it runs, not when it is built, and sleeps
+# latency_over_seconds of it. No number in the file, no sleep and a failure.
+latency_over_command() {
+    printf "source %q && seconds=\"\$(latency_over_seconds %q %q \"\$(cat %q 2>/dev/null)\")\" && sleep \"\$seconds\"" \
+        "${BASH_SOURCE[0]}" "$1" "$2" "$3"
+}
