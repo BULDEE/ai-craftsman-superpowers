@@ -7,7 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.28.2] - 2026-12-10
+
+### Changed
+- The outcome benchmark gains seven classed tasks, each aimed at one defect
+  class a reviewer would refuse and shipped with a known-bad variant that must
+  fail exactly the instrument its class names. `run.sh --runs N` repeats every
+  task and `summarize.sh` adds a per-task table (CR-426, #250).
+- Three paid outcome runs are recorded under `benchmarks/outcome/runs/`, each
+  with the `result.json` files its figures are computed from: the first set
+  (20 of 20 in both arms, a ceiling), the bare-arm calibration of the classed
+  tasks (17 of 35) and the paired run on the four tasks kept (craftsman 14 of
+  40, bare 11 of 40, a gap the run cannot tell from noise).
+  `tests/meta/test-outcome-bench.sh` holds every record to what
+  `summarize.sh` prints on the committed files (CR-397, CR-427).
+- The `p12-vat-number` check judges the type `Invoice` holds for the VAT
+  number, not what its accessor returns, and the prompt no longer steers the
+  accessor to a string. The recorded runs stay as measured (CR-428, #253).
+
 ### Fixed
+- The latency test's self-checks size their slow run when it runs, from the
+  larger of the opening and the before calibration readings, so their verdict
+  no longer flips with the machine's load. No real ceiling moved (CR-425,
+  #248).
 - No baseline row is keyed on a file under another checkout (CR-429, #256).
   The main checkout's `.craftsman-baseline.json` gained born-clean rows for
   files under `.craftsman-factory/worktrees/`. The writer, named from the code
