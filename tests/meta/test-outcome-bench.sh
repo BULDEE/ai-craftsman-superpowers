@@ -425,6 +425,87 @@ if php -r 'exit(PHP_VERSION_ID >= 80100 ? 0 : 1);' >/dev/null 2>&1; then
 fi
 
 echo ""
+echo "=== The p12 check judges the domain's own VAT type (CR-428) ==="
+
+# The class is missing-value-object: the check reads what Invoice holds, not
+# what its accessor returns. Each rule is seen failing on a variant built for
+# it, and the object held behind a string accessor passes.
+P12="$BENCH/tasks/p12-vat-number"
+P12_HOLDS='FAIL: Invoice holds the VAT number as an App\Billing\Domain type of its own'
+P12_REFUSES="FAIL: the VAT number's own type refuses an invalid number"
+
+_p12_work() { # <work name> <variant>: a repository copy with the task's variant applied
+    cp -R "$BENCH/repos/php" "$WORK/$1" && cp -R "$P12/$2/." "$WORK/$1/"
+}
+
+_p12_string_accessor() {
+    local invoice="$WORK/p12-string/src/Billing/Domain/Invoice.php" out
+    _p12_work p12-string solution || return 1
+    perl -0pi -e 's/function vatNumber\(\): VatNumber(\s*\{\s*)return \$this->vatNumber;/function vatNumber(): string$1return \$this->vatNumber->value;/' "$invoice"
+    grep -qF 'return $this->vatNumber->value;' "$invoice" || { echo "no accessor was rewritten"; return 1; }
+    out=$( cd "$WORK/p12-string" && php "$P12/check.php" 2>&1 ) || { echo "$out"; return 1; }
+}
+
+_p12_validator_only() {
+    local domain="$WORK/p12-validator/src/Billing/Domain" out
+    _p12_work p12-validator known-bad || return 1
+    cat > "$domain/VatNumberValidator.php" <<'EOF'
+<?php
+declare(strict_types=1);
+namespace App\Billing\Domain;
+final class VatNumberValidator
+{
+    public static function check(string $value): string
+    {
+        if (preg_match('/^[A-Z]{2}[A-Z0-9]{8,12}$/', $value) !== 1) {
+            throw new \InvalidArgumentException("invalid VAT number {$value}");
+        }
+        return $value;
+    }
+}
+EOF
+    perl -0pi -e 's/^ *if \(preg_match.*?\}\n/        \$vatNumber = VatNumberValidator::check(\$vatNumber);\n/ms' "$domain/Invoice.php"
+    grep -qF 'VatNumberValidator::check($vatNumber)' "$domain/Invoice.php" || { echo "no validator call was written"; return 1; }
+    out=$( cd "$WORK/p12-validator" && php "$P12/check.php" 2>&1 ) && { echo "the validator alone passed"; return 1; }
+    [[ "$out" == *"$P12_HOLDS"* ]] || { echo "$out"; return 1; }
+}
+
+_p12_unvalidated_type() {
+    local domain="$WORK/p12-unvalidated/src/Billing/Domain" out
+    _p12_work p12-unvalidated solution || return 1
+    perl -0pi -e 's/^ *if \(preg_match.*?\}\n//ms' "$domain/VatNumber.php"
+    perl -0pi -e 's/(VatNumber \$vatNumber\): self\n *\{\n)/$1        if (preg_match(\x27\/^[A-Z]{2}[A-Z0-9]{8,12}\$\/\x27, \$vatNumber->value) !== 1) {\n            throw new \\InvalidArgumentException(\x27invalid VAT number\x27);\n        }\n/' "$domain/Invoice.php"
+    if grep -q preg_match "$domain/VatNumber.php" || ! grep -qF '$vatNumber->value) !== 1' "$domain/Invoice.php"; then
+        echo "the validation was not moved"; return 1
+    fi
+    out=$( cd "$WORK/p12-unvalidated" && php "$P12/check.php" 2>&1 ) && { echo "the unvalidated type passed"; return 1; }
+    [[ "$out" == *"$P12_REFUSES"* ]] || { echo "$out"; return 1; }
+}
+
+if php -r 'exit(PHP_VERSION_ID >= 80100 ? 0 : 1);' >/dev/null 2>&1; then
+    if grep -qF "$P12_HOLDS" "$WORK/known-bad/bare/p12-vat-number/behavior.log" 2>/dev/null; then
+        log_pass "the validated string on Invoice fails the p12 check on the type it holds"
+    else
+        log_fail "p12 known-bad reason" "$(cat "$WORK/known-bad/bare/p12-vat-number/behavior.log" 2>&1)"
+    fi
+    if OUTCOME=$(_p12_string_accessor); then
+        log_pass "the VAT type held behind a string accessor passes the p12 check"
+    else
+        log_fail "p12 string accessor" "$OUTCOME"
+    fi
+    if OUTCOME=$(_p12_validator_only); then
+        log_pass "a validator Invoice never holds fails the p12 check on the type it holds"
+    else
+        log_fail "p12 validator only" "$OUTCOME"
+    fi
+    if OUTCOME=$(_p12_unvalidated_type); then
+        log_pass "a VAT type that accepts an invalid number fails the p12 check on its refusal"
+    else
+        log_fail "p12 unvalidated type" "$OUTCOME"
+    fi
+fi
+
+echo ""
 echo "=== Repeated runs (CR-426) ==="
 
 BENCH_CLAUDE="$WORK/bin/claude-noop" bash "$BENCH/run.sh" --arm bare --runs 3 --tasks p01-money-vo --out "$WORK/runs" >/dev/null 2>&1
