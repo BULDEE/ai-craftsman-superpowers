@@ -19,8 +19,11 @@
 # =============================================================================
 set -uo pipefail
 
+SETUP_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=./config.sh
-source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/config.sh"
+source "$SETUP_LIB_DIR/config.sh"
+# shellcheck source=./lang-registry.sh
+source "$SETUP_LIB_DIR/lang-registry.sh"
 
 SETUP_USAGE='Usage: craftsman-helper setup-config --project <existing|new> --stage <prototype|production> --team <solo|several> --guidance <explain|short> [--accept-lower] (--project and --team are checked and change no line: once marked the default ignores the age of the repository, and the team answer decides a CI proposal)'
 
@@ -59,16 +62,20 @@ setup_parse() {
     setup_check "$GUIDANCE" explain short
 }
 
+# setup_stack: the stack word for $PWD. A stack names a pack, so the packs whose
+# entry markers are here decide (lang_project_packs), kept to the words the
+# schema allows: none is `other`, one is itself, several is `fullstack`.
 setup_stack() {
-    local php=false node=false
-    [[ -f composer.json ]] && php=true
-    [[ -f package.json ]] && node=true
-    case "$php:$node" in
-        true:true) echo fullstack ;;
-        true:false) echo symfony ;;
-        false:true) echo react ;;
-        *) echo other ;;
-    esac
+    local allowed pack found="" count=0
+    allowed=$(jq -r '.properties.stack.enum[]' "$SETUP_LIB_DIR/../../schemas/craft-config.schema.json")
+    while IFS= read -r pack; do
+        printf '%s\n' "$allowed" | grep -qx -- "$pack" || continue
+        found="$pack"
+        count=$((count + 1))
+    done <<< "$(lang_project_packs "$PWD")"
+    [[ $count -eq 0 ]] && found=other
+    [[ $count -gt 1 ]] && found=fullstack
+    echo "$found"
 }
 
 # setup_rank <strictness>: relaxed < moderate < strict, -1 for anything else.
