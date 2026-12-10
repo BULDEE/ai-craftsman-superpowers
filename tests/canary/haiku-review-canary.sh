@@ -77,7 +77,7 @@ _run_case() { # <case>: writes <case>.verdict and <case>.out under $WORK, its da
     find "$project/src" -type f | sort > "$writes"
     ( cd "$project" && printf '{"session_id":"%s","hook_event_name":"Stop","cwd":"%s"}' "$session" "$project" \
         | env -u CRAFTSMAN_HEADLESS_VERIFY CLAUDE_PLUGIN_ROOT="$ROOT_DIR" CLAUDE_PLUGIN_DATA="$data" \
-            CLAUDE_PLUGIN_OPTION_strictness=strict CRAFTSMAN_DISABLED_HOOKS= \
+            CLAUDE_PLUGIN_OPTION_strictness=strict CRAFTSMAN_DISABLED_HOOKS= CLAUDE_PLUGIN_OPTION_AGENT_HOOKS=true \
             bash "$ROOT_DIR/hooks/agent-final-review.sh" > "$WORK/$case_name.out" 2>&1 )
     echo $? > "$WORK/$case_name.verdict"
 }

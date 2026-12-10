@@ -136,9 +136,10 @@ _run_verifier() { # <command>
     (cd "$PROJECT" && printf '{"tool_name":"Write","tool_input":{"file_path":"src/Domain/Order.php"},"cwd":"%s"}' "$PROJECT" \
         | env -u CLAUDE_EFFORT -u CRAFTSMAN_HEADLESS_VERIFY PATH="$WORK/bin:$PATH" bash -c "$1" >/dev/null 2>&1)
 }
-_run_verifier "${VERIFIER/CLAUDE_PLUGIN_OPTION_AGENT_HOOKS=false /}"
+# The agent hooks are off by default since CR-432, so the control turns them on.
+_run_verifier "${VERIFIER/CLAUDE_PLUGIN_OPTION_AGENT_HOOKS=false /CLAUDE_PLUGIN_OPTION_AGENT_HOOKS=true }"
 if [[ -f "$WORK/claude-called" ]]; then
-    log_pass "control: without the switch the exported verifier calls claude"
+    log_pass "control: with the switch set to true the exported verifier calls claude"
 else
     log_fail "control" "the verifier never called the stub: the case below would prove nothing"
 fi

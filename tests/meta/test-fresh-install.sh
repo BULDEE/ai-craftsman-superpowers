@@ -140,14 +140,14 @@ fi
 # agent_hooks reaches its consumer from the installed tree (fake claude records the call)
 mkdir -p "$WORK/bin"; printf '#!/bin/sh\necho invoked >> "%s/calls"\necho CLEAN\n' "$WORK" > "$WORK/bin/claude"; chmod +x "$WORK/bin/claude"
 printf '%s\n' "$GOOD" > "$PROJ/src/Domain/Order.php"
-_ddd() { rm -f "$WORK/calls"; ( cd "$PROJ" && printf '{"session_id":"fresh-b","prompt_id":"p","tool_name":"Write","tool_input":{"file_path":"%s"}}' "$PROJ/src/Domain/Order.php" | env -u CLAUDE_EFFORT PATH="$WORK/bin:$PATH" CRAFTSMAN_GLOBAL_CONFIG_DIR="$WORK/global" "$@" bash "$INSTALL/hooks/agent-ddd-verifier.sh" >/dev/null 2>&1 ); [[ -f "$WORK/calls" ]] && echo called || echo not-called; }
+_ddd() { rm -f "$WORK/calls"; ( cd "$PROJ" && printf '{"session_id":"fresh-b","prompt_id":"p","tool_name":"Write","tool_input":{"file_path":"%s"}}' "$PROJ/src/Domain/Order.php" | env -u CLAUDE_EFFORT -u CLAUDE_PLUGIN_OPTION_AGENT_HOOKS -u CLAUDE_PLUGIN_OPTION_agent_hooks PATH="$WORK/bin:$PATH" CRAFTSMAN_GLOBAL_CONFIG_DIR="$WORK/global" "$@" bash "$INSTALL/hooks/agent-ddd-verifier.sh" >/dev/null 2>&1 ); [[ -f "$WORK/calls" ]] && echo called || echo not-called; }
 mkdir -p "$WORK/global"
-ON=$(_ddd CLAUDE_PLUGIN_OPTION_AGENT_HOOKS=true); OFF=$(_ddd CLAUDE_PLUGIN_OPTION_AGENT_HOOKS=false)
+DEFAULT=$(_ddd); ON=$(_ddd CLAUDE_PLUGIN_OPTION_AGENT_HOOKS=true); OFF=$(_ddd CLAUDE_PLUGIN_OPTION_AGENT_HOOKS=false)
 printf 'hooks:\n  agent_hooks: false\n' > "$WORK/global/.craft-config.yml"; GLOBAL_OFF=$(_ddd)
-if [[ "$ON" == "called" && "$OFF" == "not-called" && "$GLOBAL_OFF" == "not-called" ]]; then
-    log_pass "agent_hooks reaches its consumer from the installed tree: option on calls, option off and global off do not"
+if [[ "$DEFAULT" == "not-called" && "$ON" == "called" && "$OFF" == "not-called" && "$GLOBAL_OFF" == "not-called" ]]; then
+    log_pass "agent_hooks reaches its consumer from the installed tree: off with nothing set (CR-432), option on calls, option off and global off do not"
 else
-    log_fail "installed agent_hooks" "on=$ON off=$OFF global-off=$GLOBAL_OFF"
+    log_fail "installed agent_hooks" "default=$DEFAULT on=$ON off=$OFF global-off=$GLOBAL_OFF"
 fi
 
 test_summary

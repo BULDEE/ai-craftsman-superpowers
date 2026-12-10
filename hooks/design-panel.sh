@@ -10,10 +10,14 @@ set -uo pipefail
 # Recursion guard: never convene the panel from inside a verification subprocess
 [[ -n "${CRAFTSMAN_HEADLESS_VERIFY:-}" ]] && exit 0
 
-# Gate: skip entirely if agent hooks are disabled
+# Gate: agent hooks are off by default (CR-432). The skill relays this line to
+# the user, so a skipped panel is never a silent one.
 _agent_hooks_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${_agent_hooks_dir}/lib/config.sh"
-config_agent_hooks_enabled || exit 0
+if ! config_agent_hooks_enabled; then
+    echo "panel skipped: agent hooks are off. Turn them on with the agent_hooks plugin option, or hooks: agent_hooks: true in ~/.claude/.craft-config.yml" >&2
+    exit 0
+fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/lib/haiku-verify.sh"
