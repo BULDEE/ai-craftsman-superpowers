@@ -400,6 +400,71 @@ fi
 
 rm -rf "$CONSENT_HOME" "$EXTERNAL_PACK"
 
+# --- preferred_tools: the workshop profile, read from the global file only ----
+#
+# A project file that could set it would put install pages of a cloned
+# repository's choosing in front of the developer (CR-444).
+PREF_HOME=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-prefs.XXXXXX")
+PREF_PROJECT=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-prefs-project.XXXXXX")
+mkdir -p "$PREF_HOME/.claude"
+
+_prefs_read() { # <function> [key]: what the reader prints from the project directory
+    (cd "$PREF_PROJECT" && HOME="$PREF_HOME" env -u CRAFTSMAN_GLOBAL_CONFIG_DIR \
+        bash -c "source '$ROOT_DIR/hooks/lib/config.sh'; $1 ${2:-}")
+}
+
+printf 'preferred_tools:\n  php: ["PHPStan", "composer audit"]\n' > "$PREF_HOME/.claude/.craft-config.yml"
+got=$(_prefs_read config_preferred_tools php)
+if [[ "$got" == $'PHPStan\ncomposer audit' ]]; then
+    log_pass "preferred_tools: one tool per line, a space inside a name kept"
+else
+    log_fail "preferred_tools: one tool per line" "got '$got'"
+fi
+
+rm -f "$PREF_HOME/.claude/.craft-config.yml"
+printf 'preferred_tools:\n  php: ["PHPStan"]\n' > "$PREF_PROJECT/.craft-config.yml"
+got="$(_prefs_read config_preferred_tools php)$(_prefs_read config_preferred_tool_keys)"
+if [[ -z "$got" ]]; then
+    log_pass "preferred_tools: a project file alone is never read"
+else
+    log_fail "preferred_tools: a project file alone is never read" "got '$got'"
+fi
+
+printf 'preferred_tools:\n  php: ["Psalm"]\n' > "$PREF_PROJECT/.craft-config.yml"
+printf 'preferred_tools:\n  php: ["PHPStan"]\n' > "$PREF_HOME/.claude/.craft-config.yml"
+got=$(_prefs_read config_preferred_tools php)
+if [[ "$got" == "PHPStan" ]]; then
+    log_pass "preferred_tools: the global file wins, the project file is ignored"
+else
+    log_fail "preferred_tools: the global file wins" "got '$got'"
+fi
+
+got=$(cd "$PREF_PROJECT" && HOME="$PREF_HOME" CRAFTSMAN_GLOBAL_CONFIG_DIR= \
+    bash -c "source '$ROOT_DIR/hooks/lib/config.sh'; config_preferred_tools php; config_preferred_tool_keys")
+if [[ -z "$got" ]]; then
+    log_pass "preferred_tools: a cleared global layer reads nothing"
+else
+    log_fail "preferred_tools: a cleared global layer reads nothing" "got '$got'"
+fi
+
+printf "preferred_tools:\r\n  php: [\"PHPStan\", 'PhpMetrics'] # mine\r\n  security: [gitleaks]\r\nhooks:\r\n  disabled: []\r\n" \
+    > "$PREF_HOME/.claude/.craft-config.yml"
+got=$(_prefs_read config_preferred_tools php)
+if [[ "$got" == $'PHPStan\nPhpMetrics' ]]; then
+    log_pass "preferred_tools: CRLF, quotes and a trailing comment are not part of a tool"
+else
+    log_fail "preferred_tools: CRLF, quotes and a trailing comment" "got '$(printf '%s' "$got" | od -c | head -3)'"
+fi
+
+got=$(_prefs_read config_preferred_tool_keys)
+if [[ "$got" == $'php\nsecurity' ]]; then
+    log_pass "preferred_tools: the keys of the block, in file order, and no key after it"
+else
+    log_fail "preferred_tools: the keys of the block" "got '$got'"
+fi
+
+rm -rf "$PREF_HOME" "$PREF_PROJECT"
+
 rm -rf "$TEST_DIR"
 
 test_summary
