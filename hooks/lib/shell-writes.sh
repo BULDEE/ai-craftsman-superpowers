@@ -22,7 +22,7 @@ shell_writes_mark_path() {
     local call_id inside="" git_dir=""
     call_id=$(printf '%s' "$1" | jq -r '.tool_use_id // empty' 2>/dev/null | tr -cd 'A-Za-z0-9_-')
     [[ -n "$call_id" ]] || return 0
-    { read -r inside && read -r git_dir; } < <(git -C "$PWD" rev-parse --is-inside-work-tree --absolute-git-dir 2>/dev/null) || return 0
+    { read -r inside && read -r git_dir; } < <(git -C "$PWD" rev-parse --is-inside-work-tree --absolute-git-dir 2>/dev/null)
     [[ "$inside" == "true" && -n "$git_dir" ]] || return 0
     printf '%s/craftsman/bash-%s' "$git_dir" "$call_id"
 }
