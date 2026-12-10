@@ -512,7 +512,7 @@ echo "=== The p12 prompt states the business need only (CR-431) ==="
 # and both arms then pass. The guard prints every offending line it finds.
 _p12_prompt_leaks() { # <file>: succeeds when the prompt names a comparison or a VAT type, or cannot be read
     local found
-    [[ -r "$1" ]] || { echo "no prompt to read at $1"; return 0; }
+    [[ -f "$1" && -r "$1" ]] || { echo "no prompt to read at $1"; return 0; }
     found=$( grep -nEi 'agree|equal|compar|same number|differ|identical|value object' "$1"
              grep -nEw 'VatNumber' "$1" )
     [[ -n "$found" ]] && echo "$found"
@@ -533,6 +533,12 @@ if _p12_prompt_leaks "$WORK/p12-prompt-absent.md" >/dev/null; then
     log_pass "the p12 prompt guard fails on a prompt it cannot read"
 else
     log_fail "p12 prompt guard" "a missing prompt was reported clean"
+fi
+mkdir "$WORK/p12-prompt-dir.md"
+if _p12_prompt_leaks "$WORK/p12-prompt-dir.md" >/dev/null; then
+    log_pass "the p12 prompt guard fails on a directory in place of the prompt"
+else
+    log_fail "p12 prompt guard" "a directory in place of the prompt was reported clean"
 fi
 
 echo ""
