@@ -350,7 +350,7 @@ When `$ARGUMENTS` contains `--quick`, skip ALL interactive questions and auto-ge
 
    Show each line as a proposal and repeat that nothing is installed (ADR-0019).
 
-7. **Biases** stay all enabled, by id: `acceleration`, `scope_creep`, `over_optimization`, `dispersion`.
+7. **Biases** stay all enabled, by id: `acceleration`, `scope_creep`, `over_optimization`.
 
 8. **Display summary** (no questions asked):
 
@@ -365,7 +365,7 @@ Quick Setup Complete!
   Preferred tools: {each tool step 6 named, or "none"} (proposed, not installed)
 
 Config saved to .craft-config.yml (this project)
-Run /craftsman:setup for full customization (situational questions, DISC profile)
+Run /craftsman:setup for full customization (situational questions, biases to monitor)
 ```
 
 ### Guard: Existing Config

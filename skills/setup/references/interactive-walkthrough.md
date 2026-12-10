@@ -83,119 +83,18 @@ your personal profile to ~/.claude/.craft-config.yml (this machine).
 Use `AskUserQuestion` to collect:
 
 **Question 1 - Name:**
-Ask for the user's name (free text via "Other" option).
-
-**Question 2 - DISC Profile Method:**
-Present these options:
-- **I know my DISC** - Direct selection
-- **Mini-test (4 questions)** - Quick assessment
-- **Skip this step** - Configure later
-
----
-
-#### If "I know my DISC" selected:
-
-Present direct choice:
-- **DI** - Dominant-Influential: Direct + Enthusiastic
-- **D** - Dominant: Direct, results-focused, decisive
-- **I** - Influential: Enthusiastic, collaborative, optimistic
-- **C** - Conscientious: Analytical, detail-oriented, systematic
-- Other (for S, DC, IS, SC combinations)
-
----
-
-#### If "Mini-test" selected:
-
-Run the 4-question DISC assessment:
-
-**Q1 - Problem Solving:**
-```
-When facing a technical problem, you prefer to:
-```
-- **A) Act fast** - Adjust along the way
-- **B) Analyze first** - Understand before acting
-
-**Q2 - Meetings:**
-```
-In meetings, you prefer to:
-```
-- **A) Get to the point** - Decide quickly
-- **B) Build consensus** - Let everyone speak
-
-**Q3 - Giving feedback:**
-```
-When a colleague makes a mistake, you:
-```
-- **A) Tell them directly** - What went wrong
-- **B) Choose your words carefully** - Take time to formulate
-
-**Q4 - Receiving feedback:**
-```
-You prefer feedback that is:
-```
-- **A) Direct and factual** - Even if it stings
-- **B) Constructive** - Encouraging
-
-**Scoring Algorithm:**
-
-| Q1 | Q2 | Q3 | Q4 | Result |
-|----|----|----|----|----|
-| A | A | A | A | **D** (Dominant) |
-| A | A | A | B | **DI** |
-| A | A | B | A | **DC** |
-| A | A | B | B | **DI** |
-| A | B | A | A | **DI** |
-| A | B | A | B | **I** (Influential) |
-| A | B | B | A | **DC** |
-| A | B | B | B | **I** |
-| B | A | A | A | **DC** |
-| B | A | A | B | **C** (Conscientious) |
-| B | A | B | A | **C** |
-| B | A | B | B | **SC** |
-| B | B | A | A | **IS** |
-| B | B | A | B | **I** |
-| B | B | B | A | **SC** |
-| B | B | B | B | **S** (Steady) |
-
-After scoring, display:
-```
-Based on your answers, your DISC profile is: {result}
-
-{description of the profile}
-
-This helps me adapt my communication style to work better with you.
-```
-
-**Profile Descriptions:**
-- **D (Dominant)**: You like getting straight to the point, making quick decisions, and seeing concrete results.
-- **I (Influential)**: You enjoy collaboration, enthusiasm, and getting others excited about your ideas.
-- **S (Steady)**: You value stability, listening, and harmonious teamwork.
-- **C (Conscientious)**: You prioritize precision, thorough analysis, and high standards.
-- **DI**: Direct AND enthusiastic - you want results while bringing the team along.
-- **DC**: Direct AND analytical - you want results backed by solid facts.
-- **IS**: Collaborative AND steady - you create a positive and reliable work environment.
-- **SC**: Steady AND analytical - you combine patience with methodical rigor.
-
----
-
-#### If "Skip" selected:
-
-Set `disc_type: ""` (empty) and continue. Display:
-```
-No problem! You can set your DISC profile later by running /craftsman:setup again.
-```
+Ask for the user's name (free text via "Other" option). It is shown in the summary of Step 6 and written nowhere.
 
 ### Step 3: Bias Protection
 
 Use `AskUserQuestion` with `multiSelect: true`:
 
-**Question 3 - Biases to monitor:**
+**Question 2 - Biases to monitor:**
 - **Acceleration** - Warns when rushing to code before understanding
 - **Scope Creep** - Warns when adding features beyond original scope
 - **Over-optimization** - Warns when abstracting prematurely
-- **Dispersion** - Warns when jumping between topics
 
-Default recommendation: All enabled. Record the answers by id: `acceleration`, `scope_creep`, `over_optimization`, `dispersion`.
+Default recommendation: All enabled. Record the answers by id: `acceleration`, `scope_creep`, `over_optimization`. The bias detector checks only the biases listed here. The domain-modeling workflow check runs whatever the answer.
 
 ### Step 4: Stack
 
@@ -205,7 +104,7 @@ The packs ship with the plugin, not with the project: run `craftsman-path packs`
 
 Use `AskUserQuestion` to confirm the stack pre-selected in Pre-check:
 
-**Question 4 - Stack:**
+**Question 3 - Stack:**
 - **symfony** - PHP/Symfony - _pre-selected if only PHP detected_
 - **react** - React/TypeScript - _pre-selected if only Node detected_
 - **fullstack** - both - _pre-selected if both detected_
@@ -216,14 +115,12 @@ Use `AskUserQuestion` to confirm the stack pre-selected in Pre-check:
 Two files, each with its own scope:
 
 1. **This project**: write `.craft-config.yml` at the project root with the v4 block of [The configuration file (v4)](#the-configuration-file-v4). Without the situational questions of Step B, omit `strictness` (the plugin derives it) and write `guided: false`.
-2. **This machine**: merge the personal profile into `~/.claude/.craft-config.yml`. Add `v: 4` if it is absent, add or replace the `profile:` block, and keep every other key: that file also holds the machine owner's switches (`trust_project_tools`, `hooks`, `packs: external`).
+2. **This machine**: merge the personal profile into `~/.claude/.craft-config.yml`. Add `v: 4` if it is absent, set `biases` under `profile:` (add the `profile:` block if it is absent), and keep every other key untouched, the other keys under `profile:` included (an earlier setup wrote some, nothing reads them): that file also holds the machine owner's switches (`trust_project_tools`, `hooks`, `packs: external`).
 
 ```yaml
 # ~/.claude/.craft-config.yml, merged: every other key is kept
 v: 4
 profile:
-  name: "{collected_name}"
-  disc_type: "{collected_disc}"
   biases:
     - {bias1}
     - {bias2}
@@ -242,7 +139,6 @@ Configuration saved:
 
 Your Profile:
   Name: {name}
-  DISC Type: {disc_type}
   Bias Protection: {biases}
 
 This Project:

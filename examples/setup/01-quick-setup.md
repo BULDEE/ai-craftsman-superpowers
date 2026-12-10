@@ -70,7 +70,7 @@ Quick Setup Complete!
   Baseline: taken, inherited debt reports as warnings
 
 Config saved to .craft-config.yml (this project)
-Run /craftsman:setup for full customization (situational questions, DISC profile)
+Run /craftsman:setup for full customization (situational questions, biases to monitor)
 ```
 
 ## When to Use

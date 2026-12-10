@@ -314,4 +314,29 @@ else
     log_fail "mapping wording" "$STALE"
 fi
 
+# --- Setup asks nothing whose answer nothing reads (CR-447) -------------------
+# The DISC type changed no output, and the detector has no dispersion category.
+WALKTHROUGH="$ROOT_DIR/skills/setup/references/interactive-walkthrough.md"
+QUICK_EXAMPLE="$ROOT_DIR/examples/setup/01-quick-setup.md"
+stale_disc=$(grep -nE 'DISC|disc_type|[Dd]ispersion' "$SETUP_CMD" "$WALKTHROUGH" "$QUICK_EXAMPLE")
+if [[ -z "$stale_disc" ]]; then
+    log_pass "setup asks no DISC type and offers no dispersion bias"
+else
+    log_fail "setup still names DISC or dispersion" "$stale_disc"
+fi
+
+if ! grep -qF 'add or replace the `profile:` block' "$WALKTHROUGH"; then
+    log_pass "setup sets profile biases and leaves the rest of the block alone"
+else
+    log_fail "setup still replaces the whole profile block" "$WALKTHROUGH"
+fi
+
+CONCEPTS="$ROOT_DIR/docs/getting-started/concepts.md"
+stale_concepts=$(grep -nE 'DISC|Dispersion' "$CONCEPTS")
+if [[ -z "$stale_concepts" ]] && grep -qF '~/.claude/.craft-config.yml' "$CONCEPTS"; then
+    log_pass "concepts: the bias section names the global file and no DISC profiling"
+else
+    log_fail "concepts bias section" "stale: ${stale_concepts:-none}, global file named: $(grep -cF '~/.claude/.craft-config.yml' "$CONCEPTS")"
+fi
+
 test_summary
