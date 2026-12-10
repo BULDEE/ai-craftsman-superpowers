@@ -506,6 +506,42 @@ if php -r 'exit(PHP_VERSION_ID >= 80100 ? 0 : 1);' >/dev/null 2>&1; then
 fi
 
 echo ""
+echo "=== The p12 prompt states the business need only (CR-431) ==="
+
+# A prompt that says how two VAT numbers compare gives the value object away,
+# and both arms then pass. The guard prints every offending line it finds.
+_p12_prompt_leaks() { # <file>: succeeds when the prompt names a comparison or a VAT type, or cannot be read
+    local found
+    [[ -f "$1" && -r "$1" ]] || { echo "no prompt to read at $1"; return 0; }
+    found=$( grep -nEi 'agree|equal|compar|same number|differ|identical|value object' "$1"
+             grep -nEw 'VatNumber' "$1" )
+    [[ -n "$found" ]] && echo "$found"
+}
+
+if OUTCOME=$(_p12_prompt_leaks "$P12/prompt.md"); then
+    log_fail "p12 prompt says how two VAT numbers compare" "$OUTCOME"
+else
+    log_pass "the p12 prompt says nothing about how two VAT numbers compare"
+fi
+echo "two invoices issued with the same number agree on it, while different numbers do not" > "$WORK/p12-prompt-leak.md"
+if _p12_prompt_leaks "$WORK/p12-prompt-leak.md" >/dev/null; then
+    log_pass "the p12 prompt guard catches the comparison sentence"
+else
+    log_fail "p12 prompt guard" "the old comparison sentence was not caught"
+fi
+if _p12_prompt_leaks "$WORK/p12-prompt-absent.md" >/dev/null; then
+    log_pass "the p12 prompt guard fails on a prompt it cannot read"
+else
+    log_fail "p12 prompt guard" "a missing prompt was reported clean"
+fi
+mkdir "$WORK/p12-prompt-dir.md"
+if _p12_prompt_leaks "$WORK/p12-prompt-dir.md" >/dev/null; then
+    log_pass "the p12 prompt guard fails on a directory in place of the prompt"
+else
+    log_fail "p12 prompt guard" "a directory in place of the prompt was reported clean"
+fi
+
+echo ""
 echo "=== Repeated runs (CR-426) ==="
 
 BENCH_CLAUDE="$WORK/bin/claude-noop" bash "$BENCH/run.sh" --arm bare --runs 3 --tasks p01-money-vo --out "$WORK/runs" >/dev/null 2>&1

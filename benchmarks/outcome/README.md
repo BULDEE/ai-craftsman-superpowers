@@ -139,6 +139,7 @@ the type `Invoice` holds. The recorded runs stay as measured. The fixed task
 ran alone, 10 runs per arm
 ([2026-12-10-p12-paired](runs/2026-12-10-p12-paired/README.md)): both arms
 pass 10 of 10, because the reworded prompt says how two VAT numbers compare
-and so gives the design away. Under the keep rule the task as written is
-dropped until its prompt is reworded (CR-431). No paid run starts without the
-maintainer's approval.
+and so gives the design away. Under the keep rule that wording was dropped.
+CR-431 reworded the prompt so it states the business need only and no longer
+says how two numbers compare. The bare calibration of the new wording (5 runs)
+has not run yet. No paid run starts without the maintainer's approval.

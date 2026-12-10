@@ -12,6 +12,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   task: both arms pass 10 of 10, so the task as reworded shows no gap and is
   dropped until its prompt stops saying how two VAT numbers compare (CR-430,
   CR-431).
+- The `p12-vat-number` prompt states the business need only and no longer
+  says how two VAT numbers compare. A test in
+  `tests/meta/test-outcome-bench.sh` keeps the comparison out of it. The bare
+  calibration of the new wording has not run (CR-431, #258).
 
 ## [4.28.2] - 2026-12-10
 
