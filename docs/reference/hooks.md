@@ -76,8 +76,12 @@ so it is not judged again. A file a git operation brings (`git stash pop`,
 `merge`, `pull`, `rebase`, `checkout <ref> -- <path>`) is not a write of the
 session and is not judged: its content is already an object git holds (`git
 hash-object` then `git cat-file --batch-check`, two processes for the whole
-list), the conflicted file of a merge included. In a directory that is not a Git repository no
-mark is written and nothing is judged. `/craftsman:healthcheck` reports it
+list), the conflicted file of a merge included. That rule holds whether the
+host lists the files or the hook finds them (CR-452): a host list the rule
+empties is still used alone, and nothing is scanned. When git cannot answer
+for a listed file (outside a Git repository, or a git process that fails),
+every listed file is judged. In a directory that is not a Git repository no
+mark is written, and with no host list nothing is judged. `/craftsman:healthcheck` reports it
 in its `shell-writes` row, with what to do. Known limits:
 
 - Strict `-newer` misses a write made in the same timestamp tick as the mark,
@@ -89,6 +93,11 @@ in its `shell-writes` row, with what to do. Known limits:
 - A file the command commits itself is no longer dirty, so it is not judged.
 - A file whose content git already holds is not judged either: a plain copy
   of a committed file, or a file the command wrote and then `git add`ed.
+  Both limits hold whether the host lists the files or the hook finds them,
+  by choice: one event gets one rule whichever path reports it. The case was
+  100 of 4,835 shell writes of a source file in 30 days of transcripts
+  (about 2 percent), and telling it from a pulled file needs the HEAD from
+  before the command.
 - The healthcheck reads user settings only, not managed settings, for
   `bashEditDiffEnabled`.
 
