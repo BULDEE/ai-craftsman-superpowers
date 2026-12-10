@@ -667,28 +667,27 @@ printf '#!/bin/sh\necho invoked >> "%s/calls"\necho "CLEAN"\n' "$AH_DIR" > "$AH_
 printf '<?php\ndeclare(strict_types=1);\nnamespace App\\Domain;\nfinal class Order\n{\n}\n' > "$AH_DIR/proj/src/Domain/Order.php"
 ( cd "$AH_DIR/proj" && git init -q . && git add -A && git -c user.name=t -c user.email=t@t -c commit.gpgsign=false commit -qm base ) >/dev/null 2>&1
 printf '// edited\n' >> "$AH_DIR/proj/src/Domain/Order.php"
+AH_PAYLOAD=$(printf '{"session_id":"ah","prompt_id":"p","hook_event_name":"PostToolUse","tool_name":"Write","tool_input":{"file_path":"%s"},"cwd":"%s"}' "$AH_DIR/proj/src/Domain/Order.php" "$AH_DIR/proj")
+AH_ENV=(-u CRAFTSMAN_HEADLESS_VERIFY -u CLAUDE_PLUGIN_OPTION_agent_hooks -u CLAUDE_PLUGIN_OPTION_AGENT_HOOKS -u CLAUDE_EFFORT
+        -u CLAUDE_PLUGIN_OPTION_strictness -u CLAUDE_PLUGIN_OPTION_STRICTNESS
+        PATH="$AH_DIR/bin:$PATH" HOME="$AH_DIR/home" CLAUDE_PLUGIN_ROOT="$ROOT_DIR" CLAUDE_PLUGIN_DATA="$AH_DIR/data"
+        CLAUDE_PLUGIN_OPTION_STACK=fullstack CRAFTSMAN_GLOBAL_CONFIG_DIR="$AH_DIR/global")
 _ah_run() { # <hook script> [env assignments]: prints called or not-called
     local hook="$1"; shift
     rm -f "$AH_DIR/calls"
-    ( cd "$AH_DIR/proj" && printf '{"session_id":"ah","prompt_id":"p","hook_event_name":"PostToolUse","tool_name":"Write","tool_input":{"file_path":"%s"},"cwd":"%s"}' "$AH_DIR/proj/src/Domain/Order.php" "$AH_DIR/proj" \
-        | env -u CRAFTSMAN_HEADLESS_VERIFY -u CLAUDE_PLUGIN_OPTION_agent_hooks -u CLAUDE_PLUGIN_OPTION_AGENT_HOOKS -u CLAUDE_EFFORT \
-              -u CLAUDE_PLUGIN_OPTION_strictness -u CLAUDE_PLUGIN_OPTION_STRICTNESS \
-              PATH="$AH_DIR/bin:$PATH" HOME="$AH_DIR/home" CLAUDE_PLUGIN_ROOT="$ROOT_DIR" CLAUDE_PLUGIN_DATA="$AH_DIR/data" CLAUDE_PLUGIN_OPTION_STACK=fullstack \
-              CRAFTSMAN_GLOBAL_CONFIG_DIR="$AH_DIR/global" "$@" bash "$ROOT_DIR/hooks/$hook" >/dev/null 2>&1 )
+    ( cd "$AH_DIR/proj" && env "${AH_ENV[@]}" "$@" bash "$ROOT_DIR/hooks/$hook" <<<"$AH_PAYLOAD" >/dev/null 2>&1 )
     [[ -f "$AH_DIR/calls" ]] && echo called || echo not-called
 }
+_ah_global() { # <file content, or ->: the global file the next run reads
+    rm -f "$AH_DIR/global/.craft-config.yml"
+    [[ "$1" == "-" ]] || printf '%b' "$1" > "$AH_DIR/global/.craft-config.yml"
+}
 _ah_expect() { # <hook> <expected> <case> <global file content, or -> [env assignments]
-    local hook="$1" expected="$2" label="$3" global="$4" got
-    shift 4
-    rm -f "$AH_DIR/global/.craft-config.yml"
-    [[ "$global" == "-" ]] || printf '%b' "$global" > "$AH_DIR/global/.craft-config.yml"
+    local hook="$1" expected="$2" label="$3" got
+    _ah_global "$4"; shift 4
     got=$(_ah_run "$hook" "$@")
-    rm -f "$AH_DIR/global/.craft-config.yml"
-    if [[ "$got" == "$expected" ]]; then
-        log_pass "$hook, $label: $expected"
-    else
-        log_fail "$hook, $label" "expected $expected, got $got"
-    fi
+    [[ "$got" == "$expected" ]] && log_pass "$hook, $label: $expected" && return
+    log_fail "$hook, $label" "expected $expected, got $got"
 }
 for AH_HOOK in agent-ddd-verifier.sh agent-final-review.sh; do
     _ah_expect "$AH_HOOK" not-called "nothing set (the default is off)" -
@@ -718,16 +717,18 @@ echo "=== the acceptance set the review must flag before agent_hooks defaults to
 # every classed outcome task (benchmarks/outcome/README.md). This names that
 # set and checks it is complete. It runs no model: running the review against
 # the set is the follow-up the set exists for.
+_acceptance_member() { # <class file>: "<task> (<class>)", then a PROBLEM line when its known-bad/ is missing or empty
+    local task; task=$(dirname "$1")
+    printf '%s (%s)\n' "$(basename "$task")" "$(cat "$1")"
+    [[ -n "$(find "$task/known-bad" -mindepth 1 -print -quit 2>/dev/null)" ]] \
+        || printf 'PROBLEM: %s has no non-empty known-bad/\n' "$(basename "$task")"
+}
 _review_acceptance_set() { # <tasks dir>: one "<task> (<class>)" per member, a PROBLEM line per gap
-    local class_file task members=0
+    local class_file
     for class_file in "$1"/*/class; do
-        [[ -f "$class_file" ]] || continue
-        task=$(dirname "$class_file"); members=$((members + 1))
-        printf '%s (%s)\n' "$(basename "$task")" "$(cat "$class_file")"
-        [[ -n "$(find "$task/known-bad" -mindepth 1 -print -quit 2>/dev/null)" ]] \
-            || printf 'PROBLEM: %s has no non-empty known-bad/\n' "$(basename "$task")"
+        [[ -f "$class_file" ]] && _acceptance_member "$class_file"
     done
-    [[ "$members" -gt 0 ]] || printf 'PROBLEM: the acceptance set is empty\n'
+    [[ -f "$class_file" ]] || printf 'PROBLEM: the acceptance set is empty\n'
 }
 ACCEPTANCE=$(_review_acceptance_set "$ROOT_DIR/benchmarks/outcome/tasks")
 ACCEPTANCE_MISSING=""
