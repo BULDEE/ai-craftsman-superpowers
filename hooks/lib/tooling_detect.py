@@ -200,15 +200,17 @@ def _offer(key: str, language: str, tool: str, info: dict) -> dict:
     return _language_offer(language, _normal(tool), declared)
 
 
+def _add_once(offers: list, offer: dict) -> None:
+    if offer and offer not in offers:
+        offers.append(offer)
+
+
 def preferred(result: dict, pairs: list) -> dict:
     """Each preferred tool to offer a present language, from its catalog."""
     found: dict = {}
     for key, tool in pairs:
         for language, info in result["languages"].items():
-            offer = _offer(key, language, tool, info)
-            offers = found.setdefault(language, [])
-            if offer and offer not in offers:
-                offers.append(offer)
+            _add_once(found.setdefault(language, []), _offer(key, language, tool, info))
     return {language: offers for language, offers in found.items() if offers}
 
 
@@ -216,16 +218,19 @@ def _catalog_labels(language: str) -> set:
     return {_normal(entry["tool"]) for entry in _suggestions(language) + _security(language)}
 
 
+def _unacted_security(tool: str, known: list) -> str:
+    if any(_security_offer(language, _normal(tool)) for language in known):
+        return ""
+    return f"security: {tool} is not in any pack's security_tooling. {UNACTED}"
+
+
 def _unacted(key: str, tool: str, known: list) -> str:
     """The line for a preference nothing will act on, empty when one will."""
-    wanted = _normal(tool)
     if key == SECURITY_KEY:
-        if any(_security_offer(language, wanted) for language in known):
-            return ""
-        return f"security: {tool} is not in any pack's security_tooling. {UNACTED}"
+        return _unacted_security(tool, known)
     if key not in known:
         return f"{key}: no loaded pack declares this language. {UNACTED}"
-    if wanted in _catalog_labels(key):
+    if _normal(tool) in _catalog_labels(key):
         return ""
     return f"{key}: {tool} is not in the {key} catalog. {UNACTED}"
 
@@ -314,15 +319,17 @@ def _emit(result: dict, text: str) -> None:
     print(text)
 
 
-def main() -> None:
-    if "--check-preferences" in sys.argv:
-        for line in check_preferences(_prefer_pairs(sys.argv)):
-            print(line)
-        return
-    if "--catalog" in sys.argv:
-        entries = catalog()
-        _emit(entries, render_catalog(entries))
-        return
+def _check_mode() -> None:
+    for line in check_preferences(_prefer_pairs(sys.argv)):
+        print(line)
+
+
+def _catalog_mode() -> None:
+    entries = catalog()
+    _emit(entries, render_catalog(entries))
+
+
+def _project_mode() -> None:
     if len(sys.argv) < 2:
         print(__doc__, file=sys.stderr)
         sys.exit(1)
@@ -331,6 +338,14 @@ def main() -> None:
     if pairs:
         result["preferred"] = preferred(result, pairs)
     _emit(result, render(result))
+
+
+# The modes that take no repository argument, by the flag that selects them.
+ROOTLESS_MODES = (("--check-preferences", _check_mode), ("--catalog", _catalog_mode))
+
+
+def main() -> None:
+    next((run for flag, run in ROOTLESS_MODES if flag in sys.argv), _project_mode)()
 
 
 if __name__ == "__main__":

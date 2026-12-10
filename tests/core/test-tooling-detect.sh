@@ -284,12 +284,14 @@ echo "=== Preferred tools: offered when the project does not declare them ==="
 mkdir -p "$FIXTURE/php-bare"
 printf '{ "require": { "symfony/console": "^7.0" } }\n' > "$FIXTURE/php-bare/composer.json"
 
-preferred_rows() { # <root> <prefer args...>: language|tool|install per offer
-    python3 "$DETECT" "$@" --json | python3 -c '
+PREFERRED_ROWS_PY='
 import json, sys
 for language, offers in json.load(sys.stdin).get("preferred", {}).items():
     for offer in offers:
         print("|".join((language, offer["tool"], offer["install"])))'
+
+preferred_rows() { # <root> <prefer args...>: language|tool|install per offer
+    python3 "$DETECT" "$@" --json | python3 -c "$PREFERRED_ROWS_PY"
 }
 
 assert_rows "a case-insensitive match, the catalog label and page kept" \
