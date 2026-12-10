@@ -374,6 +374,140 @@ else
     log_fail "post-write-check.sh wired on Bash" "no synchronous PostToolUse hook for Bash runs post-write-check.sh"
 fi
 
+# --- a shell write the host does not list: the hook finds it (CR-442) -------
+# Without recording, Claude Code sends no bashEditDiff at all, and that was 95
+# percent of the shell writes measured. shell-write-mark.sh leaves a mark in
+# the Git directory before the command, and post-write judges the files
+# `git status` reports newer than it. The pre payload is the 2.1.272 Bash
+# capture, the post one the 2.1.304 capture with its list taken out, both on
+# the same tool_use_id.
+SHELL_ID="toolu_cr442"
+_mark_pre() { host_fixture_with claude-code 2.1.272 pre-tool-use.bash.exit3 "$WORK" "d['tool_use_id'] = '$1'"; }
+_mark() { _mark_pre "${1:-$SHELL_ID}" | bash "$ROOT_DIR/hooks/shell-write-mark.sh" >/dev/null 2>&1; }
+_unlisted_post() {
+    host_fixture_with claude-code 2.1.304 post-tool-use.bash.edit-diff-created "$WORK" \
+        "del d['tool_response']['bashEditDiff']; d['tool_use_id'] = '${1:-$SHELL_ID}'"
+}
+_listed_post() {
+    host_fixture_with claude-code 2.1.304 post-tool-use.bash.edit-diff-created "$WORK" "d['tool_use_id'] = '$SHELL_ID'"
+}
+MARK_FILE="$(git -C "$WORK" rev-parse --absolute-git-dir)/craftsman/bash-${SHELL_ID}"
+
+_mark
+MARKED=no; [[ -f "$MARK_FILE" ]] && MARKED=yes
+printf '%s\n' "$SHELL_ORDER" > "$WORK/src/Domain/Unlisted.php"
+R=$(_run post-write-check.sh "$(_unlisted_post)")
+if [[ "$MARKED" == yes && "${R%%|*}" == "2" && "${R#*|}" == *PHP001* && "${R#*|}" == *src/Domain/Unlisted.php* && ! -e "$MARK_FILE" ]]; then
+    log_pass "a file a shell command wrote is judged when the host lists none, and the mark is gone"
+else
+    log_fail "an unlisted shell write is judged" "marked=$MARKED rc=${R%%|*} mark left=$([[ -e "$MARK_FILE" ]] && echo yes || echo no) out=$(printf '%s' "${R#*|}" | tr '\n' ' ' | cut -c1-200)"
+fi
+rm -f "$WORK/src/Domain/Unlisted.php"
+
+printf '%s\n' "$SHELL_ORDER" > "$WORK/src/Domain/Before.php"
+_mark
+printf '%s\n' "$SHELL_ORDER" > "$WORK/src/Domain/After.php"
+R=$(_run post-write-check.sh "$(_unlisted_post)")
+if [[ "${R%%|*}" == "2" && "${R#*|}" == *After.php* && "${R#*|}" != *Before.php* ]]; then
+    log_pass "a file dirty before the command is not judged again, the one it wrote is"
+else
+    log_fail "only the files newer than the mark are judged" "rc=${R%%|*} out=$(printf '%s' "${R#*|}" | tr '\n' ' ' | cut -c1-200)"
+fi
+rm -f "$WORK/src/Domain/Before.php" "$WORK/src/Domain/After.php"
+
+_mark
+printf '%s\n' "$SHELL_ORDER" > "$WORK/src/Domain/Order.php"
+printf '%s\n' "$SHELL_ORDER" > "$WORK/src/Domain/Other.php"
+R=$(_run post-write-check.sh "$(_listed_post)")
+if [[ "${R%%|*}" == "2" && "${R#*|}" == *Order.php* && "${R#*|}" != *Other.php* && ! -e "$MARK_FILE" ]]; then
+    log_pass "the host's list is used alone: no scan, one verdict per file, and the mark is gone"
+else
+    log_fail "a listed shell write is not scanned too" "rc=${R%%|*} mark left=$([[ -e "$MARK_FILE" ]] && echo yes || echo no) out=$(printf '%s' "${R#*|}" | tr '\n' ' ' | cut -c1-200)"
+fi
+rm -f "$WORK/src/Domain/Order.php" "$WORK/src/Domain/Other.php"
+
+_mark
+printf 'notes\n' > "$WORK/notes.md"
+R=$(_run post-write-check.sh "$(_unlisted_post)")
+if [[ "$R" == "0|" ]]; then
+    log_pass "a file no pack claims is not judged, and nothing is said"
+else
+    log_fail "a non-source shell write" "rc=${R%%|*} out=$(printf '%s' "${R#*|}" | tr '\n' ' ' | cut -c1-200)"
+fi
+rm -f "$WORK/notes.md"
+
+printf 'ignored/\n' > "$WORK/.gitignore"
+mkdir -p "$WORK/ignored"
+_mark
+printf '%s\n' "$SHELL_ORDER" > "$WORK/ignored/Order.php"
+R=$(_run post-write-check.sh "$(_unlisted_post)")
+if [[ "$R" == "0|" ]]; then
+    log_pass "a file Git ignores is not judged"
+else
+    log_fail "an ignored shell write" "rc=${R%%|*} out=$(printf '%s' "${R#*|}" | tr '\n' ' ' | cut -c1-200)"
+fi
+rm -rf "$WORK/.gitignore" "$WORK/ignored"
+
+printf '%s\n' "$SHELL_ORDER" > "$WORK/src/Domain/Order.php"
+R=$(_run post-write-check.sh "$(_unlisted_post toolu_cr442_unmarked)")
+if [[ "$R" == "0|" ]]; then
+    log_pass "a Bash call with no mark and no list judges nothing"
+else
+    log_fail "no mark, no list" "rc=${R%%|*} out=$(printf '%s' "${R#*|}" | tr '\n' ' ' | cut -c1-200)"
+fi
+rm -f "$WORK/src/Domain/Order.php"
+
+PLAIN=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-host-plain.XXXXXX")
+PLAIN=$(cd "$PLAIN" && pwd -P)
+PLAIN_RC=0
+( cd "$PLAIN" && _mark_pre "$SHELL_ID" | GIT_CEILING_DIRECTORIES="$(dirname "$PLAIN")" bash "$ROOT_DIR/hooks/shell-write-mark.sh" >/dev/null 2>&1 ) || PLAIN_RC=$?
+PLAIN_LEFT=$(find "$PLAIN" -mindepth 1 | head -3)
+mkdir -p "$PLAIN/src/Domain"
+printf '%s\n' "$SHELL_ORDER" > "$PLAIN/src/Domain/Order.php"
+R=$(cd "$PLAIN" && _unlisted_post | GIT_CEILING_DIRECTORIES="$(dirname "$PLAIN")" bash "$ROOT_DIR/hooks/post-write-check.sh" 2>&1; echo "|$?")
+if [[ "$PLAIN_RC" == "0" && -z "$PLAIN_LEFT" && "$R" == "|0" ]]; then
+    log_pass "outside a Git repository the mark hook writes nothing, and post-write judges nothing"
+else
+    log_fail "a directory that is not a Git repository" "mark rc=$PLAIN_RC left='$PLAIN_LEFT' post='$(printf '%s' "$R" | tr '\n' ' ' | cut -c1-200)'"
+fi
+rm -rf "$PLAIN"
+
+OTHER_MARK="$(dirname "$MARK_FILE")/bash-toolu_cr442_grok"
+host_fixture_with claude-code 2.1.272 pre-tool-use.bash.exit3 "$WORK" \
+    "d['tool_name'] = 'run_terminal_command'; d['tool_use_id'] = 'toolu_cr442_grok'" \
+    | bash "$ROOT_DIR/hooks/shell-write-mark.sh" >/dev/null 2>&1
+if [[ ! -e "$OTHER_MARK" ]]; then
+    log_pass "the mark hook acts on Bash only"
+else
+    log_fail "the mark hook marked another tool" "$OTHER_MARK exists"
+fi
+
+# Both hooks run around every Bash call: a command that changed nothing
+# starts no python3 in either, and the mark is the control that the pre hook
+# ran at all. The witness log sits in the repository, so it is emptied before
+# the mark: a write after it is a change the post hook would rightly judge.
+POST_PAYLOAD=$(_unlisted_post)
+PRE_PAYLOAD=$(_mark_pre "$SHELL_ID")
+: > "$WITNESS/python3.log"
+printf '%s' "$PRE_PAYLOAD" | PATH="$WITNESS:$PATH" bash "$ROOT_DIR/hooks/shell-write-mark.sh" >/dev/null 2>&1
+MARK_STARTS=$(wc -l < "$WITNESS/python3.log" | tr -d ' ')
+MARKED=no; [[ -f "$MARK_FILE" ]] && MARKED=yes
+IDLE_OUT=$(printf '%s' "$POST_PAYLOAD" | PATH="$WITNESS:$PATH" bash "$ROOT_DIR/hooks/post-write-check.sh" 2>&1; echo "|$?")
+IDLE_STARTS=$(wc -l < "$WITNESS/python3.log" | tr -d ' ')
+if [[ "$MARKED" == yes && "$MARK_STARTS" -eq 0 && "$IDLE_STARTS" -eq 0 && "$IDLE_OUT" == "|0" && ! -e "$MARK_FILE" ]]; then
+    log_pass "a marked Bash call that changed nothing starts no python3 in either hook and says nothing"
+else
+    log_fail "a marked Bash call without changes stays cheap" "marked=$MARKED python3 starts: mark $MARK_STARTS, post $IDLE_STARTS, post said '$(printf '%s' "$IDLE_OUT" | tr '\n' ' ' | cut -c1-160)'"
+fi
+
+if jq -e '[.hooks.PreToolUse[] | select(.matcher | split("|") | index("Bash"))][0].hooks | last
+        | (.command | test("shell-write-mark[.]sh")) and (.async != true) and (has("if") | not)' \
+        "$ROOT_DIR/hooks/hooks.json" >/dev/null 2>&1; then
+    log_pass "hooks.json runs shell-write-mark.sh last and synchronously before every Bash call"
+else
+    log_fail "shell-write-mark.sh wired on Bash" "the last PreToolUse handler for Bash is not a synchronous, unfiltered shell-write-mark.sh"
+fi
+
 # --- the real capture itself, unmodified, is read as two files ------------
 # The file the captured hunk edits, as it was when the capture was made.
 printf '<?php\n\nnamespace App\\Domain;\n\nfinal class Existing\n{\n}\n' > "$WORK/Existing.php"

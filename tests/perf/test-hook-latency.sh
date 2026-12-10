@@ -469,6 +469,18 @@ measure_hook "config-protection.sh" "$C_BIAS" \
 measure_hook "post-write, 3 violations" "$C_DIRTY" \
     "cd '$PROJECT' && printf '%s' '$DIRTY_PAYLOAD' | bash '$ROOT_DIR/hooks/post-write-check.sh' >/dev/null 2>&1"
 
+# Both shell-write hooks run around EVERY Bash call (CR-442), so they are timed
+# as the pair the host runs: the mark, then post-write on the same tool_use_id.
+# A command that changed nothing is the common case and starts no python3, so
+# it is bounded like the other cheap hooks. A command that changed a file no
+# pack claims loads the engine to learn that, and is bounded like a write.
+BASH_PRE_PAYLOAD='{"session_id":"latency","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"ls"},"tool_use_id":"toolu_latency"}'
+BASH_POST_PAYLOAD='{"session_id":"latency","hook_event_name":"PostToolUse","tool_name":"Bash","tool_input":{"command":"ls"},"tool_response":{"stdout":""},"tool_use_id":"toolu_latency"}'
+measure_hook "Bash call, nothing changed" "$C_BIAS" \
+    "cd '$PROJECT' && printf '%s' '$BASH_PRE_PAYLOAD' | bash '$ROOT_DIR/hooks/shell-write-mark.sh' >/dev/null 2>&1 && printf '%s' '$BASH_POST_PAYLOAD' | bash '$ROOT_DIR/hooks/post-write-check.sh' >/dev/null 2>&1"
+measure_hook "Bash call, a non-source file changed" "$C_POST" \
+    "cd '$PROJECT' && printf '%s' '$BASH_PRE_PAYLOAD' | bash '$ROOT_DIR/hooks/shell-write-mark.sh' >/dev/null 2>&1 && echo x >> notes.txt && printf '%s' '$BASH_POST_PAYLOAD' | bash '$ROOT_DIR/hooks/post-write-check.sh' >/dev/null 2>&1"
+
 echo ""
 if [[ "$CALIBRATION_MEMORY" == "absent" ]]; then
     echo "calibration memory: none yet, threshold is the ${CALIBRATION_QUIET_MS}ms fallback"

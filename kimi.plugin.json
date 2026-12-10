@@ -71,6 +71,11 @@
     },
     {
       "event": "PreToolUse",
+      "command": "bash \"${KIMI_PLUGIN_ROOT}/hooks/shell-write-mark.sh\"",
+      "matcher": "Bash|run_terminal_command"
+    },
+    {
+      "event": "PreToolUse",
       "command": "bash \"${KIMI_PLUGIN_ROOT}/hooks/skill-usage.sh\"",
       "matcher": "Skill"
     },

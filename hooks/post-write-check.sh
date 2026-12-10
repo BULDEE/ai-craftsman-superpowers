@@ -3,8 +3,9 @@
 # Post-Write/Edit Validation Hook for Claude Code
 # Validates written or edited files against craftsman coding standards.
 #
-# TRIGGERS: PostToolUse for Write and Edit tools, and for Bash when the host
-#           lists the files the command changed (tool_response.bashEditDiff)
+# TRIGGERS: PostToolUse for Write and Edit tools, and for Bash on the files the
+#           command changed: listed by the host (tool_response.bashEditDiff),
+#           or found by `git status` since shell-write-mark.sh's mark
 # EXIT CODES: 0 = pass (or warning), 2 = blocking violation
 # OUTPUT: JSON with hookSpecificOutput or systemMessage
 #
@@ -32,10 +33,23 @@ INPUT=$(cat)
 # so a command that changed nothing leaves here, before anything is loaded.
 # The host documents the list as best effort: it decides what is reviewed,
 # and the verdict goes back to Claude like a Write's.
+# Without the list, the files are the ones `git status` reports newer than
+# the mark shell-write-mark.sh left before the command (CR-442). The host's
+# list, when there is one, is used alone, so each file gets one verdict. No
+# list and no mark (not a Git repository, or a host that did not run the pre
+# hook) judges nothing.
 TOOL_NAME=$(printf '%s' "$INPUT" | jq -r '.tool_name // empty' 2>/dev/null)
 SHELL_WRITES=""
+SHELL_FOUND=false
 if [[ "$TOOL_NAME" == "Bash" ]]; then
     SHELL_WRITES=$(printf '%s' "$INPUT" | jq -r '.tool_response.bashEditDiff.changedFiles // [] | .[]' 2>/dev/null)
+    source "${SCRIPT_DIR}/lib/shell-writes.sh"
+    SHELL_MARK=$(shell_writes_mark_path "$INPUT")
+    if [[ -z "$SHELL_WRITES" && -n "$SHELL_MARK" && -f "$SHELL_MARK" ]]; then
+        SHELL_WRITES=$(shell_writes_found "$SHELL_MARK")
+        SHELL_FOUND=true
+    fi
+    [[ -n "$SHELL_MARK" ]] && rm -f "$SHELL_MARK"
     [[ -n "$SHELL_WRITES" ]] || exit 0
 fi
 source "${SCRIPT_DIR}/lib/session-files.sh"
@@ -294,6 +308,12 @@ if [[ -z "$FILE_PATH" && "$TOOL_NAME" == "apply_patch" ]]; then
     fi
     PATCH_FILES=$(printf '%s' "$LISTING" | awk -F'\t' '$1 != "delete" {print (NF >= 3 ? $3 : $2)}')
     [[ -z "$PATCH_FILES" ]] && exit 0
+fi
+# What the hook found itself is every file the command changed, so only the
+# ones a loaded pack claims are judged. The host's list stays unfiltered.
+if [[ "$SHELL_FOUND" == true ]]; then
+    SHELL_WRITES=$(shell_writes_known "$SHELL_WRITES")
+    [[ -n "$SHELL_WRITES" ]] || exit 0
 fi
 [[ -n "$SHELL_WRITES" ]] && PATCH_FILES="$SHELL_WRITES"
 if [[ -n "$PATCH_FILES" ]]; then
