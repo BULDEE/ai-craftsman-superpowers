@@ -35,9 +35,16 @@ INPUT=$(cat)
 # and the verdict goes back to Claude like a Write's.
 # Without the list, the files are the ones `git status` reports newer than
 # the mark shell-write-mark.sh left before the command (CR-442). The host's
-# list, when there is one, is used alone, so each file gets one verdict. No
-# list and no mark (not a Git repository, or a host that did not run the pre
-# hook) judges nothing.
+# list, when there is one, is used alone, so each file gets one verdict, even
+# when nothing of it is left to judge. No list and no mark (not a Git
+# repository, or a host that did not run the pre hook) judges nothing.
+# On both paths a file whose content git already holds is not judged: a pull,
+# merge, stash or checkout brought it (CR-452). The limit is kept on both
+# paths too: a file the command writes and then stages or commits in the same
+# command is not judged, because git then holds its content. One event gets
+# one rule whichever path reports it. That case was 100 of 4,835 shell writes
+# of a source file in 30 days of transcripts, and telling it from a pulled
+# file needs the HEAD from before the command.
 TOOL_NAME=$(printf '%s' "$INPUT" | jq -r '.tool_name // empty' 2>/dev/null)
 SHELL_WRITES=""
 SHELL_FOUND=false
@@ -49,6 +56,7 @@ if [[ "$TOOL_NAME" == "Bash" ]]; then
         SHELL_WRITES=$(shell_writes_found "$SHELL_MARK")
         SHELL_FOUND=true
     fi
+    [[ "$SHELL_FOUND" == false && -n "$SHELL_WRITES" ]] && SHELL_WRITES=$(shell_writes_listed "$SHELL_WRITES")
     [[ -n "$SHELL_MARK" ]] && rm -f "$SHELL_MARK"
     [[ -n "$SHELL_WRITES" ]] || exit 0
 fi

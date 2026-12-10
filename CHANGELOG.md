@@ -56,6 +56,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   flag before it may default to on again: the `known-bad/` variants of the
   seven classed outcome tasks (CR-432, #261).
 
+### Fixed
+- A file a `git pull` brings is no longer judged when the host lists it
+  (CR-452, #283). `post-write-check.sh` judged every file of
+  `tool_response.bashEditDiff.changedFiles` as is, so a pulled file came back
+  as the session's own write. The object check of CR-442 now applies to the
+  host's list too: a listed regular file whose content git already holds is
+  not judged, at the cost of the same two git processes and no python3. The
+  host's list stays the only source: a list the check empties never falls
+  back to the scan. Where git cannot answer (outside a Git repository, or a
+  failed git process), every listed file is still judged. The limit is kept
+  on both paths, by choice: a file the command writes and then stages or
+  commits in the same command is not judged, because git then holds its
+  content. One event gets one rule whichever path reports it. That case was
+  100 of 4,835 shell writes of a source file in 30 days of transcripts
+  (about 2 percent), and telling it from a pulled file needs the HEAD from
+  before the command, a separate change.
+
 ## [4.28.2] - 2026-12-10
 
 ### Changed
