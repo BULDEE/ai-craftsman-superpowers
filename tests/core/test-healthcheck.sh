@@ -506,5 +506,38 @@ else
     log_fail "Codex incorrectly inherits Claude teams"
 fi
 
+# shell-writes: where the files a Bash command wrote come from (CR-442).
+SW_WORK=$(mktemp -d "/tmp/craftsman-test-shell-writes.XXXXXX")
+SW_WORK=$(cd "$SW_WORK" && pwd -P)
+mkdir -p "$SW_WORK/home/.claude" "$SW_WORK/repo" "$SW_WORK/plain"
+( cd "$SW_WORK/repo" && git init -q ) >/dev/null 2>&1
+_shell_writes_row() { # <dir>: status|message of the row, run from <dir>
+    _HC_NAMES=(); _HC_STATUSES=(); _HC_MESSAGES=(); _HC_PASS=0; _HC_TOTAL=0
+    ( cd "$1" && HOME="$SW_WORK/home" CRAFTSMAN_SESSION_HOST=claude-code GIT_CEILING_DIRECTORIES="$SW_WORK" \
+        hc_check_shell_writes
+      printf '%s|%s|%s' "${_HC_NAMES[0]:-}" "${_HC_STATUSES[0]:-}" "${_HC_MESSAGES[0]:-}" )
+}
+printf '{"bashEditDiffEnabled": true}\n' > "$SW_WORK/home/.claude/settings.json"
+ROW=$(_shell_writes_row "$SW_WORK/plain")
+if [[ "$ROW" == "shell-writes|ok|listed by the host"* ]]; then
+    log_pass "shell-writes: listed by the host when bashEditDiffEnabled is on"
+else
+    log_fail "shell-writes with bashEditDiffEnabled" "$ROW"
+fi
+printf '{}\n' > "$SW_WORK/home/.claude/settings.json"
+ROW=$(_shell_writes_row "$SW_WORK/repo")
+if [[ "$ROW" == "shell-writes|ok|found by the hook"* && "$ROW" == *"$SW_WORK/repo"* ]]; then
+    log_pass "shell-writes: found by the hook in a Git repository, which it names"
+else
+    log_fail "shell-writes in a Git repository" "$ROW"
+fi
+ROW=$(_shell_writes_row "$SW_WORK/plain")
+if [[ "$ROW" == "shell-writes|warn|not seen"* && "$ROW" == *bashEditDiffEnabled* && "$ROW" == *"git init"* ]]; then
+    log_pass "shell-writes: not seen in a plain directory, and says what to do"
+else
+    log_fail "shell-writes in a plain directory" "$ROW"
+fi
+rm -rf "$SW_WORK"
+
 echo "Results: ${TESTS_PASSED} passed, ${TESTS_FAILED} failed"
 [[ $TESTS_FAILED -eq 0 ]] && exit 0 || exit 1

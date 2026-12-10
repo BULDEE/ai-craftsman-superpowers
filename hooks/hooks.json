@@ -44,6 +44,11 @@
             "if": "Bash(git push*)",
             "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/pre-push-verify.sh\"",
             "statusMessage": "Craftsman: checking verification evidence before the push"
+          },
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/shell-write-mark.sh\"",
+            "statusMessage": "Craftsman: marking when the shell command starts, to find what it writes"
           }
         ]
       },

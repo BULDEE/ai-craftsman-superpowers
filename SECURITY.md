@@ -33,7 +33,7 @@ than inheriting the full tool pool:
 - ✅ Follow domain-specific best practices
 - ✅ Operate within Claude Code's permission system
 
-### Hooks (19 scripts, 12 events)
+### Hooks (20 scripts, 12 events)
 
 Every hook is a `command` hook: a shell script this repository ships. There
 are no native `agent` or `prompt` hooks (see
@@ -48,7 +48,8 @@ whose names start with `agent-` are shell scripts that shell out to a headless
 | `pre-write-check.sh` | PreToolUse | The would-be file judged by the pack validators on a mirror under `$TMPDIR`, removed on exit | Rewrites the pending content (see below) |
 | `pre-push-verify.sh` | PreToolUse | Warns on `git push` from a session that never ran `/craftsman:verify`; the push is allowed | None |
 | `git-bypass-guard.sh` | PreToolUse | Refuses a git command that switches the project's hooks off (`--no-verify`, `commit -n`, `core.hooksPath`, `HUSKY=0`, `SKIP=`, `LEFTHOOK=0`, `git stash` with a commit); runs only on git subcommands the `if` filter sees, fails closed | None |
-| `post-write-check.sh` | PostToolUse | Rule enforcement after write, and on the files a Bash command changed when Claude Code lists them (`bashEditDiff`) | Metrics DB |
+| `shell-write-mark.sh` | PreToolUse | Marks when a Bash call starts, so post-write can find the files it wrote when the host lists none. It acts on `Bash` only and always exits 0 | An empty mark file in the project's Git directory (`craftsman/bash-<tool_use_id>`), removed by post-write, swept after a day |
+| `post-write-check.sh` | PostToolUse | Rule enforcement after write, and on the files a Bash command changed, listed by the host (`bashEditDiff`) or found by `git status` since the call's mark | Metrics DB |
 | `agent-ddd-verifier.sh` | PostToolUse | Semantic architecture check | Metrics DB |
 | `post-bash-test-verify.sh` | PostToolUse | Reads test results off a Bash run | Session state |
 | `task-completed-verify.sh` | TaskCompleted | Evidence gate before a task closes | Session state |

@@ -15,7 +15,8 @@ The plugin uses Claude Code hooks to automatically enforce code quality rules. H
 | PreToolUse | `pre-write-check.sh` | Judge the would-be file **before** it lands, through the same pack validators post-write runs, on a mirror of the workspace; a multi-file patch is judged file by file and refused as a whole |
 | PreToolUse | `pre-push-verify.sh` | Warn on `git push` from a session with no verification evidence; reads no file, always exits 0, the push is allowed ([ADR-0023](../adr/0023-deterministic-verification-loop.md), Amendment) |
 | PreToolUse | `git-bypass-guard.sh` | Refuse a git command that switches the project's own hooks off: `--no-verify` on any subcommand, `git commit -n`, `-c core.hooksPath=...` and `--config-env`, `git config core.hooksPath <dir>`, `HUSKY=0`, `SKIP=...`, `LEFTHOOK=0`, and `git stash` in the same command as `git commit`. `permissionDecision: deny` with the reason; `hooks/lib/git_bypass.py` reads the command token by token, so a quoted `--no-verify` in a commit message is not one. Runs under `if: "Bash(git *)"`, which the hooks reference calls best effort: `env git ...` and `sh -c` are not seen. `onFailure: block` |
-| PostToolUse | `post-write-check.sh` | Validate file **after** write (all rules); one run per file for a Codex `apply_patch`, and for each file a Bash command changed when Claude Code lists it (`tool_response.bashEditDiff`) |
+| PreToolUse | `shell-write-mark.sh` | Leave an empty mark, `<git dir>/craftsman/bash-<tool_use_id>`, before every Bash call, so post-write can find what the command wrote when the host lists nothing. It acts on `Bash` only, prints nothing, always exits 0, starts no python3, and sweeps its marks older than a day |
+| PostToolUse | `post-write-check.sh` | Validate file **after** write (all rules); one run per file for a Codex `apply_patch`, and for each file a Bash command changed: listed by Claude Code (`tool_response.bashEditDiff`), or found by `git status` since the call's mark |
 | PostToolUse | `post-bash-test-verify.sh` | A passing test run (Bash, or the TaskOutput that ends a background run) grants verification evidence; the result is decoded per host by `lib/tool_result.py`, and a host whose event carries no exit code (Codex) grants and revokes nothing. A background run the model never polls with TaskOutput fires no hook event and stays pending |
 | PostToolUseFailure | `post-bash-test-verify.sh` | A failing test run is this event on Claude Code (`error: "Exit code N"`); it stays outstanding until a run that adds no argument to it passes (`lib/test_scope.py`): the failing test passing alone, or another suite passing, grants nothing, because a filter, a path or a test name may have narrowed the run (CR-289). It revokes the evidence whenever the failing command ENDS on a test runner, because after such a failure "the suite passed in this session" is no longer a claim this layer can make, and doubt must revoke what gates a push. The session is woken (exit 2, "REGRESSED") only when the runner is the whole command: which command failed in `cd api && pytest` is not knowable from here, so that one revokes quietly and says how to grant the evidence again |
 | TaskCompleted | `task-completed-verify.sh` | Evidence gate: block a task from being marked complete without verification ([ADR-0023](../adr/0023-deterministic-verification-loop.md)) |
@@ -60,6 +61,37 @@ review after the fact, and the pre-write gate stays the only refusal before
 the disk. Files Git ignores, submodules and background commands are never
 listed. A Bash call that changed nothing leaves the hook before any library
 loads (`tests/core/test-host-payloads.sh` counts its python3 starts: zero).
+
+When the host lists nothing, the hook finds the files itself, in a Git
+repository only. Before every Bash call, `shell-write-mark.sh` leaves an
+empty mark at `<git dir>/craftsman/bash-<tool_use_id>`, in the Git directory
+of the worktree that holds the session's directory. After the call,
+`post-write-check.sh` takes every file `git status` reports (untracked ones
+included, ignored ones never) that is a regular file strictly newer than the
+mark, keeps the languages a loaded pack claims, and judges each one like a
+listed file. The mark is then removed. When the host does list files, that
+list is used alone and nothing is scanned, so each file gets one verdict. A
+file dirty before the command and not written by it is older than the mark,
+so it is not judged again. A file a git operation brings (`git stash pop`,
+`merge`, `pull`, `rebase`, `checkout <ref> -- <path>`) is not a write of the
+session and is not judged: its content is already an object git holds (`git
+hash-object` then `git cat-file --batch-check`, two processes for the whole
+list), the conflicted file of a merge included. In a directory that is not a Git repository no
+mark is written and nothing is judged. `/craftsman:healthcheck` reports it
+in its `shell-writes` row, with what to do. Known limits:
+
+- Strict `-newer` misses a write made in the same timestamp tick as the mark,
+  on a filesystem with one-second timestamps. APFS and ext4 keep nanoseconds.
+- Two Bash calls running in parallel each see the other's writes, so a file
+  can get two verdicts.
+- A command that exits non-zero fires PostToolUseFailure, not PostToolUse, so
+  its writes are not judged, and its mark is swept after a day.
+- A file the command commits itself is no longer dirty, so it is not judged.
+- A file whose content git already holds is not judged either: a plain copy
+  of a committed file, or a file the command wrote and then `git add`ed.
+- The healthcheck reads user settings only, not managed settings, for
+  `bashEditDiffEnabled`.
+
 `pre-push-verify.sh` is not that layer: it reads no file and only warns when
 the session holds no verification evidence.
 
@@ -136,7 +168,7 @@ export CRAFTSMAN_DISABLED_HOOKS=bias-detector,pre-push-verify
 export CRAFTSMAN_HOOK_DRY_RUN=true
 ```
 
-`CRAFTSMAN_HOOK_PROFILE` defaults to `standard` (current full behavior, no change from prior versions). Any other value, a typo included, runs as `standard` and prints `HOOK_PROFILE: unknown profile` on stderr: an unknown value used to skip every secondary hook in silence. The core quality gate (`pre-write-check.sh`, `post-write-check.sh`) and session bookkeeping (`session-start.sh`, `session-metrics.sh`, `pre-compact-save.sh`) intentionally do not support `CRAFTSMAN_HOOK_PROFILE`/`CRAFTSMAN_DISABLED_HOOKS` at all - disabling them would silently turn off the plugin's core value or lose session state, so that's a deliberate boundary, not a gap. Disable them through the `/plugin` hooks toggle.
+`CRAFTSMAN_HOOK_PROFILE` defaults to `standard` (current full behavior, no change from prior versions). Any other value, a typo included, runs as `standard` and prints `HOOK_PROFILE: unknown profile` on stderr: an unknown value used to skip every secondary hook in silence. The core quality gate (`pre-write-check.sh`, `post-write-check.sh`, `shell-write-mark.sh`) and session bookkeeping (`session-start.sh`, `session-metrics.sh`, `pre-compact-save.sh`) intentionally do not support `CRAFTSMAN_HOOK_PROFILE`/`CRAFTSMAN_DISABLED_HOOKS` at all - disabling them would silently turn off the plugin's core value or lose session state, so that's a deliberate boundary, not a gap. Disable them through the `/plugin` hooks toggle.
 
 ## Code Rules
 
