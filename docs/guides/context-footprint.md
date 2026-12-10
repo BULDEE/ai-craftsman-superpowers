@@ -31,8 +31,8 @@ is pay-per-event.
 ## Knobs
 
 - `CRAFTSMAN_DISABLED_HOOKS`: comma-separated hook names to disable.
-- `agent_hooks: false` (plugin option): removes all headless verification
-  wake-ups.
+- `agent_hooks` (plugin option, off by default): headless verification and
+  its wake-ups happen only when it is true.
 - Pack selection (`packs` option): fewer packs, shorter routing table and
   registry.
 - Strictness `relaxed`: gates warn instead of block, which also shortens

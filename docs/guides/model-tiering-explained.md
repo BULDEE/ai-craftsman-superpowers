@@ -390,7 +390,7 @@ at the `opus` tier - `/craftsman:scaffold` at `sonnet` is the tool for it.
 
 Real-time validation on file save, commit, and session start always runs on
 Haiku regardless of session model, which is what keeps editor latency low.
-Model-based verification can be turned off entirely with the `agent_hooks`
+Model-based verification is opt-in: off by default, on with the `agent_hooks`
 plugin setting.
 
 ---

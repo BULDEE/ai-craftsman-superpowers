@@ -99,8 +99,12 @@ Export a pipeline with `/craftsman:ci export`
 Everything above works with **zero API cost** beyond your normal model usage:
 regex validation, the rules engine, bias detection, CI export and metrics are
 local. One optional layer adds semantic analysis through a headless review
-(Haiku on Claude Code) at roughly $0.15-0.30 per session of 50 writes. Turn it
-off with `agent_hooks: false` and everything else keeps working.
+(Haiku on Claude Code) at roughly $0.15-0.30 per session of 50 writes. It is
+opt-in: off by default, on with `agent_hooks: true`, and everything else works
+without it. In 30 days it ran 2,156 times and found something 3 times (0.14%),
+14.4 s per run on average and 8.6 h in total. In the outcome benchmark it was
+22% of the cost (3.60 of 16.36 USD), with no finding reaching the agent in 70
+runs.
 
 **No telemetry, no analytics, no phone-home.** Metrics never leave your
 machine, and each host and session keeps its own store. Edited file content

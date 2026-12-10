@@ -198,6 +198,38 @@ d'architecture). Nouveau dans la méthodologie ? Le
 [guide débutant](docs/guides/beginner.md) parcourt le DDD avec des exemples
 commentés.
 
+## La revue sémantique est opt-in
+
+La revue sémantique headless (`agent_hooks` : le vérificateur DDD à chaque
+écriture, la revue finale en fin de tour, le contexte Sentry, le panel de
+design) est désactivée par défaut. Mesurée, elle n'avait pas mérité d'être
+active par défaut : en 30 jours, 2 156 exécutions, 3 avec un constat
+(0,14 %), 14,4 s par exécution en moyenne et 8,6 h au total. Dans le benchmark
+de résultat, elle pesait 22 % du coût (3,60 sur 16,36 USD), et aucun constat
+n'a atteint l'agent en 70 exécutions. Le moteur de règles, les analyseurs
+statiques et la porte de fin de tour fonctionnent tous sans elle.
+
+Pour l'activer :
+
+- **Claude Code** : passez l'option de plugin `agent_hooks` à true (`/config`).
+- **Codex et les hôtes sans options de plugin** : dans
+  `~/.claude/.craft-config.yml`,
+
+  ```yaml
+  hooks:
+    agent_hooks: true
+  ```
+
+La référence des plugins indique que Claude Code exporte
+`CLAUDE_PLUGIN_OPTION_<KEY>` vers les hooks pour chaque option, et qu'un
+`default` est la valeur utilisée quand l'utilisateur ne fournit rien. Elle ne
+dit pas explicitement qu'une option jamais réglée est exportée avec sa valeur
+par défaut. Si c'est le cas, l'option de plugin l'emporte toujours sous Claude
+Code : activez donc la revue avec l'option. Le fichier global la commande là
+où il n'y a pas d'option de plugin. Elle pourra redevenir active par défaut
+quand elle signalera la variante known-bad de chaque tâche classée du
+benchmark de résultat (`tests/core/test-agent-hooks.sh` nomme cet ensemble).
+
 ## Support des hôtes
 
 Cinq hôtes, un seul moteur. Ce que chaque hôte charge et observe est mesuré
