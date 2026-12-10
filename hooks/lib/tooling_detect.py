@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Quality tooling detector: report what the project already declares, per language.
 
-Usage: tooling_detect.py <repo_root> [--json]
+Usage: tooling_detect.py <repo_root> [--json] [--prefer <key>=<tool> ...]
+       tooling_detect.py --catalog [--json]
+       tooling_detect.py --check-preferences --prefer <key>=<tool> ...
 
 The plugin is the action layer, not another analysis tool: when a project
 already declares a quality or churn tool, the audit must consume its output
@@ -12,6 +14,7 @@ user can opt in (never installed automatically).
 import itertools
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -34,6 +37,12 @@ TOOLING_CAPABILITIES = (
 # How many directory entries the walk examines before it gives up, for a
 # language found by its files rather than by a manifest.
 WALK_LIMIT = 500
+
+# The one preference key that is not a language: the cross-language catalog of
+# every pack's security_tooling (CR-444).
+SECURITY_KEY = "security"
+
+UNACTED = "Recorded, nothing will act on it."
 
 CHURN_TOOLS = [
     ("code-maat", "Churn/coupling analysis (Adam Tornhill): https://github.com/adamtornhill/code-maat"),
@@ -153,6 +162,84 @@ def detect(root: Path) -> dict:
     return result
 
 
+def catalog() -> dict:
+    """Every pack's suggestion catalog, whatever repository this runs in."""
+    return {
+        language: {"suggestions": _suggestions(language), "security": _security(language)}
+        for language in lang_registry_read.languages()
+        if _suggestions(language) or _security(language)
+    }
+
+
+def _normal(label: str) -> str:
+    """A label as a preference matches it: no trailing parenthetical, any case."""
+    return re.sub(r"\s*\([^)]*\)\s*$", "", label).strip().lower()
+
+
+def _security_offer(language: str, wanted: str) -> dict:
+    return next((
+        {"tool": entry["tool"], "install": entry["command"]}
+        for entry in _security(language) if _normal(entry["tool"]) == wanted
+    ), {})
+
+
+def _language_offer(language: str, wanted: str, declared: set) -> dict:
+    """A suggestion the project does not declare yet, else a security row."""
+    for entry in _suggestions(language):
+        if _normal(entry["tool"]) == wanted:
+            return {} if wanted in declared else entry
+    return _security_offer(language, wanted)
+
+
+def _offer(key: str, language: str, tool: str, info: dict) -> dict:
+    if key == SECURITY_KEY:
+        return _security_offer(language, _normal(tool))
+    if key != language:
+        return {}
+    declared = {_normal(entry["tool"]) for entry in info["declared"]}
+    return _language_offer(language, _normal(tool), declared)
+
+
+def preferred(result: dict, pairs: list) -> dict:
+    """Each preferred tool to offer a present language, from its catalog."""
+    found: dict = {}
+    for key, tool in pairs:
+        for language, info in result["languages"].items():
+            offer = _offer(key, language, tool, info)
+            offers = found.setdefault(language, [])
+            if offer and offer not in offers:
+                offers.append(offer)
+    return {language: offers for language, offers in found.items() if offers}
+
+
+def _catalog_labels(language: str) -> set:
+    return {_normal(entry["tool"]) for entry in _suggestions(language) + _security(language)}
+
+
+def _unacted(key: str, tool: str, known: list) -> str:
+    """The line for a preference nothing will act on, empty when one will."""
+    wanted = _normal(tool)
+    if key == SECURITY_KEY:
+        if any(_security_offer(language, wanted) for language in known):
+            return ""
+        return f"security: {tool} is not in any pack's security_tooling. {UNACTED}"
+    if key not in known:
+        return f"{key}: no loaded pack declares this language. {UNACTED}"
+    if wanted in _catalog_labels(key):
+        return ""
+    return f"{key}: {tool} is not in the {key} catalog. {UNACTED}"
+
+
+def check_preferences(pairs: list) -> list:
+    known = lang_registry_read.languages()
+    lines: list = []
+    for key, tool in pairs:
+        line = _unacted(key, tool, known)
+        if line and line not in lines:
+            lines.append(line)
+    return lines
+
+
 def _render_language(lang: str, info: dict) -> list[str]:
     lines = [f"### {lang} ({info['manifest']})"]
     if info["declared"]:
@@ -201,17 +288,49 @@ def render(result: dict) -> str:
     return "\n".join(lines)
 
 
-def main() -> None:
-    if len(sys.argv) < 2:
-        print(__doc__, file=sys.stderr)
-        sys.exit(1)
-    root = Path(sys.argv[1]).resolve()
-    result = detect(root)
+def render_catalog(entries: dict) -> str:
+    lines = ["## Suggestion catalog (not installed - your call)"]
+    for language, info in entries.items():
+        for entry in info["suggestions"]:
+            lines.append(f"- {language}: {entry['tool']} -> `{entry['install']}`")
+        for entry in info["security"]:
+            lines.append(f"- {language} (security): {entry['tool']} -> `{entry['command']}` ({entry['catches']})")
+    return "\n".join(lines)
+
+
+def _prefer_pairs(argv: list) -> list:
+    """Each `--prefer <key>=<tool>`, split on the first `=`."""
+    return [
+        tuple(part.strip() for part in argv[index + 1].partition("=")[::2])
+        for index, arg in enumerate(argv[:-1]) if arg == "--prefer"
+    ]
+
+
+def _emit(result: dict, text: str) -> None:
     if "--json" in sys.argv:
         json.dump(result, sys.stdout, indent=2)
         print()
         return
-    print(render(result))
+    print(text)
+
+
+def main() -> None:
+    if "--check-preferences" in sys.argv:
+        for line in check_preferences(_prefer_pairs(sys.argv)):
+            print(line)
+        return
+    if "--catalog" in sys.argv:
+        entries = catalog()
+        _emit(entries, render_catalog(entries))
+        return
+    if len(sys.argv) < 2:
+        print(__doc__, file=sys.stderr)
+        sys.exit(1)
+    result = detect(Path(sys.argv[1]).resolve())
+    pairs = _prefer_pairs(sys.argv)
+    if pairs:
+        result["preferred"] = preferred(result, pairs)
+    _emit(result, render(result))
 
 
 if __name__ == "__main__":
