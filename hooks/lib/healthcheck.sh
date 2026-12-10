@@ -435,6 +435,29 @@ hc_check_write_gate() {
     _hc_record_gate_unwired "$host" "$capabilities"
 }
 
+# The files a Bash command wrote reach the gate two ways: Claude Code lists
+# them when `bashEditDiffEnabled` is on, and post-write-check.sh finds them
+# with `git status` otherwise (CR-442). Outside both, a shell write is never
+# judged. User settings only: managed settings are not read.
+hc_check_shell_writes() {
+    local host top
+    host="${CRAFTSMAN_SESSION_HOST:-}"
+    [[ -n "$host" ]] || host=$(host_detect "")
+    if [[ "$host" == "claude-code" ]] \
+        && jq -e '.bashEditDiffEnabled == true' "${HOME}/.claude/settings.json" >/dev/null 2>&1; then
+        _hc_record "shell-writes" "ok" "listed by the host (bashEditDiffEnabled)"
+        return
+    fi
+    if top=$(git -C "$PWD" rev-parse --show-toplevel 2>/dev/null) && [[ -n "$top" ]]; then
+        _hc_record "shell-writes" "ok" "found by the hook with git status in ${top}"
+        return
+    fi
+    local remedy="run git init in the project"
+    [[ "$host" == "claude-code" ]] \
+        && remedy="add \"bashEditDiffEnabled\": true to ~/.claude/settings.json, or run git init in the project"
+    _hc_record "shell-writes" "warn" "not seen: files a shell command writes are not judged here. To judge them, ${remedy}"
+}
+
 _hc_record_gate_unwired() {
     local host="$1" rel installer remedy
     rel=$(_hc_gate_relpath "$2" "$host")
@@ -622,6 +645,7 @@ hc_run_all() {
     hc_check_host
     hc_check_hooks_declared
     hc_check_write_gate
+    hc_check_shell_writes
     hc_check_config
     hc_check_packs
     hc_check_skills
