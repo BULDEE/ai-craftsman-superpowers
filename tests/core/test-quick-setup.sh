@@ -203,4 +203,51 @@ grep -q "committed" "$SETUP_CMD" \
     && log_pass "baseline commit instruction present" \
     || log_fail "baseline commit instruction" "missing"
 
+# --- The read-back shows the derived default, after the mark (CR-445) ---------
+# Step C validated and read the file back before Step D took the mark, so the
+# value shown was never the one the plugin used afterwards. The command is read
+# from the skill and run; its position is read from the skill too.
+READ_BACK_COMMAND=$(grep -F 'config_validate .craft-config.yml && echo "stack=' "$SETUP_CMD" | head -1)
+READ_BACK_DIR=$(mktemp -d "${TMPDIR:-/tmp}/setup-read-back.XXXXXX")
+mkdir -p "$READ_BACK_DIR/home/.claude"
+printf 'v: 4\nstack: symfony\nguided: false\n' > "$READ_BACK_DIR/.craft-config.yml"
+READ_BACK_LINE=$(cd "$READ_BACK_DIR" && HOME="$READ_BACK_DIR/home" PATH="$ROOT_DIR/bin:$PATH" bash -c "$READ_BACK_COMMAND" 2>&1)
+rm -rf "$READ_BACK_DIR"
+if [[ "$READ_BACK_LINE" =~ ^stack=[a-z]+\ strictness=[a-z]+\ default=[a-z]+$ ]]; then
+    log_pass "the read-back prints the effective strictness and the derived default"
+else
+    log_fail "read-back" "command '${READ_BACK_COMMAND}' printed '${READ_BACK_LINE}'"
+fi
+
+# skill_line_of <pattern> [after_line]: the first line number matching, past after_line.
+skill_line_of() {
+    awk -v pattern="$1" -v after="${2:-0}" 'NR > after && $0 ~ pattern {print NR; exit}' "$SETUP_CMD"
+}
+STEP_C_LINE=$(skill_line_of '^### Step C')
+STEP_D_LINE=$(skill_line_of '^### Step D')
+STEP_E_LINE=$(skill_line_of '^### Step E')
+FLOW_READ_BACK=$(skill_line_of '[Vv]alidate.*read( it)? back' "$STEP_C_LINE")
+QUICK_LINE=$(skill_line_of '^## Quick Mode')
+QUICK_BASELINE=$(skill_line_of 'Take the baseline' "$QUICK_LINE")
+QUICK_READ_BACK=$(skill_line_of 'Validate and read back' "$QUICK_LINE")
+if [[ -n "$FLOW_READ_BACK" && "$FLOW_READ_BACK" -gt "$STEP_D_LINE" && "$FLOW_READ_BACK" -lt "$STEP_E_LINE" \
+    && -n "$QUICK_READ_BACK" && "$QUICK_READ_BACK" -gt "${QUICK_BASELINE:-999999}" ]]; then
+    log_pass "the read-back comes after the mark, in the default flow and in --quick"
+else
+    log_fail "read-back position" "Step D at ${STEP_D_LINE}, flow read-back at ${FLOW_READ_BACK}, quick baseline at ${QUICK_BASELINE}, quick read-back at ${QUICK_READ_BACK}"
+fi
+
+# --- The mapping no longer writes the strictness the mark would buy back ------
+STALE=""
+grep -q 'cap strictness at' "$SETUP_CMD" && STALE+="[cap strictness at] "
+grep -qE '^\| [^|]*production[^|]*\| `strictness: moderate` \|$' "$SETUP_CMD" && STALE+="[production row writes moderate] "
+grep -qF 'Raising an existing project to `strict` is a deliberate later step' "$SETUP_CMD" && STALE+="[raising is a later step] "
+grep -q '98%' "$SETUP_CMD" || STALE+="[98% measurement gone] "
+grep -q 'config_default_strictness' "$SETUP_CMD" || STALE+="[config_default_strictness not named] "
+if [[ -z "$STALE" ]]; then
+    log_pass "the mapping leaves strictness to the command and keeps the measured reason"
+else
+    log_fail "mapping wording" "$STALE"
+fi
+
 test_summary

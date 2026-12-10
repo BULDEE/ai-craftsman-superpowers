@@ -858,6 +858,7 @@ test_quick_setup() {
     log_info "Testing quick setup mode (content)"
 
     run_subtest "Quick setup tests pass" "$SCRIPT_DIR/core/test-quick-setup.sh" || true
+    run_subtest "Setup config command tests pass" "$SCRIPT_DIR/core/test-setup-config.sh" || true
 }
 
 # Test: Challenge skill (size and its two rare paths, inline again)

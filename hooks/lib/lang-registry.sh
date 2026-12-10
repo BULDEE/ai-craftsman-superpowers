@@ -365,6 +365,37 @@ lang_known_pack_name() {
     [[ -n "$pack_dir" ]] && printf '%s' "${pack_dir##*/}"
 }
 
+# lang_project_languages <dir> → the languages present in <dir>, one per line,
+# from the entry markers each pack declares (`entry_markers` in pack.yml). The
+# engine used to look for marker files by name, so a Go, Rust or Python project
+# was "other" whatever its pack declared.
+# Over the KNOWN registry (every installed pack), which the readers build
+# from the manifests on disk: _init_packs runs in a subshell and its registry
+# does not reach the caller's shell.
+lang_project_languages() {
+    local dir="$1" language marker
+    while IFS= read -r language; do
+        [[ -z "$language" ]] && continue
+        while IFS= read -r marker; do
+            [[ -n "$marker" && -f "${dir}/${marker}" ]] || continue
+            printf '%s\n' "$language"
+            break
+        done <<< "$(lang_known_capability "$language" entry_markers)"
+    done <<< "$(lang_known_registered)"
+}
+
+# lang_project_packs <dir> → the packs whose languages are present, by name.
+# The stack setting names packs, so pack name is the only vocabulary both the
+# setting and the repository share (session start, /craftsman:setup).
+lang_project_packs() {
+    local language
+    while IFS= read -r language; do
+        [[ -z "$language" ]] && continue
+        lang_known_pack_name "$language"
+        echo
+    done <<< "$(lang_project_languages "$1")" | sort -u | grep -v '^$'
+}
+
 lang_registered() {
     _lang_registry_ready || return 0
     awk -F'\t' '{ print $1 }' "$_LANG_REGISTRY_FILE" 2>/dev/null | sort -u

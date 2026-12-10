@@ -165,36 +165,6 @@ chmod +x "${HOME}/.claude/craftsman-codemap.sh" 2>/dev/null || true
 
 fi
 
-# The languages present in the working directory, one per line, from the
-# entry markers each pack declares (`entry_markers` in pack.yml). The engine
-# used to look for composer.json and package.json by name, so a Go, Rust or
-# Python project was "other" whatever its pack declared.
-# Over the KNOWN registry (every installed pack), which the readers build
-# from the manifests on disk: _init_packs runs in a subshell and its registry
-# does not reach this shell.
-detect_project_languages() {
-    local language marker
-    while IFS= read -r language; do
-        [[ -z "$language" ]] && continue
-        while IFS= read -r marker; do
-            [[ -n "$marker" && -f "${PWD}/${marker}" ]] || continue
-            printf '%s\n' "$language"
-            break
-        done <<< "$(lang_known_capability "$language" entry_markers)"
-    done <<< "$(lang_known_registered)"
-}
-
-# The packs whose languages are present, by name. A stack setting that names
-# one pack while another pack's language is here is worth a warning; the
-# comparison is pack name to pack name, the only vocabulary both sides share.
-detect_project_packs() {
-    local language
-    while IFS= read -r language; do
-        [[ -z "$language" ]] && continue
-        lang_known_pack_name "$language"
-        echo
-    done <<< "$(detect_project_languages)" | sort -u | grep -v '^$'
-}
 STRICTNESS=$(config_strictness)
 STACK=$(config_stack)
 
@@ -203,7 +173,7 @@ STACK=$(config_stack)
 # printed OFF for a language whose files were being refused.
 PACK_STATUS="PACKS:error"
 _init_packs >/dev/null 2>&1 || PACK_STATUS="PACKS:error"
-DETECTED_PACKS=$(detect_project_packs 2>/dev/null | tr '\n' ' ' | sed 's/ $//')
+DETECTED_PACKS=$(lang_project_packs "$PWD" 2>/dev/null | tr '\n' ' ' | sed 's/ $//')
 MSG="Craftsman active | Stack: ${STACK}"
 [[ -n "$DETECTED_PACKS" ]] && MSG="${MSG} | Detected: ${DETECTED_PACKS// /,}"
 _metrics_status=unavailable

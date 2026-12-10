@@ -110,8 +110,8 @@ One `AskUserQuestion` call, every answer prefilled from the signals. Wording mat
 
 | Question | Prefilled from | What it decides |
 |---|---|---|
-| Existing project or a new one? | `existing_project` | how the baseline is taken, AND the strictness ceiling |
-| Prototype or heading to production? | `legacy_signal`, `has_tests` | strictness, within that ceiling |
+| Existing project or a new one? | `existing_project` | how the baseline is taken |
+| Prototype or heading to production? | `legacy_signal`, `has_tests` | strictness, through the command of Step C |
 | Solo or team? | `has_ci` | whether a CI template and a doctrine export are proposed |
 | Maximum help or maximum autonomy? | nothing, ask plainly | `guided: true` or `guided: false` |
 
@@ -126,24 +126,27 @@ Mapping, applied silently:
 
 | Answer | Effect |
 |---|---|
-| Already exists | photograph the current state as the baseline, and cap strictness at `moderate` |
+| Already exists | photograph the current state as the baseline |
 | Starting right now | baseline starts empty, zero tolerance from the first file |
-| Prototype | `strictness: moderate` |
-| Going to production, on a NEW project | `strictness: strict` |
-| Going to production, on an EXISTING one | `strictness: moderate` |
+| Prototype | the command asks first, since `moderate` is below the derived default, then writes `strictness: moderate` |
+| Going to production | no `strictness` line, the derived default (`strict` once Step D has taken the mark) |
 | Alone | no CI proposal |
 | Several | propose `craftsman-ci init` (pipeline template) and `craftsman-ci export` (shareable doctrine) |
 | Explain every blocked change | `guided: true` |
 | Just block, stay short | `guided: false` |
 
-**Question 1 outranks question 2, and this is the single most important line in
-the mapping.** It is enforced by `config_default_strictness` in
-`hooks/lib/config.sh`, not by this table: a decision that opens or closes the
-front door of the gate cannot depend on a model following prose. A codebase with three years of history is in production, so the
-truthful answer to question 2 is "going to production", and mapping that
-straight to `strict` selects the setting that refuses most of the repository on
-the first edit. Measured on a real Symfony application, 400 files sampled: 98%
-have no `declare(strict_types=1)` and 88% are not `final`.
+**Strictness is decided by a command, not by this table.** `craftsman-helper
+setup-config` (Step C) prints the file, and the default it compares against is
+`config_default_strictness` in `hooks/lib/config.sh`: a decision that opens or
+closes the front door of the gate cannot depend on a model following prose.
+An existing repository whose debt has never been measured defaults to
+`moderate`, because `strict` there refuses most of the repository on the first
+edit. Measured on a real Symfony application, 400 files sampled: 98% have no
+`declare(strict_types=1)` and 88% are not `final`. Setup does not leave the
+repository unmeasured, though: Step D takes the mark, and the mark is what
+makes `strict` survivable on an existing repository. So the command judges
+strictness as it will be once the mark is taken, and a production answer keeps
+the derived `strict`, on a new repository and an existing one alike.
 
 `moderate` relaxes design and style, never a boundary and never security:
 `LAYER*` and `SEC*` keep their declared severity under it, which is asserted in
@@ -168,8 +171,10 @@ package that took its own mark) answers for its own files.
 
 Taking the mark is also what buys `strict` back. An existing repository whose
 debt has never been measured defaults to `moderate`, where only a boundary or a
-secret blocks; once the mark is taken, the default is `strict` again, because
+secret blocks. Once the mark is taken, the default is `strict` again, because
 the debt `strict` would refuse is now recorded and reported without blocking.
+Setup writes no `strictness` line for a production answer, so nothing outranks
+that default after Step D.
 
 Naming a rule in this repository's `.craft-rules.yml` outranks the mark:
 `PHP001: block` blocks a recorded violation too, which is how a project takes
@@ -181,14 +186,24 @@ The mark is taken once. A second `craftsman-ci baseline` is refused, and a
 deliberate re-mark needs `--re-baseline --reason "..."` and says out loud which
 files written since the first mark it absorbed.
 
-Raising an existing project to `strict` is a deliberate later step, taken once
-the debt is under a baseline, and it is one line in `.craft-config.yml`.
+Lowering it is the deliberate step. A prototype answer asks for `moderate`, and
+the command prints that line only once the user has said yes to what it stops
+blocking. Going back to the derived default later is one line removed from
+`.craft-config.yml`.
 
 With `guided: true`, every quality gate block gains a plain-language paragraph explaining why the rule exists and where to read more. Turn it off later by flipping the key.
 
 ### Step C: Show the derived config before writing it
 
-Same contract as the rest of this skill: display what was inferred, wait for confirmation, then write. What is displayed and written is the project file of [The configuration file (v4)](#the-configuration-file-v4), with the stack detected as that section says and the `strictness` and `guided` the four questions produced. Then validate it and read it back as that section says.
+Same contract as the rest of this skill: display what was inferred, wait for confirmation, then write. The project file of [The configuration file (v4)](#the-configuration-file-v4) is printed by one command, run from the project root with the four answers (`{project}`: `existing` or `new`, `{stage}`: `prototype` or `production`, `{team}`: `solo` or `several`, `{guidance}`: `explain` or `short`):
+
+```bash
+bash "$(craftsman-path bin/craftsman-helper)" setup-config --project {project} --stage {stage} --team {team} --guidance {guidance}
+```
+
+When its stderr carries a line starting with `lowers strictness:`, the file would leave the gate lower than this repository gets without it. Say in plain words what the lower setting stops blocking (under `moderate`, a missing `declare(strict_types=1)`, a class that is not `final`, a setter and the other design and style rules report as warnings instead of refusing the edit, while a boundary or a secret still blocks), and ask for a yes with `AskUserQuestion`. On yes, run the same command again with `--accept-lower`. Without a yes, keep the file printed without it.
+
+Show the printed file, and after confirmation write it verbatim to `.craft-config.yml` with the `Write` tool. Never derive or edit its `strictness` line yourself. When reconfiguring, add below it the keys the old file carried, as [Full interactive walk-through](#full-interactive-walk-through) says. The file is checked after Step D, not here.
 
 ### Step D: Take the baseline
 
@@ -211,6 +226,8 @@ Then tell the user, explicitly:
 without it in git, CI and your teammates measure against a different photograph.
 ```
 
+Then validate the written file and read it back with the command of [The configuration file (v4)](#the-configuration-file-v4), now that the mark is taken: the values it prints are the ones the plugin uses from here on. Report them, not the ones you meant to write.
+
 ### Step E: `--quick` skips the questions
 
 `--quick` bypasses the four questions entirely. It keeps the observed defaults
@@ -220,7 +237,7 @@ and still runs Step D, so a quick setup ends with a valid
 Its strictness follows the same rule as the questions, and it does not need to
 be re-derived: `config_default_strictness` in `hooks/lib/config.sh` is the one
 implementation, and `config_strictness` already falls back to it. The table
-above documents what that function returns; it does not compute it.
+above documents what the command prints, it does not compute it.
 
 ---
 
@@ -242,9 +259,9 @@ guided: {guided}
 - `{stack}`: `symfony` when only `composer.json` exists, `react` when only
   `package.json` exists, `fullstack` when both do, `other` when neither does.
   One word on the same line: the resolver reads a scalar.
-- `{strictness}`: `strict`, `moderate` or `relaxed`, from the Step B mapping.
-  `--quick` omits the line, and the plugin then derives it
-  (`config_default_strictness`).
+- `{strictness}`: printed by `craftsman-helper setup-config` (Step C), which
+  omits the line unless the user agreed to lower the gate. `--quick` omits the
+  line too, and the plugin then derives it (`config_default_strictness`).
 - `{guided}`: `true` or `false` (question 4). `--quick` writes `false`.
 
 Never write `version:`, a `stack:` mapping of versions, a `packs:` mapping or
@@ -269,8 +286,11 @@ reads as intended. Before saying setup is done, run the validator (schema,
 resolver's own reader) and show the user the values the plugin will use:
 
 ```bash
-bash -c 'source "$(craftsman-path hooks/lib/config.sh)"; config_validate .craft-config.yml && echo "stack=$(config_stack) strictness=$(config_strictness)"'
+bash -c 'source "$(craftsman-path hooks/lib/config.sh)"; config_validate .craft-config.yml && echo "stack=$(config_stack) strictness=$(config_strictness) default=$(config_default_strictness)"'
 ```
+
+`strictness` is the value in force, `default` the one this repository gets with
+no `strictness` line. They differ when the file sets one.
 
 Any line it prints is a problem to fix before finishing; the healthcheck
 reports the same problems as a config error.
