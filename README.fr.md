@@ -198,6 +198,9 @@ d'architecture). Nouveau dans la méthodologie ? Le
 [guide débutant](docs/guides/beginner.md) parcourt le DDD avec des exemples
 commentés.
 
+La revue sémantique headless (`agent_hooks` : vérificateur DDD, revue finale, contexte Sentry, panel de design) est opt-in, désactivée par défaut. En 30 jours : 2 156 exécutions, 3 avec un constat (0,14 %), 14,4 s par exécution en moyenne et 8,6 h au total, 22 % du coût du benchmark de résultat (3,60 sur 16,36 USD) et aucun constat parvenu à l'agent en 70 exécutions.
+Pour l'activer : l'option de plugin `agent_hooks` (`/config`) sous Claude Code, ou `hooks: agent_hooks: true` dans `~/.claude/.craft-config.yml` sous Codex et les hôtes sans options de plugin. Détail : [Coût et confidentialité](docs/guides/how-it-works.md#cost-and-privacy).
+
 ## Support des hôtes
 
 Cinq hôtes, un seul moteur. Ce que chaque hôte charge et observe est mesuré

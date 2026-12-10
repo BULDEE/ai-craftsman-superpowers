@@ -257,6 +257,13 @@ The machine-wide keys live in `~/.claude/.craft-config.yml` and only the
 machine owner sets them: `preferred_tools` (`--global`), `trust_project_tools`,
 `hooks`, `packs: external`. A project file cannot grant them.
 
+The headless semantic review (`hooks: agent_hooks`) is opt-in: off by
+default, on only with `hooks: agent_hooks: true` in the global file, or with
+the `agent_hooks` plugin option under Claude Code (which wins when set). In 30
+days it ran 2,156 times and found something 3 times (0.14%), 14.4 s per run on
+average and 8.6 h in total, and it was 22% of the outcome benchmark's cost
+(3.60 of 16.36 USD) with no finding reaching the agent in 70 runs.
+
 **Validate, then read it back.** A file that parses is not a file the plugin
 reads as intended. Before saying setup is done, run the validator (schema,
 resolver's own reader) and show the user the values the plugin will use:

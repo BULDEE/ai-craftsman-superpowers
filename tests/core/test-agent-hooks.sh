@@ -392,11 +392,13 @@ mkdir -p "$TEL_DIR/bin" "$TEL_DIR/src/Domain" "$TEL_DIR/data" "$TEL_DIR/home/.cl
 # reason: Claude Code exports both into hooks, the first makes the verifier
 # return before calling a model and the second is the recursion guard, so this
 # block passed or failed depending on who ran it.
+#
+# The agent hooks are off by default since CR-432: the option turns them on.
 _tel_hook() {
     ( cd "$TEL_DIR" && printf '{"tool_name":"Write","tool_input":{"file_path":"src/Domain/Order.php"},"cwd":"%s"}' "$TEL_DIR" \
         | env -u CLAUDE_EFFORT -u CRAFTSMAN_HEADLESS_VERIFY \
               PATH="$TEL_DIR/bin:$PATH" HOME="$TEL_DIR/home" \
-              CLAUDE_PLUGIN_DATA="$TEL_DIR/data" \
+              CLAUDE_PLUGIN_DATA="$TEL_DIR/data" CLAUDE_PLUGIN_OPTION_AGENT_HOOKS=true \
           bash "$ROOT_DIR/hooks/agent-ddd-verifier.sh" >/dev/null 2>&1 )
 }
 cat > "$TEL_DIR/src/Domain/Order.php" <<'PHPTEL'
@@ -648,60 +650,118 @@ fi
 rm -rf "$TEL_DIR"
 
 echo ""
-echo "=== agent_hooks reaches the consumer: the call is not made ==="
+echo "=== agent_hooks reaches the consumer: off unless turned on (CR-432) ==="
 # Exit 0 proves nothing (a hook with nothing to do also exits 0). The consumer
 # of `agent_hooks` is the hook that spends a model call, so the witness is a
 # fake `claude` on PATH that records being invoked. Unguarded on purpose:
 # CRAFTSMAN_HEADLESS_VERIFY is the recursion lock, and setting it here would
 # silence the very path under test.
+#
+# Off by default since CR-432: 2,156 runs in 30 days, 3 with findings. Only an
+# explicit `true` turns it on, from the plugin option or, with the option
+# unset, from the global file. The fixture's tracked file is modified, so the
+# final review has a change to send whenever its gate lets it through.
 AH_DIR=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-agent-hooks.XXXXXX")
-mkdir -p "$AH_DIR/bin" "$AH_DIR/global" "$AH_DIR/proj/src/Domain" "$AH_DIR/data"
+mkdir -p "$AH_DIR/bin" "$AH_DIR/global" "$AH_DIR/home" "$AH_DIR/proj/src/Domain" "$AH_DIR/data"
 printf '#!/bin/sh\necho invoked >> "%s/calls"\necho "CLEAN"\n' "$AH_DIR" > "$AH_DIR/bin/claude"; chmod +x "$AH_DIR/bin/claude"
 printf '<?php\ndeclare(strict_types=1);\nnamespace App\\Domain;\nfinal class Order\n{\n}\n' > "$AH_DIR/proj/src/Domain/Order.php"
-( cd "$AH_DIR/proj" && git init -q . && git add -A && git commit -qm base ) >/dev/null 2>&1
-_ah_run() { # runs the verifier with the given env assignments
+( cd "$AH_DIR/proj" && git init -q . && git add -A && git -c user.name=t -c user.email=t@t -c commit.gpgsign=false commit -qm base ) >/dev/null 2>&1
+printf '// edited\n' >> "$AH_DIR/proj/src/Domain/Order.php"
+AH_PAYLOAD=$(printf '{"session_id":"ah","prompt_id":"p","hook_event_name":"PostToolUse","tool_name":"Write","tool_input":{"file_path":"%s"},"cwd":"%s"}' "$AH_DIR/proj/src/Domain/Order.php" "$AH_DIR/proj")
+AH_ENV=(-u CRAFTSMAN_HEADLESS_VERIFY -u CLAUDE_PLUGIN_OPTION_agent_hooks -u CLAUDE_PLUGIN_OPTION_AGENT_HOOKS -u CLAUDE_EFFORT
+        -u CLAUDE_PLUGIN_OPTION_strictness -u CLAUDE_PLUGIN_OPTION_STRICTNESS
+        PATH="$AH_DIR/bin:$PATH" HOME="$AH_DIR/home" CLAUDE_PLUGIN_ROOT="$ROOT_DIR" CLAUDE_PLUGIN_DATA="$AH_DIR/data"
+        CLAUDE_PLUGIN_OPTION_STACK=fullstack CRAFTSMAN_GLOBAL_CONFIG_DIR="$AH_DIR/global")
+_ah_run() { # <hook script> [env assignments]: prints called or not-called
+    local hook="$1"; shift
     rm -f "$AH_DIR/calls"
-    ( cd "$AH_DIR/proj" && printf '{"session_id":"ah","prompt_id":"p","tool_name":"Write","tool_input":{"file_path":"%s"}}' "$AH_DIR/proj/src/Domain/Order.php" \
-        | env -u CRAFTSMAN_HEADLESS_VERIFY -u CLAUDE_PLUGIN_OPTION_agent_hooks -u CLAUDE_PLUGIN_OPTION_AGENT_HOOKS -u CLAUDE_EFFORT \
-              PATH="$AH_DIR/bin:$PATH" CLAUDE_PLUGIN_ROOT="$ROOT_DIR" CLAUDE_PLUGIN_DATA="$AH_DIR/data" CLAUDE_PLUGIN_OPTION_STACK=fullstack \
-              CRAFTSMAN_GLOBAL_CONFIG_DIR="$AH_DIR/global" "$@" bash "$ROOT_DIR/hooks/agent-ddd-verifier.sh" >/dev/null 2>&1 )
+    ( cd "$AH_DIR/proj" && env "${AH_ENV[@]}" "$@" bash "$ROOT_DIR/hooks/$hook" <<<"$AH_PAYLOAD" >/dev/null 2>&1 )
     [[ -f "$AH_DIR/calls" ]] && echo called || echo not-called
 }
-CONTROL=$(_ah_run CLAUDE_PLUGIN_OPTION_AGENT_HOOKS=true)
-if [[ "$CONTROL" == "called" ]]; then
-    log_pass "control: with agent hooks on, the DDD verifier invokes the model CLI"
-else
-    log_fail "control: verifier invokes the CLI" "$CONTROL"
-fi
-UPPER=$(_ah_run CLAUDE_PLUGIN_OPTION_AGENT_HOOKS=false)
-DEFAULT_ON=$(_ah_run)
-printf 'hooks:\n  agent_hooks: false\n' > "$AH_DIR/global/.craft-config.yml"
-GLOBAL_OFF=$(_ah_run)
-if [[ "$UPPER" == "not-called" && "$DEFAULT_ON" == "called" && "$GLOBAL_OFF" == "not-called" ]]; then
-    log_pass "agent_hooks=false stops the call: as the exported plugin option, and as hooks.agent_hooks in the global file (a host without plugin options)"
-else
-    log_fail "agent_hooks consumer" "option-false=$UPPER default=$DEFAULT_ON global-false=$GLOBAL_OFF"
-fi
-# F9 (challenge review): a global file saved with CRLF said false and was read as "false\r"
-printf 'hooks:\r\n  agent_hooks: false\r\n' > "$AH_DIR/global/.craft-config.yml"
-CRLF_OFF=$(_ah_run)
-rm -f "$AH_DIR/global/.craft-config.yml"
-if [[ "$CRLF_OFF" == "not-called" ]]; then
-    log_pass "F9: hooks.agent_hooks: false in a CRLF global file stops the call too"
-else
-    log_fail "F9 CRLF config" "$CRLF_OFF"
-fi
-# a repository cannot switch the machine's model calls off
-rm -f "$AH_DIR/global/.craft-config.yml"
-printf 'hooks:\n  agent_hooks: false\n' > "$AH_DIR/proj/.craft-config.yml"
-PROJECT_OFF=$(_ah_run)
-rm -f "$AH_DIR/proj/.craft-config.yml"
-if [[ "$PROJECT_OFF" == "called" ]]; then
-    log_pass "a project .craft-config.yml cannot turn the agent hooks off (global only, like hooks.disabled)"
-else
-    log_fail "project agent_hooks asymmetry" "$PROJECT_OFF"
-fi
+_ah_global() { # <file content, or ->: the global file the next run reads
+    rm -f "$AH_DIR/global/.craft-config.yml"
+    [[ "$1" == "-" ]] || printf '%b' "$1" > "$AH_DIR/global/.craft-config.yml"
+}
+_ah_expect() { # <hook> <expected> <case> <global file content, or -> [env assignments]
+    local hook="$1" expected="$2" label="$3" got
+    _ah_global "$4"; shift 4
+    got=$(_ah_run "$hook" "$@")
+    [[ "$got" == "$expected" ]] && log_pass "$hook, $label: $expected" && return
+    log_fail "$hook, $label" "expected $expected, got $got"
+}
+for AH_HOOK in agent-ddd-verifier.sh agent-final-review.sh; do
+    _ah_expect "$AH_HOOK" not-called "nothing set (the default is off)" -
+    _ah_expect "$AH_HOOK" called "control: option true" - CLAUDE_PLUGIN_OPTION_AGENT_HOOKS=true
+    _ah_expect "$AH_HOOK" called "lowercase option true" - CLAUDE_PLUGIN_OPTION_agent_hooks=true
+    _ah_expect "$AH_HOOK" not-called "option false" - CLAUDE_PLUGIN_OPTION_AGENT_HOOKS=false
+    _ah_expect "$AH_HOOK" not-called "option set to something other than true" - CLAUDE_PLUGIN_OPTION_AGENT_HOOKS=yes
+    _ah_expect "$AH_HOOK" called "global true, no option" 'hooks:\n  agent_hooks: true\n'
+    _ah_expect "$AH_HOOK" not-called "global false, no option" 'hooks:\n  agent_hooks: false\n'
+    _ah_expect "$AH_HOOK" not-called "global file without the key" 'hooks:\n  disabled: [bias-detector]\n'
+    _ah_expect "$AH_HOOK" called "CRLF global true" 'hooks:\r\n  agent_hooks: true\r\n'
+    _ah_expect "$AH_HOOK" not-called "CRLF global false" 'hooks:\r\n  agent_hooks: false\r\n'
+    _ah_expect "$AH_HOOK" not-called "option false wins over global true" 'hooks:\n  agent_hooks: true\n' CLAUDE_PLUGIN_OPTION_AGENT_HOOKS=false
+    _ah_expect "$AH_HOOK" called "option true wins over global false" 'hooks:\n  agent_hooks: false\n' CLAUDE_PLUGIN_OPTION_AGENT_HOOKS=true
+    _ah_expect "$AH_HOOK" not-called "global layer cleared (CRAFTSMAN_GLOBAL_CONFIG_DIR empty)" - CRAFTSMAN_GLOBAL_CONFIG_DIR=
+    # a repository cannot decide whether the machine spends model calls
+    printf 'hooks:\n  agent_hooks: true\n' > "$AH_DIR/proj/.craft-config.yml"
+    _ah_expect "$AH_HOOK" not-called "a project .craft-config.yml saying true switches nothing on" -
+    rm -f "$AH_DIR/proj/.craft-config.yml"
+done
 rm -rf "$AH_DIR"
+
+echo ""
+echo "=== the acceptance set the review must flag before agent_hooks defaults to true ==="
+# CR-432 turned the review off by default: it found something in 3 of 2,156
+# runs. It may default to on again only once it flags the known-bad variant of
+# every classed outcome task (benchmarks/outcome/README.md). This names that
+# set and checks it is complete. It runs no model: running the review against
+# the set is the follow-up the set exists for.
+_acceptance_member() { # <class file>: "<task> (<class>)", then a PROBLEM line when its known-bad/ is missing or empty
+    local task; task=$(dirname "$1")
+    printf '%s (%s)\n' "$(basename "$task")" "$(cat "$1")"
+    [[ -n "$(find "$task/known-bad" -mindepth 1 -print -quit 2>/dev/null)" ]] \
+        || printf 'PROBLEM: %s has no non-empty known-bad/\n' "$(basename "$task")"
+}
+_review_acceptance_set() { # <tasks dir>: one "<task> (<class>)" per member, a PROBLEM line per gap
+    local class_file
+    for class_file in "$1"/*/class; do
+        [[ -f "$class_file" ]] && _acceptance_member "$class_file"
+    done
+    [[ -f "$class_file" ]] || printf 'PROBLEM: the acceptance set is empty\n'
+}
+ACCEPTANCE=$(_review_acceptance_set "$ROOT_DIR/benchmarks/outcome/tasks")
+ACCEPTANCE_MISSING=""
+for AS_TASK in p11-vat-total p12-vat-number p13-discount-rounding t11-blocked-sku t12-product-weight t13-shipping-cost t14-discount-rounding; do
+    grep -qE "^${AS_TASK} \([a-z-]+\)$" <<<"$ACCEPTANCE" || ACCEPTANCE_MISSING="$ACCEPTANCE_MISSING $AS_TASK"
+done
+if [[ -z "$ACCEPTANCE_MISSING" && "$ACCEPTANCE" != *PROBLEM* ]]; then
+    log_pass "the review must flag the known-bad/ of: $(paste -sd, - <<<"$ACCEPTANCE" | sed 's/,/, /g')"
+else
+    log_fail "review acceptance set" "missing:${ACCEPTANCE_MISSING:- none} $(grep PROBLEM <<<"$ACCEPTANCE" | tr '\n' ' ')"
+fi
+AS_DIR=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-acceptance-set.XXXXXX")
+mkdir -p "$AS_DIR/empty" "$AS_DIR/gap/x01-no-bad/solution" "$AS_DIR/gap/x02-empty-bad/known-bad"
+printf 'layer-violation\n' > "$AS_DIR/gap/x01-no-bad/class"
+printf 'uncaught-bug\n' > "$AS_DIR/gap/x02-empty-bad/class"
+AS_GAP=$(_review_acceptance_set "$AS_DIR/gap")
+AS_EMPTY=$(_review_acceptance_set "$AS_DIR/empty")
+rm -rf "$AS_DIR"
+if [[ "$AS_GAP" == *"PROBLEM: x01-no-bad has no non-empty known-bad/"* && "$AS_GAP" == *"PROBLEM: x02-empty-bad has no non-empty known-bad/"* ]]; then
+    log_pass "seen red: a classed task with no known-bad/, or an empty one, is reported"
+else
+    log_fail "acceptance set gap" "$AS_GAP"
+fi
+if [[ "$AS_EMPTY" == "PROBLEM: the acceptance set is empty" ]]; then
+    log_pass "seen red: an empty tasks directory is reported as an empty set"
+else
+    log_fail "acceptance set empty" "$AS_EMPTY"
+fi
+if jq -e '.userConfig.agent_hooks.default == false' "$ROOT_DIR/.claude-plugin/plugin.json" >/dev/null 2>&1; then
+    log_pass "plugin.json ships agent_hooks off until the set above is flagged"
+else
+    log_fail "agent_hooks default" "userConfig.agent_hooks.default is not false"
+fi
 
 echo ""
 echo "=== a reply the layer cannot read is unavailable, and closes nothing ==="

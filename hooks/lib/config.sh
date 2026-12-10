@@ -57,21 +57,21 @@ config_global_file() {
     [[ -n "$dir" ]] && printf '%s/.craft-config.yml' "$dir"
 }
 
-# Are the four agent hooks (headless model calls) on? The plugin option is one
-# way to say no, and the only way a test exercised; a host without plugin
-# options (Codex, tests/fixtures/hosts/PROVENANCE.md) had none, so the machine
-# owner can also say `hooks: agent_hooks: false` in the global file. Global
-# only, like `hooks: disabled`: a repository may not decide whether the
-# machine spends model calls.
+# Are the four agent hooks (headless model calls) on? Off unless something
+# says `true` (CR-432): in 30 days the review ran 2,156 times, found something
+# 3 times and spent 8.6 hours, so it is opt-in until it flags the acceptance
+# set (tests/core/test-agent-hooks.sh). A set plugin option decides alone: on
+# only when it is `true`. With none (Codex and other hosts without plugin
+# options, tests/fixtures/hosts/PROVENANCE.md), `hooks: agent_hooks` in the
+# global file switches it both ways. Global only, like `hooks: disabled`: a
+# repository may not decide whether the machine spends model calls.
 config_agent_hooks_enabled() {
     local option="${CLAUDE_PLUGIN_OPTION_AGENT_HOOKS:-${CLAUDE_PLUGIN_OPTION_agent_hooks:-}}"
-    [[ "$option" == "false" ]] && return 1
-    [[ -n "$option" ]] && return 0
-    local file value
+    [[ -n "$option" ]] && { [[ "$option" == "true" ]]; return; }
+    local file
     file=$(config_global_file)
-    [[ -n "$file" && -f "$file" ]] || return 0
-    value=$(_config_parse_nested_yml_value "hooks" "agent_hooks" "$file")
-    [[ "$value" != "false" ]]
+    [[ -n "$file" && -f "$file" ]] || return 1
+    [[ "$(_config_parse_nested_yml_value "hooks" "agent_hooks" "$file")" == "true" ]]
 }
 
 _config_resolve() {

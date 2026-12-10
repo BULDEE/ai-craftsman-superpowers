@@ -390,7 +390,7 @@ If team cost is too high:
 
 4. **Optimize teams**:
    - Start with 2-3 agents (not 5)
-   - Disable hooks if not needed: `agent_hooks: false` in config
+   - Leave the headless review off unless you need it: `agent_hooks` is off by default
    - Use sequential for dependent tasks in team workflow
 
 ---

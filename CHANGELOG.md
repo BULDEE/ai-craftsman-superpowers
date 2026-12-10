@@ -23,6 +23,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   session-start text switched off drops the craftsman arm to 2 of 10: on this
   task the effect comes from that text, not from the write gate. One task,
   one language (CR-441).
+- The headless semantic review (`agent_hooks`: DDD verifier, final review,
+  Sentry context, design panel) is opt-in, off by default. In 30 days it ran
+  2,156 times and found something 3 times (0.14%), 14.4 s per run on average
+  and 8.6 h in total. It was 22% of the outcome benchmark's cost (3.60 of
+  16.36 USD), and no finding reached the agent in 70 runs. Only an explicit
+  `true` turns it on: the `agent_hooks` plugin option under Claude Code, or
+  `hooks: agent_hooks: true` in `~/.claude/.craft-config.yml` where there is
+  no plugin option (Codex). The schema now accepts that key.
+  `/craftsman:design` says when the panel is skipped and how to turn it on.
+  `tests/core/test-agent-hooks.sh` names the acceptance set the review must
+  flag before it may default to on again: the `known-bad/` variants of the
+  seven classed outcome tasks (CR-432, #261).
 
 ## [4.28.2] - 2026-12-10
 

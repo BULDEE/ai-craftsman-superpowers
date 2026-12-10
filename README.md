@@ -189,6 +189,16 @@ Want only one step of the cycle? `/craftsman:design` (DDD modeling),
 [Beginner Guide](docs/guides/beginner.md) walks through DDD with worked
 examples.
 
+The headless semantic review (`agent_hooks`: DDD verifier, final review,
+Sentry context, design panel) is opt-in, off by default. In 30 days it ran
+2,156 times and found something 3 times (0.14%), 14.4 s per run on average and
+8.6 h in total, and it was 22% of the outcome benchmark's cost (3.60 of 16.36
+USD) with no finding reaching the agent in 70 runs. Turn it on with the
+`agent_hooks` plugin option (`/config`) under Claude Code, or with
+`hooks: agent_hooks: true` in `~/.claude/.craft-config.yml` on Codex and the
+hosts without plugin options. Detail:
+[Cost and Privacy](docs/guides/how-it-works.md#cost-and-privacy).
+
 ## Host support
 
 Five hosts, one engine. What each host loads and observes is measured on the

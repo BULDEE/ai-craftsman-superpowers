@@ -80,7 +80,7 @@ DESIGN_TMP=$(mktemp /tmp/craftsman-design-XXXX.md)
 bash "$(craftsman-path hooks/design-panel.sh)" "$DESIGN_TMP"
 ```
 
-Three contradictors attack the design (YAGNI, invariants/boundaries, feasibility). If the panel is unavailable (agent hooks disabled), fall back to self-challenging with the same three lenses:
+Three contradictors attack the design (YAGNI, invariants/boundaries, feasibility). The panel runs only when agent hooks are on, and they are off by default. When the panel prints a line starting with `panel skipped:`, relay that line to the user word for word, then self-challenge with the same three lenses. Never skip the panel without telling the user:
 
 - **YAGNI**: unnecessary abstraction, speculative generality, simpler alternatives dismissed without reason. Is this really an **Entity** or would a **Value Object** suffice?
 - **Invariants/boundaries**: invariants that cannot be protected, aggregate boundaries forcing multi-aggregate transactions, missing value objects, anemic entities. Is this the right **aggregate boundary**? Am I missing a **domain concept**?

@@ -65,6 +65,10 @@
           "type": "array",
           "items": { "type": "string" },
           "description": "Hook ids to disable, e.g. [bias-detector, agent-sentry-context]. Inline YAML list form."
+        },
+        "agent_hooks": {
+          "type": "boolean",
+          "description": "Turns the headless semantic review (agent hooks) on with true. Off by default. Read from the global ~/.claude/.craft-config.yml only, and only when the agent_hooks plugin option is unset (Codex and hosts without plugin options)."
         }
       },
       "additionalProperties": false

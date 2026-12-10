@@ -70,7 +70,8 @@ whose names start with `agent-` are shell scripts that shell out to a headless
 - ✅ Only output to stdout/stderr (structured JSON)
 - ✅ Persistent writes go to local SQLite and JSON state under
   `${CLAUDE_PLUGIN_DATA}`, plus two bridge files under `~/.claude`
-- ✅ Model-based verification is off with `agent_hooks: false`, and every
+- ✅ Model-based verification is off by default and runs only with
+  `agent_hooks: true` (opt-in since CR-432), and every
   call site is guarded by `CRAFTSMAN_HEADLESS_VERIFY` so a verification
   subprocess cannot spawn another
 - ❌ Do NOT write to your source tree, and do NOT approve or rewrite a tool
@@ -171,10 +172,10 @@ indexed or cached, and no model is downloaded.
 |---------|---------|-------------|-----------|
 | Regex hooks (Level 1) | On | None | Nothing. Fully offline |
 | Static analysis (Levels 2 and 3) | Off until `trust_project_tools: true` | None | Nothing. Runs the project's own analysers locally |
-| Headless Haiku verification | On (`agent_hooks: true`) | Anthropic API, through a `claude -p` subprocess | The content under review. Disable with `agent_hooks: false` |
-| Sentry context hook | Off (needs `sentry_org`/`sentry_project`) | Sentry API (via MCP, read-only) | File paths, to look up matching errors |
+| Headless Haiku verification | Off (opt-in with `agent_hooks: true`) | Anthropic API, through a `claude -p` subprocess | The content under review. Only once you turn it on |
+| Sentry context hook | Off (needs `agent_hooks: true` and `sentry_org`/`sentry_project`) | Sentry API (via MCP, read-only) | File paths, to look up matching errors |
 
-With `agent_hooks: false` and no Sentry config, the plugin runs fully offline.
+By default (`agent_hooks` off, no Sentry config), the plugin runs fully offline.
 The plugin declares no MCP server of its own: `mcpServers` is absent from
 `plugin.json`. The Sentry channel uses a server you configure yourself.
 
