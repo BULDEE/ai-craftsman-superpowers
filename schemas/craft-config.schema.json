@@ -59,6 +59,29 @@
         "items": { "type": "string" }
       }
     },
+    "profile": {
+      "type": "object",
+      "description": "The bias categories the bias detector checks. Read from the global ~/.claude/.craft-config.yml only, never a project file. Without a `biases` key every category is checked. The domain-modeling workflow check is never filtered.",
+      "$comment": "global config only",
+      "properties": {
+        "biases": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": ["acceleration", "scope_creep", "over_optimization"]
+          },
+          "description": "The categories to check, block sequence or inline list. An id the detector does not know is ignored."
+        },
+        "name": {
+          "type": "string",
+          "description": "Written by earlier setups. Kept, read by nothing."
+        },
+        "disc_type": {
+          "type": "string",
+          "description": "Written by earlier setups. Kept, read by nothing."
+        }
+      }
+    },
     "hooks": {
       "type": "object",
       "properties": {

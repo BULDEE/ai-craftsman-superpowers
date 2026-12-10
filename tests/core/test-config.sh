@@ -465,6 +465,88 @@ fi
 
 rm -rf "$PREF_HOME" "$PREF_PROJECT"
 
+# --- profile: biases, the categories the bias detector checks (CR-447) --------
+#
+# Global file only: a cloned repository may not decide which warnings its
+# developer sees.
+BIAS_HOME=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-biases.XXXXXX")
+BIAS_PROJECT=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-biases-project.XXXXXX")
+mkdir -p "$BIAS_HOME/.claude"
+
+_biases_read() { # what config_profile_biases prints, then its status, from the project directory
+    (cd "$BIAS_PROJECT" && HOME="$BIAS_HOME" env -u CRAFTSMAN_GLOBAL_CONFIG_DIR \
+        bash -c "source '$ROOT_DIR/hooks/lib/config.sh'; config_profile_biases; echo \"rc=\$?\"")
+}
+
+printf 'profile:\n  name: "A"\n  disc_type: "DI"\n  biases:\n    - acceleration\n    - "scope_creep" # mine\nhooks:\n  disabled: []\n' \
+    > "$BIAS_HOME/.claude/.craft-config.yml"
+got=$(_biases_read)
+if [[ "$got" == $'acceleration\nscope_creep\nrc=0' ]]; then
+    log_pass "profile biases: a block sequence, one id per line, quotes and comment removed"
+else
+    log_fail "profile biases: a block sequence" "got '$got'"
+fi
+
+printf "profile:\r\n  biases: ['acceleration', over_optimization]\r\n" > "$BIAS_HOME/.claude/.craft-config.yml"
+got=$(_biases_read)
+if [[ "$got" == $'acceleration\nover_optimization\nrc=0' ]]; then
+    log_pass "profile biases: an inline list with CRLF line ends"
+else
+    log_fail "profile biases: an inline list with CRLF" "got '$(printf '%s' "$got" | od -c | head -3)'"
+fi
+
+printf 'profile:\n  biases: []\n' > "$BIAS_HOME/.claude/.craft-config.yml"
+got=$(_biases_read)
+if [[ "$got" == "rc=0" ]]; then
+    log_pass "profile biases: an empty list prints nothing and still answers found"
+else
+    log_fail "profile biases: an empty list answers found" "got '$got'"
+fi
+
+printf 'profile:\n  name: "A"\n  disc_type: "DI"\n' > "$BIAS_HOME/.claude/.craft-config.yml"
+got=$(_biases_read)
+if [[ "$got" == "rc=1" ]]; then
+    log_pass "profile biases: a profile block without biases answers not found"
+else
+    log_fail "profile biases: no biases key answers not found" "got '$got'"
+fi
+
+rm -f "$BIAS_HOME/.claude/.craft-config.yml"
+printf 'profile:\n  biases:\n    - acceleration\n' > "$BIAS_PROJECT/.craft-config.yml"
+got=$(_biases_read)
+if [[ "$got" == "rc=1" ]]; then
+    log_pass "profile biases: a project file alone is never read"
+else
+    log_fail "profile biases: a project file alone is never read" "got '$got'"
+fi
+
+printf 'profile:\n  biases:\n    - acceleration\n' > "$BIAS_HOME/.claude/.craft-config.yml"
+got=$(cd "$BIAS_PROJECT" && HOME="$BIAS_HOME" CRAFTSMAN_GLOBAL_CONFIG_DIR='' \
+    bash -c "source '$ROOT_DIR/hooks/lib/config.sh'; config_profile_biases; echo \"rc=\$?\"")
+if [[ "$got" == "rc=1" ]]; then
+    log_pass "profile biases: a cleared global layer reads nothing"
+else
+    log_fail "profile biases: a cleared global layer reads nothing" "got '$got'"
+fi
+
+printf 'v: 4\nprofile:\n  name: "A"\n  disc_type: "DI"\n  biases:\n    - acceleration\n    - scope_creep\n    - over_optimization\n    - dispersion\n' \
+    > "$BIAS_HOME/.claude/.craft-config.yml"
+got=$(bash -c "source '$ROOT_DIR/hooks/lib/config.sh'; config_validate '$BIAS_HOME/.claude/.craft-config.yml'; echo \"rc=\$?\"")
+if [[ "$got" == "rc=0" ]]; then
+    log_pass "profile biases: config_validate accepts an existing block, name, disc_type and dispersion kept"
+else
+    log_fail "profile biases: config_validate accepts the legacy block" "got '$got'"
+fi
+
+if jq -e '.properties.profile.properties.biases.items.enum == ["acceleration","scope_creep","over_optimization"] and .properties.profile["$comment"] == "global config only"' \
+    "$ROOT_DIR/schemas/craft-config.schema.json" >/dev/null 2>&1; then
+    log_pass "profile biases: the schema declares the three ids, global config only"
+else
+    log_fail "profile biases: the schema declares profile" "schemas/craft-config.schema.json"
+fi
+
+rm -rf "$BIAS_HOME" "$BIAS_PROJECT"
+
 rm -rf "$TEST_DIR"
 
 test_summary

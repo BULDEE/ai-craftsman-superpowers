@@ -444,6 +444,53 @@ config_preferred_tool_keys() { # the keys of preferred_tools, one per line
     _config_preferred_tools_block keys "" "$file"
 }
 
+# The bias categories the detector checks, from `profile: biases`, one id per
+# line in file order. Returns 0 when the key is there, even with no item, and 1
+# otherwise: no key means every category runs (CR-447).
+#
+# SECURITY (same asymmetry as hooks.disabled above): a cloned repository may not
+# decide which warnings its developer sees. Only the machine owner selects the
+# biases, in the global file.
+#
+# Not _config_parse_nested_inline_list: it reads the inline form only, and
+# setup writes a block sequence.
+config_profile_biases() {
+    local file
+    file=$(config_global_file)
+    [[ -n "$file" && -f "$file" ]] || return 1
+    _config_profile_biases_block "$file"
+}
+
+# _config_profile_biases_block <file>: the items of `profile:` > `biases:`,
+# block sequence or inline list, CRLF, a trailing comment and quotes removed.
+# Exits 1 when the section holds no `biases:` key.
+_config_profile_biases_block() {
+    awk '
+        function print_bias(item) {
+            gsub(/["'"'"']/, "", item); gsub(/^[[:space:]]+|[[:space:]]+$/, "", item)
+            if (item != "") print item
+        }
+        { sub(/\r$/, "") }
+        /^profile:/ { in_section = 1; next }
+        /^[a-zA-Z]/ { in_section = 0; in_list = 0 }
+        in_list && /^[[:space:]]*-/ {
+            value = $0; sub(/^[[:space:]]*-/, "", value); sub(/(^|[[:space:]])#.*$/, "", value)
+            print_bias(value); next
+        }
+        in_list && /^[[:space:]]*(#.*)?$/ { next }
+        { in_list = 0 }
+        in_section && /^[[:space:]]+biases:/ {
+            found = 1
+            value = $0; sub(/^[^:]*:/, "", value); sub(/(^|[[:space:]])#.*$/, "", value)
+            if (value ~ /^[[:space:]]*$/) { in_list = 1; next }
+            gsub(/[\[\]]/, "", value)
+            count = split(value, items, ",")
+            for (i = 1; i <= count; i++) print_bias(items[i])
+        }
+        END { exit !found }
+    ' "$1" 2>/dev/null
+}
+
 # _config_preferred_tools_block <keys|tools> <key> <file>: the inline lists of
 # the `preferred_tools:` section, CRLF, a trailing comment, brackets and quotes
 # removed, each item trimmed.

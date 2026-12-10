@@ -17,6 +17,13 @@ FIXTURES_DIR="$ROOT_DIR/tests/fixtures/bias"
 
 source "$SCRIPT_DIR/../lib/test-helpers.sh"
 
+# The global file can carry a `profile: biases` block that filters categories
+# (CR-447). The data-driven cases below assume every category runs, so they
+# read an empty global layer, never the developer's real file.
+EMPTY_GLOBAL_DIR="$CLAUDE_PLUGIN_DATA/empty-global"
+mkdir -p "$EMPTY_GLOBAL_DIR"
+export CRAFTSMAN_GLOBAL_CONFIG_DIR="$EMPTY_GLOBAL_DIR"
+
 run_bias() {
     local prompt="$1"
     local output
@@ -204,6 +211,102 @@ if [[ "$exit_code" == "0" ]] && echo "$output" | grep -q "Bias signal (domain_mo
     log_pass "signal domain_modeling emits note when design_used flag is absent"
 else
     log_fail "signal domain_modeling should note without design session" "exit=$exit_code output=$output"
+fi
+
+# =============================================================================
+# Profile filter (CR-447): `profile: biases` in the global file selects the
+# categories. Each silent case has its listed twin, so the filter is seen
+# both ways.
+# =============================================================================
+echo ""
+echo "--- Profile filter ---"
+
+PROFILE_DIR="$CLAUDE_PLUGIN_DATA/profile-global"
+mkdir -p "$PROFILE_DIR"
+
+run_bias_profile() { # <global file content> <prompt>: exit|stdout, stderr in $PROFILE_DIR/stderr
+    local output
+    printf '%b' "$1" > "$PROFILE_DIR/.craft-config.yml"
+    output=$(echo "{\"prompt\":\"$2\"}" \
+        | CRAFTSMAN_GLOBAL_CONFIG_DIR="$PROFILE_DIR" CRAFTSMAN_BIAS_PATTERNS_DIR="$SIGNAL_DIR" \
+            bash "$ROOT_DIR/hooks/bias-detector.sh" 2>"$PROFILE_DIR/stderr")
+    echo "$?|$output"
+}
+
+result=$(run_bias_profile 'profile:\n  biases:\n    - scope_creep\n' "just do it")
+exit_code="${result%%|*}"; output="${result#*|}"
+if [[ "$exit_code" == "0" && -z "$output" ]]; then
+    log_pass "profile filter: a curated bias left out of the list is silent"
+else
+    log_fail "profile filter: deselected curated bias should be silent" "exit=$exit_code output=$output"
+fi
+
+result=$(run_bias_profile 'profile:\n  biases:\n    - scope_creep\n    - acceleration\n' "just do it")
+exit_code="${result%%|*}"; output="${result#*|}"
+if [[ "$exit_code" == "0" ]] && echo "$output" | jq -e '.systemMessage | test("Acceleration")' >/dev/null 2>&1; then
+    log_pass "profile filter: the curated warning comes back once the bias is listed"
+else
+    log_fail "profile filter: listed curated bias should warn" "exit=$exit_code output=$output"
+fi
+
+result=$(run_bias_profile 'profile:\n  biases:\n    - scope_creep\n' "please xx-hurry with this task")
+exit_code="${result%%|*}"; output="${result#*|}"
+if [[ "$exit_code" == "0" ]] && ! echo "$output" | grep -q 'Bias signal (acceleration'; then
+    log_pass "profile filter: a signal bias left out of the list adds no note"
+else
+    log_fail "profile filter: deselected signal bias should add no note" "exit=$exit_code output=$output"
+fi
+
+result=$(run_bias_profile 'profile:\n  biases:\n    - acceleration\n' "please xx-hurry with this task")
+exit_code="${result%%|*}"; output="${result#*|}"
+if [[ "$exit_code" == "0" ]] && echo "$output" | grep -q 'Bias signal (acceleration): lexeme "xx-hurry"'; then
+    log_pass "profile filter: the signal note comes back once the bias is listed"
+else
+    log_fail "profile filter: listed signal bias should add its note" "exit=$exit_code output=$output"
+fi
+
+PROFILE_PROJECT="$CLAUDE_PLUGIN_DATA/profile-project"
+mkdir -p "$PROFILE_PROJECT"
+printf 'profile:\n  biases: [scope_creep]\n' > "$PROFILE_PROJECT/.craft-config.yml"
+output=$(cd "$PROFILE_PROJECT" && echo '{"prompt":"just do it"}' \
+    | CRAFTSMAN_GLOBAL_CONFIG_DIR="$EMPTY_GLOBAL_DIR" CRAFTSMAN_BIAS_PATTERNS_DIR="$SIGNAL_DIR" \
+        bash "$ROOT_DIR/hooks/bias-detector.sh" 2>/dev/null)
+if echo "$output" | jq -e '.systemMessage | test("Acceleration")' >/dev/null 2>&1; then
+    log_pass "profile filter: a project file cannot deselect a bias"
+else
+    log_fail "profile filter: the project file must change nothing" "output=$output"
+fi
+
+result=$(run_bias_profile 'hooks:\n  disabled: []\n' "just do it")
+exit_code="${result%%|*}"; output="${result#*|}"
+if [[ "$exit_code" == "0" ]] && echo "$output" | jq -e '.systemMessage | test("Acceleration")' >/dev/null 2>&1; then
+    log_pass "profile filter: a global file without a profile block keeps every category"
+else
+    log_fail "profile filter: no profile block keeps every category" "exit=$exit_code output=$output"
+fi
+
+result=$(run_bias_profile 'profile:\n  biases:\n    - acceleration\n' "we should xx-entity here")
+exit_code="${result%%|*}"; output="${result#*|}"
+if [[ "$exit_code" == "0" ]] && echo "$output" | grep -q 'Bias signal (domain_modeling)'; then
+    log_pass "profile filter: the domain-modeling check is never filtered"
+else
+    log_fail "profile filter: domain modeling must not be filtered" "exit=$exit_code output=$output"
+fi
+
+result=$(run_bias_profile 'profile:\n  biases: [scope_creep]\n' "just do it")
+exit_code="${result%%|*}"; output="${result#*|}"
+if [[ "$exit_code" == "0" && -z "$output" ]]; then
+    log_pass "profile filter: the inline list form filters too"
+else
+    log_fail "profile filter: inline list should filter" "exit=$exit_code output=$output"
+fi
+
+result=$(run_bias_profile 'profile:\n  biases:\n    - dispersion\n' "just do it")
+exit_code="${result%%|*}"; output="${result#*|}"
+if [[ "$exit_code" == "0" && -z "$output" && ! -s "$PROFILE_DIR/stderr" ]]; then
+    log_pass "profile filter: an id the detector does not know is ignored, never an error"
+else
+    log_fail "profile filter: unknown id should be ignored quietly" "exit=$exit_code output=$output stderr=$(cat "$PROFILE_DIR/stderr")"
 fi
 
 # =============================================================================
