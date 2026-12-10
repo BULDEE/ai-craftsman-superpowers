@@ -52,7 +52,8 @@
     },
     "preferred_tools": {
       "type": "object",
-      "description": "Workshop profile: quality tools this developer prefers per stack. Proposals for project init; nothing is ever installed (ADR-0019).",
+      "description": "Workshop profile: quality tools this developer prefers per stack, `security` for the security rows of any stack. Inline YAML list form. Global config only. Project setup offers each one a repository does not declare yet; nothing is ever installed (ADR-0019).",
+      "$comment": "global config only",
       "additionalProperties": {
         "type": "array",
         "items": { "type": "string" }

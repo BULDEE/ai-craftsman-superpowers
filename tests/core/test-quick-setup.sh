@@ -106,9 +106,73 @@ grep -q -- "--global" "$SETUP_CMD" \
     && log_pass "setup documents --global workshop profile" \
     || log_fail "--global" "missing"
 
-grep -q "preferred_tools:" "$SETUP_CMD" \
-    && log_pass "workshop profile records preferred_tools" \
-    || log_fail "preferred_tools key" "missing"
+# --- The workshop profile reaches project setup (CR-444) ---
+# `preferred_tools` was recorded by --global and read by nothing: this block
+# used to grep the skill for the key. The command is read from the skill and
+# run from a PHP repository that does not declare PHPStan, with the profile in
+# a fixture HOME; the verdict is what it prints.
+PREF_HOME=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-pref-home.XXXXXX")
+PREF_REPO=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-pref-repo.XXXXXX")
+mkdir -p "$PREF_HOME/.claude"
+printf '{ "require": { "symfony/console": "^7.0" } }\n' > "$PREF_REPO/composer.json"
+
+prefs_global() { # <yaml>: the fixture's global file
+    printf '%s\n' "$1" > "$PREF_HOME/.claude/.craft-config.yml"
+}
+
+prefs_run() { # <command line>: run from the fixture repository, the profile global
+    (cd "$PREF_REPO" && HOME="$PREF_HOME" PATH="$ROOT_DIR/bin:$PATH" \
+        env -u CRAFTSMAN_GLOBAL_CONFIG_DIR bash -c "$1" 2>&1)
+}
+
+PREF_COMMAND=$(grep -F 'craftsman-helper)" preferred-tools' "$SETUP_CMD" | grep -v -- '--check' | head -1)
+prefs_global $'preferred_tools:\n  php: ["PHPStan"]'
+PREF_OUTPUT=$(prefs_run "$PREF_COMMAND")
+if [[ -n "$PREF_COMMAND" ]] && grep -qF 'php: PHPStan -> https://github.com/phpstan/phpstan' <<< "$PREF_OUTPUT"; then
+    log_pass "the documented preferred-tools step offers PHPStan with its install page"
+else
+    log_fail "preferred-tools step" "command '$PREF_COMMAND' printed: $PREF_OUTPUT"
+fi
+
+HELPER="bash '$ROOT_DIR/bin/craftsman-helper'"
+printf '{ "require-dev": { "phpstan/phpstan": "^1.0" } }\n' > "$PREF_REPO/composer.json"
+PREF_OUTPUT=$(prefs_run "$HELPER preferred-tools")
+if ! grep -q PHPStan <<< "$PREF_OUTPUT"; then
+    log_pass "a tool the repository already declares is not offered"
+else
+    log_fail "declared tool offered" "$PREF_OUTPUT"
+fi
+
+prefs_global $'preferred_tools:\n  security: ["Gitleaks"]'
+PREF_OUTPUT=$(prefs_run "$HELPER preferred-tools")
+if [[ "$PREF_OUTPUT" == 'php: gitleaks -> https://github.com/gitleaks/gitleaks' ]]; then
+    log_pass "a security preference is offered under the language present, with the catalog's label"
+else
+    log_fail "security preference" "$PREF_OUTPUT"
+fi
+
+prefs_global $'preferred_tools:\n  dart: ["dart analyze"]\n  php: ["Deptrac", "PHPStan"]\n  security: ["Snyk", "gitleaks"]'
+PREF_OUTPUT=$(prefs_run "$HELPER preferred-tools --check")
+PREF_STATUS=$?
+if [[ "$PREF_STATUS" -eq 0 && "$(grep -c . <<< "$PREF_OUTPUT")" -eq 3 ]] \
+    && grep -q '^dart: no loaded pack' <<< "$PREF_OUTPUT" \
+    && grep -q '^php: Deptrac is not in the php catalog' <<< "$PREF_OUTPUT" \
+    && grep -q "^security: Snyk is not in any pack's security_tooling" <<< "$PREF_OUTPUT"; then
+    log_pass "--check names the three entries nothing will act on, and exits 0"
+else
+    log_fail "--check" "exit $PREF_STATUS: $PREF_OUTPUT"
+fi
+
+PREF_EXAMPLE=$(awk '/^```yaml/{code=1;next} code && /^```/{if (seen) exit; code=0; next}
+                    code && /^preferred_tools:/{seen=1} code && seen' "$SETUP_CMD")
+prefs_global "$PREF_EXAMPLE"
+PREF_OUTPUT=$(prefs_run "$HELPER preferred-tools --check")
+if [[ -n "$PREF_EXAMPLE" && -z "$PREF_OUTPUT" ]]; then
+    log_pass "the documented preferred_tools example names only what the catalog knows"
+else
+    log_fail "preferred_tools example" "example '$PREF_EXAMPLE' checked as: $PREF_OUTPUT"
+fi
+rm -rf "$PREF_HOME" "$PREF_REPO"
 
 SITU_COUNT=0
 grep -qc "AskUserQuestion" "$SETUP_CMD" >/dev/null && \

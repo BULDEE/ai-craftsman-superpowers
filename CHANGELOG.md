@@ -26,6 +26,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   at the end of the `Bash|run_terminal_command` group, a new position:
   Codex users approve `pre_tool_use:1:2` in `/hooks`. No existing handler
   moves.
+- The workshop profile reaches project setup (CR-444, #273). `/craftsman:setup
+  --global` recorded `preferred_tools` and nothing read it. `config.sh` gains
+  `config_preferred_tools` and `config_preferred_tool_keys`, which read the
+  global file only: a project file could otherwise put install pages of its
+  choosing in front of the developer. `tooling_detect.py --catalog` prints
+  every loaded pack's suggestion catalog whatever the directory, and
+  `--global` asks from it. A new `craftsman-helper preferred-tools` names, for
+  the repository it runs in, each preferred tool the project does not declare
+  yet, with the install page the pack gives, and the default flow and
+  `--quick` both run it. `--check` names every entry nothing will act on (a
+  stack no pack declares, a tool absent from the catalog), and the documented
+  example now passes it silently. Nothing is installed (ADR-0019).
 
 ### Changed
 - The outcome benchmark records the paired run of the fixed `p12-vat-number`

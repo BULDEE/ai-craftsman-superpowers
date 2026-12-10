@@ -68,21 +68,29 @@ Two questions, no more:
 2. **Which quality tools do you like in each stack?** Propose the community standards from the tooling detector catalog:
 
    ```bash
-   python3 "$(craftsman-path hooks/lib/tooling_detect.py)" . --json
+   python3 "$(craftsman-path hooks/lib/tooling_detect.py)" --catalog
    ```
 
-   The detector reports both what is declared here and what it suggests per stack (linters, architecture checkers, test runners, and the security section: secret scanners, dependency audit). For the workshop profile only the suggestion catalog matters, not this repository.
+   It prints the suggestion catalog of every loaded pack, whatever directory it runs in: the tools each stack suggests with their install page, and the security rows (secret scanners, dependency audit). The workshop profile is not about this repository, so nothing here is read from it.
 
-Record the answers under a `preferred_tools:` key:
+Record the answers under a `preferred_tools:` key, one inline list per stack, and `security:` for the security rows of any stack:
 
 ```yaml
 preferred_tools:
-  php: ["PHPStan", "Deptrac", "PHPUnit"]
-  javascript: ["ESLint", "Vitest"]
-  security: ["Gitleaks"]
+  php: ["PHPStan", "PhpMetrics"]
+  javascript: ["ESLint"]
+  security: ["gitleaks"]
 ```
 
-**Nothing is ever installed (ADR-0019).** A preference is a proposal that project init will offer later. Say this out loud when you write the profile so nobody expects a `composer require` or an `npm install` to have run.
+Then check what was written:
+
+```bash
+bash "$(craftsman-path bin/craftsman-helper)" preferred-tools --check
+```
+
+Each line it prints is an entry nothing will act on: a stack no loaded pack declares, or a tool absent from the catalog. Relay every line to the user. The entry stays recorded, the check informs and refuses nothing.
+
+**Nothing is ever installed (ADR-0019).** A preference is a proposal that project setup offers later, when a repository of that stack does not declare the tool yet. Say this out loud when you write the profile so nobody expects a `composer require` or an `npm install` to have run.
 
 ---
 
@@ -205,6 +213,14 @@ When its stderr carries a line starting with `lowers strictness:`, the file woul
 
 Show the printed file, and after confirmation write it verbatim to `.craft-config.yml` with the `Write` tool. Never derive or edit its `strictness` line yourself. When reconfiguring, add below it the keys the old file carried, as [Full interactive walk-through](#full-interactive-walk-through) says. The file is checked after Step D, not here.
 
+Then offer the workshop profile (`--global`) to this repository, from the project root:
+
+```bash
+bash "$(craftsman-path bin/craftsman-helper)" preferred-tools
+```
+
+Each line it prints, `<language>: <tool> -> <install page>`, is a tool the developer prefers and this repository does not declare yet. Show each one as a proposal, and repeat that nothing is installed (ADR-0019): adding it is the user's call, in their own dependency manifest. It prints nothing when there is no profile or nothing to offer, and then say nothing about it.
+
 ### Step D: Take the baseline
 
 The baseline is the photograph of the code as it is today. It is what lets the plugin demand better without punishing anyone for debt they inherited.
@@ -326,9 +342,17 @@ When `$ARGUMENTS` contains `--quick`, skip ALL interactive questions and auto-ge
 
 5. **Validate and read back** with the command of [The configuration file (v4)](#the-configuration-file-v4). Report its values, not the ones you meant to write.
 
-6. **Biases** stay all enabled, by id: `acceleration`, `scope_creep`, `over_optimization`, `dispersion`.
+6. **Offer the preferred tools** of the workshop profile, from the project root:
 
-7. **Display summary** (no questions asked):
+   ```bash
+   bash "$(craftsman-path bin/craftsman-helper)" preferred-tools
+   ```
+
+   Show each line as a proposal and repeat that nothing is installed (ADR-0019).
+
+7. **Biases** stay all enabled, by id: `acceleration`, `scope_creep`, `over_optimization`, `dispersion`.
+
+8. **Display summary** (no questions asked):
 
 ```
 Quick Setup Complete!
@@ -338,6 +362,7 @@ Quick Setup Complete!
   Strictness: {strictness read back by config_strictness}
   Biases: all enabled
   Baseline: {what Step D recorded, or "already taken"}
+  Preferred tools: {each tool step 6 named, or "none"} (proposed, not installed)
 
 Config saved to .craft-config.yml (this project)
 Run /craftsman:setup for full customization (situational questions, DISC profile)

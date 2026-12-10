@@ -253,6 +253,70 @@ LANG_ID=go check_pinned go.mod 'golangci-lint' \
 'govulncheck|https://github.com/golang/vuln|vulnerabilities reachable from your call graph
 gitleaks|https://github.com/gitleaks/gitleaks|committed secrets, history included'
 
+echo ""
+echo "=== The suggestion catalog, whatever the directory (CR-444) ==="
+
+mkdir -p "$FIXTURE/shell-only"
+printf '#!/usr/bin/env bash\n' > "$FIXTURE/shell-only/run.sh"
+CATALOG=$(cd "$FIXTURE/shell-only" && python3 "$DETECT" --catalog --json)
+if printf '%s' "$CATALOG" | python3 -c '
+import json, sys
+catalog = json.load(sys.stdin)
+assert {"php", "python", "javascript", "go", "rust", "bash"} <= set(catalog), sorted(catalog)
+assert {"tool": "PHPStan", "install": "https://github.com/phpstan/phpstan"} in catalog["php"]["suggestions"]
+assert any(entry["tool"] == "gitleaks" for entry in catalog["go"]["security"])
+'; then
+    log_pass "--catalog --json from a shell-only directory lists every pack's catalog"
+else
+    log_fail "--catalog --json" "$CATALOG"
+fi
+
+CATALOG_TEXT=$(cd "$FIXTURE/shell-only" && python3 "$DETECT" --catalog)
+if echo "$CATALOG_TEXT" | grep -q "PHPStan" && echo "$CATALOG_TEXT" | grep -q "Ruff"; then
+    log_pass "--catalog text names PHPStan and Ruff"
+else
+    log_fail "--catalog text" "$CATALOG_TEXT"
+fi
+
+echo ""
+echo "=== Preferred tools: offered when the project does not declare them ==="
+
+mkdir -p "$FIXTURE/php-bare"
+printf '{ "require": { "symfony/console": "^7.0" } }\n' > "$FIXTURE/php-bare/composer.json"
+
+PREFERRED_ROWS_PY='
+import json, sys
+for language, offers in json.load(sys.stdin).get("preferred", {}).items():
+    for offer in offers:
+        print("|".join((language, offer["tool"], offer["install"])))'
+
+preferred_rows() { # <root> <prefer args...>: language|tool|install per offer
+    python3 "$DETECT" "$@" --json | python3 -c "$PREFERRED_ROWS_PY"
+}
+
+assert_rows "a case-insensitive match, the catalog label and page kept" \
+    "$(preferred_rows "$FIXTURE/php-bare" --prefer php=phpstan --prefer php=PhpMetrics)" \
+    'php|PHPStan|https://github.com/phpstan/phpstan
+php|PhpMetrics (complexity for hotspots)|https://github.com/phpmetrics/PhpMetrics'
+
+assert_rows "a declared tool is not offered, an undeclared one is" \
+    "$(preferred_rows "$FIXTURE/php" --prefer php=PHPStan --prefer php=PhpMetrics)" \
+    'php|PhpMetrics (complexity for hotspots)|https://github.com/phpmetrics/PhpMetrics'
+
+assert_rows "a security tool is offered under the present language, once" \
+    "$(preferred_rows "$FIXTURE/php-bare" --prefer security=Gitleaks --prefer php=gitleaks)" \
+    'php|gitleaks|https://github.com/gitleaks/gitleaks'
+
+assert_rows "a language absent from the repository is offered nothing" \
+    "$(preferred_rows "$FIXTURE/php-bare" --prefer python=Ruff)" ''
+
+CHECK=$(python3 "$DETECT" --check-preferences --prefer dart="dart analyze" --prefer dart=other \
+    --prefer php=Deptrac --prefer php=PHPStan --prefer security=Snyk --prefer security=gitleaks)
+assert_rows "--check-preferences names what nothing will act on, and nothing else" "$CHECK" \
+'dart: no loaded pack declares this language. Recorded, nothing will act on it.
+php: Deptrac is not in the php catalog. Recorded, nothing will act on it.
+security: Snyk is not in any pack'"'"'s security_tooling. Recorded, nothing will act on it.'
+
 rm -rf "$FIXTURE"
 
 test_summary

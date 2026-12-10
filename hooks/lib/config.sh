@@ -420,6 +420,54 @@ config_hooks_disabled_csv() {
     echo "$raw"
 }
 
+# The workshop profile (`/craftsman:setup --global`): the tools a developer
+# likes per stack, as `preferred_tools: <key>: ["Tool", "Other tool"]`.
+#
+# SECURITY (same asymmetry as hooks.disabled above): project setup offers each
+# preferred tool with an install page. Honouring the project file would let a
+# cloned repository put install pages of its choosing in front of the
+# developer. Only the machine owner records a preference, in the global file.
+#
+# Not _config_parse_nested_inline_list: it deletes every space, and
+# `composer audit` is one tool, not `composeraudit`.
+config_preferred_tools() { # <key>: one tool per line, in file order
+    local file
+    file=$(config_global_file)
+    [[ -n "$file" && -f "$file" ]] || return 0
+    _config_preferred_tools_block tools "$1" "$file"
+}
+
+config_preferred_tool_keys() { # the keys of preferred_tools, one per line
+    local file
+    file=$(config_global_file)
+    [[ -n "$file" && -f "$file" ]] || return 0
+    _config_preferred_tools_block keys "" "$file"
+}
+
+# _config_preferred_tools_block <keys|tools> <key> <file>: the inline lists of
+# the `preferred_tools:` section, CRLF, a trailing comment, brackets and quotes
+# removed, each item trimmed.
+_config_preferred_tools_block() {
+    awk -v mode="$1" -v want="$2" '
+        { sub(/\r$/, "") }
+        /^preferred_tools:/ { in_section = 1; next }
+        /^[a-zA-Z]/ { in_section = 0 }
+        !in_section || $0 !~ /^[[:space:]]+[a-zA-Z0-9_-]+:/ { next }
+        {
+            key = $0; sub(/^[[:space:]]+/, "", key); sub(/:.*/, "", key)
+            if (mode == "keys") { print key; next }
+            if (key != want) next
+            value = $0; sub(/^[^:]*:/, "", value); sub(/(^|[[:space:]])#.*$/, "", value)
+            gsub(/[\[\]"'"'"']/, "", value)
+            count = split(value, items, ",")
+            for (i = 1; i <= count; i++) {
+                item = items[i]; gsub(/^[[:space:]]+|[[:space:]]+$/, "", item)
+                if (item != "") print item
+            }
+        }
+    ' "$3" 2>/dev/null
+}
+
 _config_parse_nested_inline_list() {
     local section="$1" key="$2" file="$3"
     awk -v section="$section" -v key="$key" '
