@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- A file a Bash command writes is judged even when the host lists none
+  (CR-442, #271). Claude Code sends `tool_response.bashEditDiff` only with
+  recording on, and 95 percent of the shell writes measured came without it,
+  so `post-write-check.sh` judged none of them. A new PreToolUse handler,
+  `hooks/shell-write-mark.sh`, leaves an empty mark at
+  `<git dir>/craftsman/bash-<tool_use_id>` before every Bash call. After the
+  call, `post-write-check.sh` judges the files `git status` reports newer
+  than the mark, in the languages a loaded pack claims, like a Write. The
+  host's list, when present, is used alone, so each file gets one verdict. A
+  Bash call that changed nothing still starts no python3, and two rows of
+  `tests/perf/test-hook-latency.sh` bound the pair. Git repositories only:
+  `/craftsman:healthcheck` gains a `shell-writes` row (listed by the host,
+  found by the hook, or not seen, with what to do). The handler is appended
+  at the end of the `Bash|run_terminal_command` group, a new position:
+  Codex users approve `pre_tool_use:1:2` in `/hooks`. No existing handler
+  moves.
+
 ### Changed
 - The outcome benchmark records the paired run of the fixed `p12-vat-number`
   task: both arms pass 10 of 10, so the task as reworded shows no gap and is
