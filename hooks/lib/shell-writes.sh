@@ -7,6 +7,13 @@
 # shell-write-mark.sh leaves an empty mark per call before the command runs,
 # and post-write-check.sh keeps what `git status` reports newer than it.
 #
+# On both paths, listed or found, a file whose content git already holds as
+# an object is no write of the session (CR-452). The limit is the same on
+# both: a file the command writes and then stages or commits in the same
+# command is not judged either. One event gets one rule whichever path
+# reports it, and telling that case from a pulled file needs the HEAD from
+# before the command (100 of 4,835 shell writes of a source file in 30 days).
+#
 # The mark lives in the Git directory: per worktree, never in `git status`,
 # and never left in TMPDIR between the two hooks. Finding the session's data
 # directory would start python3 (session-files.sh), and both hooks run around
@@ -15,6 +22,7 @@
 #   shell_writes_mark_path <payload>  the call's mark, nothing outside a work tree
 #   shell_writes_mark <payload>       creates it, and sweeps marks older than a day
 #   shell_writes_found <mark>         the files changed since the mark, absolute
+#   shell_writes_listed <list>        the host's list less what git already holds
 #   shell_writes_known <list>         the ones a loaded pack claims (lang_for_file)
 # =============================================================================
 
@@ -52,6 +60,21 @@ shell_writes_found() {
     done < <(git --no-optional-locks -C "$top" status --porcelain=v1 -z --untracked-files=all --no-renames 2>/dev/null)
     [[ ${#paths[@]} -gt 0 ]] || return 0
     _shell_writes_new_content "$top" "$(find "${paths[@]}" -maxdepth 0 -type f -newer "$mark" 2>/dev/null)"
+    return 0
+}
+
+# The host's list less the regular files whose content git holds, the rule
+# shell_writes_found applies (CR-452). An entry that is not a regular file
+# passes unchanged, and outside a Git work tree the whole list does.
+shell_writes_listed() {
+    local top entry files="" others=""
+    top=$(git -C "$PWD" rev-parse --show-toplevel 2>/dev/null) || { printf '%s\n' "$1"; return 0; }
+    while IFS= read -r entry; do
+        [[ -f "$entry" ]] && { files+="${entry}"$'\n'; continue; }
+        [[ -n "$entry" ]] && others+="${entry}"$'\n'
+    done <<< "$1"
+    printf '%s' "$others"
+    _shell_writes_new_content "$top" "${files%$'\n'}"
     return 0
 }
 

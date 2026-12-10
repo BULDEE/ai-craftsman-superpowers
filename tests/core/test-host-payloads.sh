@@ -470,6 +470,15 @@ if [[ "$PLAIN_RC" == "0" && -z "$PLAIN_LEFT" && "$R" == "|0" ]]; then
 else
     log_fail "a directory that is not a Git repository" "mark rc=$PLAIN_RC left='$PLAIN_LEFT' post='$(printf '%s' "$R" | tr '\n' ' ' | cut -c1-200)'"
 fi
+# Where git cannot say what it holds, every file the host lists is judged:
+# no verdict is not a clean verdict (CR-452).
+R=$(cd "$PLAIN" && host_fixture claude-code 2.1.304 post-tool-use.bash.edit-diff-created "$PLAIN" \
+    | GIT_CEILING_DIRECTORIES="$(dirname "$PLAIN")" bash "$ROOT_DIR/hooks/post-write-check.sh" 2>&1; echo "|$?")
+if [[ "${R##*|}" == "2" && "$R" == *PHP001* ]]; then
+    log_pass "outside a Git repository every file the host lists is still judged"
+else
+    log_fail "a listed write outside a Git repository" "post='$(printf '%s' "$R" | tr '\n' ' ' | cut -c1-200)'"
+fi
 rm -rf "$PLAIN"
 
 # A file a git operation brings (stash, merge, pull, rebase, checkout) is not
@@ -484,8 +493,9 @@ _git_restore() {
     _work_git checkout -q "$BASE_BRANCH" >/dev/null 2>&1
     _work_git reset -q --hard "$BASE_COMMIT" >/dev/null 2>&1
     _work_git branch -qD cr442-feature >/dev/null 2>&1
+    _work_git branch -qD cr452-feature >/dev/null 2>&1
     _work_git stash clear >/dev/null 2>&1
-    rm -f "$WORK/src/Domain/Mine.php" "$WORK/src/Domain/Brought.php"
+    rm -f "$WORK/src/Domain/Mine.php" "$WORK/src/Domain/Brought.php" "$WORK/src/Domain/Other.php"
 }
 
 printf '%s\n' "$SHELL_ORDER" | sed 's/class Order/class Existing/' > "$WORK/src/Domain/Existing.php"
@@ -526,6 +536,63 @@ if [[ -f "$WORK/src/Domain/Brought.php" && "$R" == "0|" ]]; then
     log_pass "a file git checkout <ref> -- <path> brings is not judged"
 else
     log_fail "a file a checkout brings" "rc=${R%%|*} out=$(printf '%s' "${R#*|}" | tr '\n' ' ' | cut -c1-200)"
+fi
+_git_restore
+
+# The same rule when the host lists the files (CR-452): a fast-forward pull
+# lists the file it brought in changedFiles, and git already holds its
+# content. `merge --ff-only` stands in for the pull.
+_listed_post_of() { # <file name under src/Domain>...
+    local name listed=""
+    for name in "$@"; do listed+="'$WORK/src/Domain/$name',"; done
+    host_fixture_with claude-code 2.1.304 post-tool-use.bash.edit-diff-created "$WORK" \
+        "d['tool_use_id'] = '$SHELL_ID'; d['tool_response']['bashEditDiff']['changedFiles'] = [${listed%,}]"
+}
+_fast_forward_brought() {
+    _work_git checkout -q -b cr452-feature
+    printf '%s\n' "$SHELL_ORDER" | sed 's/class Order/class Brought/' > "$WORK/src/Domain/Brought.php"
+    _work_git add src/Domain/Brought.php && _work_git commit -qm brought
+    _work_git checkout -q "$BASE_BRANCH"
+    _mark
+    _work_git merge -q --ff-only cr452-feature >/dev/null 2>&1
+}
+
+_fast_forward_brought
+R=$(_run post-write-check.sh "$(_listed_post_of Brought.php)")
+if [[ -f "$WORK/src/Domain/Brought.php" && "$R" == "0|" ]]; then
+    log_pass "a file a fast-forward pull brings is not judged when the host lists it"
+else
+    log_fail "a listed file a pull brings" "rc=${R%%|*} out=$(printf '%s' "${R#*|}" | tr '\n' ' ' | cut -c1-200)"
+fi
+_git_restore
+
+_fast_forward_brought
+printf '%s\n' "$SHELL_ORDER" | sed 's/class Order/class Other/' > "$WORK/src/Domain/Other.php"
+R=$(_run post-write-check.sh "$(_listed_post_of Brought.php)")
+if [[ "$R" == "0|" && ! -e "$MARK_FILE" ]]; then
+    log_pass "a host list the filter empties is still used alone: nothing is scanned, and the mark is gone"
+else
+    log_fail "an emptied host list falls back to the scan" "rc=${R%%|*} mark left=$([[ -e "$MARK_FILE" ]] && echo yes || echo no) out=$(printf '%s' "${R#*|}" | tr '\n' ' ' | cut -c1-200)"
+fi
+_git_restore
+
+_fast_forward_brought
+printf '%s\n' "$SHELL_ORDER" | sed 's/class Order/class Mine/' > "$WORK/src/Domain/Mine.php"
+R=$(_run post-write-check.sh "$(_listed_post_of Mine.php Brought.php)")
+if [[ "${R%%|*}" == "2" && "${R#*|}" == *Mine.php* && "${R#*|}" == *PHP001* && "${R#*|}" != *Brought.php* ]]; then
+    log_pass "of the files the host lists, the one the command wrote is judged, the one the pull brought is not"
+else
+    log_fail "a listed write beside a listed pulled file" "rc=${R%%|*} out=$(printf '%s' "${R#*|}" | tr '\n' ' ' | cut -c1-200)"
+fi
+_git_restore
+
+_fast_forward_brought
+printf '%s\n' "$SHELL_ORDER" | sed 's/class Order/class Mine/' > "$WORK/src/Domain/Mine.php"
+R=$(_run post-write-check.sh "$(_unlisted_post)")
+if [[ "${R%%|*}" == "2" && "${R#*|}" == *Mine.php* && "${R#*|}" != *Brought.php* ]]; then
+    log_pass "the hook's own scan keeps the same rule on a fast-forward pull"
+else
+    log_fail "a found write beside a pulled file" "rc=${R%%|*} out=$(printf '%s' "${R#*|}" | tr '\n' ' ' | cut -c1-200)"
 fi
 _git_restore
 
