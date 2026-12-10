@@ -44,8 +44,9 @@ Tasks column counts runs, not tasks, and `summarize.sh` adds a per-task table
 (runs, behavior pass, arch pass, both pass per arm and task). Each run costs one agentic session: about 0.18 USD with Sonnet
 on these tasks. Recorded runs: [2026-12-08](runs/2026-12-08/README.md),
 [2026-12-09-calibration](runs/2026-12-09-calibration/README.md),
-[2026-12-09-paired](runs/2026-12-09-paired/README.md) and
-[2026-12-10-p12-paired](runs/2026-12-10-p12-paired/README.md).
+[2026-12-09-paired](runs/2026-12-09-paired/README.md),
+[2026-12-10-p12-paired](runs/2026-12-10-p12-paired/README.md) and
+[2026-12-10-p12-calibration](runs/2026-12-10-p12-calibration/README.md).
 
 `tests/meta/test-outcome-bench.sh` runs the whole harness with a stand-in for
 `claude` before any model is paid: every reference solution in
@@ -141,5 +142,7 @@ ran alone, 10 runs per arm
 pass 10 of 10, because the reworded prompt says how two VAT numbers compare
 and so gives the design away. Under the keep rule that wording was dropped.
 CR-431 reworded the prompt so it states the business need only and no longer
-says how two numbers compare. The bare calibration of the new wording (5 runs)
-has not run yet. No paid run starts without the maintainer's approval.
+says how two numbers compare. The bare calibration of the new wording
+([2026-12-10-p12-calibration](runs/2026-12-10-p12-calibration/README.md))
+fails 5 of 5 runs, so the task is kept for a paired run. The craftsman arm has
+not run on it. No paid run starts without the maintainer's approval.

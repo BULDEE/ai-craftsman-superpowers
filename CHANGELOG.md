@@ -14,8 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   CR-431).
 - The `p12-vat-number` prompt states the business need only and no longer
   says how two VAT numbers compare. A test in
-  `tests/meta/test-outcome-bench.sh` keeps the comparison out of it. The bare
-  calibration of the new wording has not run (CR-431, #258).
+  `tests/meta/test-outcome-bench.sh` keeps the comparison out of it (CR-431,
+  #258). The bare calibration of the new wording is recorded: the bare arm
+  fails 5 of 5 runs, so the task is kept for a paired run (CR-433).
 
 ## [4.28.2] - 2026-12-10
 
