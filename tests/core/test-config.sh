@@ -439,7 +439,7 @@ else
     log_fail "preferred_tools: the global file wins" "got '$got'"
 fi
 
-got=$(cd "$PREF_PROJECT" && HOME="$PREF_HOME" CRAFTSMAN_GLOBAL_CONFIG_DIR= \
+got=$(cd "$PREF_PROJECT" && HOME="$PREF_HOME" CRAFTSMAN_GLOBAL_CONFIG_DIR='' \
     bash -c "source '$ROOT_DIR/hooks/lib/config.sh'; config_preferred_tools php; config_preferred_tool_keys")
 if [[ -z "$got" ]]; then
     log_pass "preferred_tools: a cleared global layer reads nothing"

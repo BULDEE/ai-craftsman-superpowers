@@ -189,6 +189,7 @@
 {"complexity":2,"ignores":3,"instrument":3,"max_fn_lines":11,"path":"hooks/lib/plugin-dirs.sh","reason":"CR-422: born with three markers, a sourced library runs under its caller's set -u and the folder variables are what its callers read"},
 {"complexity":2,"ignores":0,"instrument":3,"max_fn_lines":19,"path":"hooks/lib/portable-timeout.sh"},
 {"complexity":6,"ignores":0,"instrument":3,"max_fn_lines":27,"path":"hooks/lib/precedence.sh","reason":"CR-172: analyser coverage travels as a record in the result, errcheck under sa_timeout, witnesses in the Go, Rust and precedence suites"},
+{"complexity":2,"ignores":0,"instrument":3,"max_fn_lines":9,"path":"hooks/lib/preferred-tools.sh"},
 {"complexity":3,"ignores":0,"instrument":3,"max_fn_lines":5,"path":"hooks/lib/private-temp.sh"},
 {"complexity":7,"ignores":1,"instrument":3,"max_fn_lines":25,"path":"hooks/lib/ratchet.py","reason":"a renamed file keeps its mark; the mark lookup of check is its own function (#94)"},
 {"complexity":1,"ignores":0,"instrument":3,"max_fn_lines":7,"path":"hooks/lib/real_path.py"},
