@@ -17,6 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   call, `post-write-check.sh` judges the files `git status` reports newer
   than the mark, in the languages a loaded pack claims, like a Write. The
   host's list, when present, is used alone, so each file gets one verdict. A
+  file a git operation brings (stash, merge, pull, rebase, checkout of a
+  path) is not judged: git already holds its content as an object. A
   Bash call that changed nothing still starts no python3, and two rows of
   `tests/perf/test-hook-latency.sh` bound the pair. Git repositories only:
   `/craftsman:healthcheck` gains a `shell-writes` row (listed by the host,

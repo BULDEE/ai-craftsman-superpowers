@@ -472,6 +472,63 @@ else
 fi
 rm -rf "$PLAIN"
 
+# A file a git operation brings (stash, merge, pull, rebase, checkout) is not
+# a write of the session: git already holds its content, or left it unmerged.
+# What the same command wrote itself is still judged, which is the control.
+_work_git() { git -C "$WORK" -c user.email=t@t -c user.name=t "$@"; }
+_work_git rev-parse -q --verify HEAD >/dev/null || { _work_git add composer.json src/Domain/Existing.php && _work_git commit -qm base; } >/dev/null 2>&1
+BASE_BRANCH=$(_work_git rev-parse --abbrev-ref HEAD)
+BASE_COMMIT=$(_work_git rev-parse HEAD)
+_git_restore() {
+    _work_git merge --abort >/dev/null 2>&1
+    _work_git checkout -q "$BASE_BRANCH" >/dev/null 2>&1
+    _work_git reset -q --hard "$BASE_COMMIT" >/dev/null 2>&1
+    _work_git branch -qD cr442-feature >/dev/null 2>&1
+    _work_git stash clear >/dev/null 2>&1
+    rm -f "$WORK/src/Domain/Mine.php" "$WORK/src/Domain/Brought.php"
+}
+
+printf '%s\n' "$SHELL_ORDER" | sed 's/class Order/class Existing/' > "$WORK/src/Domain/Existing.php"
+_work_git stash -q >/dev/null 2>&1
+_mark
+_work_git stash pop -q >/dev/null 2>&1
+printf '%s\n' "$SHELL_ORDER" | sed 's/class Order/class Mine/' > "$WORK/src/Domain/Mine.php"
+R=$(_run post-write-check.sh "$(_unlisted_post)")
+if [[ "${R%%|*}" == "2" && "${R#*|}" == *Mine.php* && "${R#*|}" != *Existing.php* ]]; then
+    log_pass "a file git stash pop brings back is not judged, the file the command wrote is"
+else
+    log_fail "a file a stash brings back" "rc=${R%%|*} out=$(printf '%s' "${R#*|}" | tr '\n' ' ' | cut -c1-200)"
+fi
+_git_restore
+
+_work_git checkout -q -b cr442-feature
+printf '%s\n' "$SHELL_ORDER" | sed 's/class Order/class Brought/' > "$WORK/src/Domain/Brought.php"
+printf '%s\n' "$SHELL_ORDER" | sed 's/class Order/class Existing/' > "$WORK/src/Domain/Existing.php"
+_work_git add src/Domain/Brought.php src/Domain/Existing.php && _work_git commit -qm feature
+_work_git checkout -q "$BASE_BRANCH"
+printf '<?php\nclass Existing\n{\n    public function setName(string $n): void {}\n}\n' > "$WORK/src/Domain/Existing.php"
+_work_git commit -qam "base side"
+_mark
+_work_git merge -q --no-ff --no-commit cr442-feature >/dev/null 2>&1
+STAGED=$(_work_git status --porcelain=v1 --untracked-files=no | tr '\n' ' ')
+R=$(_run post-write-check.sh "$(_unlisted_post)")
+if [[ "$STAGED" == *"A  src/Domain/Brought.php"* && "$STAGED" == *"UU src/Domain/Existing.php"* && "$R" == "0|" ]]; then
+    log_pass "a merge that stops on a conflict: neither the file it staged nor the unmerged one is judged"
+else
+    log_fail "files a merge brings" "status='$STAGED' rc=${R%%|*} out=$(printf '%s' "${R#*|}" | tr '\n' ' ' | cut -c1-200)"
+fi
+_work_git merge --abort >/dev/null 2>&1
+
+_mark
+_work_git checkout -q cr442-feature -- src/Domain/Brought.php
+R=$(_run post-write-check.sh "$(_unlisted_post)")
+if [[ -f "$WORK/src/Domain/Brought.php" && "$R" == "0|" ]]; then
+    log_pass "a file git checkout <ref> -- <path> brings is not judged"
+else
+    log_fail "a file a checkout brings" "rc=${R%%|*} out=$(printf '%s' "${R#*|}" | tr '\n' ' ' | cut -c1-200)"
+fi
+_git_restore
+
 OTHER_MARK="$(dirname "$MARK_FILE")/bash-toolu_cr442_grok"
 host_fixture_with claude-code 2.1.272 pre-tool-use.bash.exit3 "$WORK" \
     "d['tool_name'] = 'run_terminal_command'; d['tool_use_id'] = 'toolu_cr442_grok'" \

@@ -39,7 +39,10 @@ shell_writes_mark() {
 
 # Every path `git status` reports, made absolute, kept when it is a regular
 # file strictly newer than the mark: ignored files, submodules, deletions and
-# anything outside the repository never reach the list.
+# anything outside the repository never reach the list. A file a git
+# operation brought (stash, merge, pull, rebase, checkout) is not a write of
+# the session: git already holds its content as an object, the conflicted
+# file of a merge included (git writes it before leaving it in the tree).
 shell_writes_found() {
     local mark="$1" top record
     local -a paths=()
@@ -48,8 +51,22 @@ shell_writes_found() {
         paths+=("${top}/${record:3}")
     done < <(git --no-optional-locks -C "$top" status --porcelain=v1 -z --untracked-files=all --no-renames 2>/dev/null)
     [[ ${#paths[@]} -gt 0 ]] || return 0
-    find "${paths[@]}" -maxdepth 0 -type f -newer "$mark" 2>/dev/null
+    _shell_writes_new_content "$top" "$(find "${paths[@]}" -maxdepth 0 -type f -newer "$mark" 2>/dev/null)"
     return 0
+}
+
+# The files whose content is no object git holds. When git cannot answer for
+# every file, every file is kept: no verdict is not a clean verdict.
+_shell_writes_new_content() { # <toplevel> <files, one per line>
+    local top="$1" files="$2" verdicts
+    [[ -n "$files" ]] || return 0
+    verdicts=$(printf '%s\n' "$files" | git -C "$top" hash-object --stdin-paths 2>/dev/null \
+        | git -C "$top" cat-file --batch-check 2>/dev/null)
+    if [[ $(printf '%s\n' "$verdicts" | grep -c .) -ne $(printf '%s\n' "$files" | grep -c .) ]]; then
+        printf '%s\n' "$files"
+        return 0
+    fi
+    paste <(printf '%s\n' "$files") <(printf '%s\n' "$verdicts") | awk -F'\t' '$2 ~ / missing$/ { print $1 }'
 }
 
 shell_writes_known() {

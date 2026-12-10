@@ -72,7 +72,11 @@ mark, keeps the languages a loaded pack claims, and judges each one like a
 listed file. The mark is then removed. When the host does list files, that
 list is used alone and nothing is scanned, so each file gets one verdict. A
 file dirty before the command and not written by it is older than the mark,
-so it is not judged again. In a directory that is not a Git repository no
+so it is not judged again. A file a git operation brings (`git stash pop`,
+`merge`, `pull`, `rebase`, `checkout <ref> -- <path>`) is not a write of the
+session and is not judged: its content is already an object git holds (`git
+hash-object` then `git cat-file --batch-check`, two processes for the whole
+list), the conflicted file of a merge included. In a directory that is not a Git repository no
 mark is written and nothing is judged. `/craftsman:healthcheck` reports it
 in its `shell-writes` row, with what to do. Known limits:
 
@@ -83,6 +87,8 @@ in its `shell-writes` row, with what to do. Known limits:
 - A command that exits non-zero fires PostToolUseFailure, not PostToolUse, so
   its writes are not judged, and its mark is swept after a day.
 - A file the command commits itself is no longer dirty, so it is not judged.
+- A file whose content git already holds is not judged either: a plain copy
+  of a committed file, or a file the command wrote and then `git add`ed.
 - The healthcheck reads user settings only, not managed settings, for
   `bashEditDiffEnabled`.
 
