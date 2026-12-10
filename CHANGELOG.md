@@ -17,6 +17,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `tests/meta/test-outcome-bench.sh` keeps the comparison out of it (CR-431,
   #258). The bare calibration of the new wording is recorded: the bare arm
   fails 5 of 5 runs, so the task is kept for a paired run (CR-433).
+- The outcome benchmark records the paired run of the reworded
+  `p12-vat-number` task: the craftsman arm passes 10 of 10 runs and builds
+  the value object each time, the bare arm 0 of 10. An ablation with the
+  session-start text switched off drops the craftsman arm to 2 of 10: on this
+  task the effect comes from that text, not from the write gate. One task,
+  one language (CR-441).
 
 ## [4.28.2] - 2026-12-10
 

@@ -45,8 +45,10 @@ Tasks column counts runs, not tasks, and `summarize.sh` adds a per-task table
 on these tasks. Recorded runs: [2026-12-08](runs/2026-12-08/README.md),
 [2026-12-09-calibration](runs/2026-12-09-calibration/README.md),
 [2026-12-09-paired](runs/2026-12-09-paired/README.md),
-[2026-12-10-p12-paired](runs/2026-12-10-p12-paired/README.md) and
-[2026-12-10-p12-calibration](runs/2026-12-10-p12-calibration/README.md).
+[2026-12-10-p12-paired](runs/2026-12-10-p12-paired/README.md),
+[2026-12-10-p12-calibration](runs/2026-12-10-p12-calibration/README.md),
+[2026-12-10-p12-reworded-paired](runs/2026-12-10-p12-reworded-paired/README.md) and
+[2026-12-10-p12-ablation](runs/2026-12-10-p12-ablation/README.md).
 
 `tests/meta/test-outcome-bench.sh` runs the whole harness with a stand-in for
 `claude` before any model is paid: every reference solution in
@@ -144,5 +146,12 @@ and so gives the design away. Under the keep rule that wording was dropped.
 CR-431 reworded the prompt so it states the business need only and no longer
 says how two numbers compare. The bare calibration of the new wording
 ([2026-12-10-p12-calibration](runs/2026-12-10-p12-calibration/README.md))
-fails 5 of 5 runs, so the task is kept for a paired run. The craftsman arm has
-not run on it. No paid run starts without the maintainer's approval.
+fails 5 of 5 runs, so the task is kept for a paired run. That run
+([2026-12-10-p12-reworded-paired](runs/2026-12-10-p12-reworded-paired/README.md))
+gives 10 of 10 for the craftsman arm and 0 of 10 for the bare arm, the five
+calibration runs included: the first task where the arms separate. An
+ablation of the same day
+([2026-12-10-p12-ablation](runs/2026-12-10-p12-ablation/README.md)) puts the
+cause in the text the plugin injects when a session starts: without that text
+the craftsman arm passes 2 of 10 runs. It is one task in one language. No
+paid run starts without the maintainer's approval.
