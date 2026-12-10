@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- The outcome benchmark records the paired run of the fixed `p12-vat-number`
+  task: both arms pass 10 of 10, so the task as reworded shows no gap and is
+  dropped until its prompt stops saying how two VAT numbers compare (CR-430,
+  CR-431).
+
 ## [4.28.2] - 2026-12-10
 
 ### Changed
