@@ -106,6 +106,18 @@ without it. In 30 days it ran 2,156 times and found something 3 times (0.14%),
 22% of the cost (3.60 of 16.36 USD), with no finding reaching the agent in 70
 runs.
 
+Turn it on under Claude Code with the `agent_hooks` plugin option (`/config`).
+On Codex and the hosts without plugin options, write `hooks: agent_hooks: true`
+in `~/.claude/.craft-config.yml`. A set plugin option decides alone, and the
+global file is read only when the option is unset. The plugins reference says
+Claude Code exports `CLAUDE_PLUGIN_OPTION_<KEY>` to hooks for every option,
+and that a `default` is the value used when the user provides nothing. It does
+not say outright that an option never set is exported with its default. If it
+is, the option always wins under Claude Code, which is why the option is the
+switch there. The review may default to on again once it flags the known-bad
+variant of every classed outcome task: `tests/core/test-agent-hooks.sh` names
+that set.
+
 **No telemetry, no analytics, no phone-home.** Metrics never leave your
 machine, and each host and session keeps its own store. Edited file content
 only reaches a model API when `agent_hooks: true`.

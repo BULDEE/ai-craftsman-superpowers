@@ -189,34 +189,15 @@ Want only one step of the cycle? `/craftsman:design` (DDD modeling),
 [Beginner Guide](docs/guides/beginner.md) walks through DDD with worked
 examples.
 
-## The semantic review is opt-in
-
-The headless semantic review (`agent_hooks`: the DDD verifier on each write,
-the final review at the end of a turn, the Sentry context, the design panel)
-is off by default. Measured, it had not earned its default: in 30 days it ran
-2,156 times and found something 3 times (0.14%), for 14.4 s per run on
-average and 8.6 h in total. In the outcome benchmark it was 22% of the cost
-(3.60 of 16.36 USD), and no finding reached the agent in 70 runs. The rules
-engine, the static analysers and the end-of-turn gate all run without it.
-
-To turn it on:
-
-- **Claude Code**: set the `agent_hooks` plugin option to true (`/config`).
-- **Codex and hosts without plugin options**: in `~/.claude/.craft-config.yml`,
-
-  ```yaml
-  hooks:
-    agent_hooks: true
-  ```
-
-The plugins reference says Claude Code exports `CLAUDE_PLUGIN_OPTION_<KEY>` to
-hooks for every option, and that a `default` is the value used when the user
-provides nothing. It does not say outright that an option you never set is
-exported with its default. If it is, the plugin option always wins under
-Claude Code, so turn the review on there with the option. The global file
-switches it where there is no plugin option. It may default to on again once
-it flags the known-bad variant of every classed outcome task
-(`tests/core/test-agent-hooks.sh` names that set).
+The headless semantic review (`agent_hooks`: DDD verifier, final review,
+Sentry context, design panel) is opt-in, off by default. In 30 days it ran
+2,156 times and found something 3 times (0.14%), 14.4 s per run on average and
+8.6 h in total, and it was 22% of the outcome benchmark's cost (3.60 of 16.36
+USD) with no finding reaching the agent in 70 runs. Turn it on with the
+`agent_hooks` plugin option (`/config`) under Claude Code, or with
+`hooks: agent_hooks: true` in `~/.claude/.craft-config.yml` on Codex and the
+hosts without plugin options. Detail:
+[Cost and Privacy](docs/guides/how-it-works.md#cost-and-privacy).
 
 ## Host support
 
