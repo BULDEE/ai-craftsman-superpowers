@@ -43,8 +43,9 @@ in run directories `<task>.1` to `<task>.N`. With N above 1 the main table's
 Tasks column counts runs, not tasks, and `summarize.sh` adds a per-task table
 (runs, behavior pass, arch pass, both pass per arm and task). Each run costs one agentic session: about 0.18 USD with Sonnet
 on these tasks. Recorded runs: [2026-12-08](runs/2026-12-08/README.md),
-[2026-12-09-calibration](runs/2026-12-09-calibration/README.md) and
-[2026-12-09-paired](runs/2026-12-09-paired/README.md).
+[2026-12-09-calibration](runs/2026-12-09-calibration/README.md),
+[2026-12-09-paired](runs/2026-12-09-paired/README.md) and
+[2026-12-10-p12-paired](runs/2026-12-10-p12-paired/README.md).
 
 `tests/meta/test-outcome-bench.sh` runs the whole harness with a stand-in for
 `claude` before any model is paid: every reference solution in
@@ -134,5 +135,10 @@ rule kept `p12-vat-number`, `p13-discount-rounding`, `t12-product-weight` and
 craftsman arm and 11 of 40 for the bare arm, a gap the run cannot tell from
 noise. The `p12-vat-number` check judged the accessor's return type rather
 than the value object its class names. CR-428 fixed it: the check now judges
-the type `Invoice` holds. The recorded runs stay as measured, and the fixed
-task enters a new run only. No paid run starts without the maintainer's approval.
+the type `Invoice` holds. The recorded runs stay as measured. The fixed task
+ran alone, 10 runs per arm
+([2026-12-10-p12-paired](runs/2026-12-10-p12-paired/README.md)): both arms
+pass 10 of 10, because the reworded prompt says how two VAT numbers compare
+and so gives the design away. Under the keep rule the task as written is
+dropped until its prompt is reworded (CR-431). No paid run starts without the
+maintainer's approval.
