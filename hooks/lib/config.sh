@@ -166,6 +166,15 @@ config_default_strictness() {
     fi
 }
 
+# The default as it will be once the mark is taken. /craftsman:setup writes its
+# file before Step D takes the mark, and judged it against the unmarked default:
+# it wrote `moderate`, which outranked the `strict` the mark buys back (CR-445).
+# Same function, same threshold, with the mark assumed present.
+config_default_strictness_once_marked() (
+    _config_has_baseline() { return 0; }
+    config_default_strictness "$@"
+)
+
 config_strictness() {
     _config_resolve "strictness" "$(config_default_strictness)"
 }

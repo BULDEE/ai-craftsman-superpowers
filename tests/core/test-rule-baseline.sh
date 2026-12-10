@@ -611,6 +611,15 @@ else
     log_fail "a repository with history and no mark defaults to moderate" "got '$unmarked_default'"
 fi
 
+# Setup writes its file before Step D takes the mark, so it judges strictness
+# as it will be once the mark is taken (CR-445), through the same function.
+once_marked="$( cd "$BUYS" && CLAUDE_PLUGIN_OPTION_strictness="" bash -c "source '$ROOT_DIR/hooks/lib/config.sh'; config_default_strictness_once_marked" )"
+if [[ "$once_marked" == "strict" ]]; then
+    log_pass "the same unmarked repository defaults to strict once marked"
+else
+    log_fail "the same unmarked repository defaults to strict once marked" "got '$once_marked'"
+fi
+
 ( cd "$BUYS" && bash "$ROOT_DIR/ci/craftsman-ci.sh" baseline src >/dev/null 2>&1 )
 marked_default="$( cd "$BUYS" && CLAUDE_PLUGIN_OPTION_strictness="" bash -c "source '$ROOT_DIR/hooks/lib/config.sh'; config_default_strictness" )"
 if [[ "$marked_default" == "strict" ]]; then
@@ -958,8 +967,10 @@ fi
 # three years of history is in production, so the truthful answer selected the
 # setting that refuses most of the repository.
 setup_text="$(cat "$ROOT_DIR/skills/setup/SKILL.md")"
-assert_contains "an existing project caps strictness at moderate" \
-    "$setup_text" "Going to production, on an EXISTING one"
+# Then setup wrote that `moderate` before Step D took the mark, and the line
+# outranked the `strict` the mark buys back (CR-445). The command decides now.
+assert_contains "production leaves strictness to the derived default" \
+    "$setup_text" "| Going to production | no \`strictness\` line, the derived default (\`strict\` once Step D has taken the mark) |"
 assert_contains "and the reason is written down, with the measurement" \
     "$setup_text" "98%"
 
@@ -974,6 +985,12 @@ if [[ "$fresh_default" == "strict" ]]; then
     log_pass "a new project still defaults to strict"
 else
     log_fail "a new project still defaults to strict" "got '$fresh_default'"
+fi
+fresh_once_marked="$( cd "$DEFAULTS" && bash -c "source '$ROOT_DIR/hooks/lib/config.sh'; config_default_strictness_once_marked" )"
+if [[ "$fresh_once_marked" == "strict" ]]; then
+    log_pass "and a new project defaults to strict once marked"
+else
+    log_fail "and a new project defaults to strict once marked" "got '$fresh_once_marked'"
 fi
 
 ( cd "$DEFAULTS" && for i in $(seq 2 21); do git commit -q --allow-empty -m "c$i"; done ) >/dev/null 2>&1

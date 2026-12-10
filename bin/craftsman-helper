@@ -8,6 +8,7 @@ case "$COMMAND" in
     conventions) exec python3 "$ROOT/hooks/lib/conventions.py" "${1:-analyze}" "$PWD" "${@:2}" ;;
     codemap) exec python3 "$ROOT/hooks/lib/codemap.py" "$PWD" ;;
     knowledge) exec python3 "$ROOT/hooks/lib/knowledge_lookup.py" "$ROOT/knowledge" "$@" ;;
+    setup-config) exec bash "$ROOT/hooks/lib/setup-config.sh" "$@" ;;
 esac
 DATA=$(python3 "$ROOT/hooks/lib/runtime_paths.py" data) || exit 1
 export CLAUDE_PLUGIN_DATA="$DATA"
@@ -37,5 +38,5 @@ case "$COMMAND" in
         source "$ROOT/hooks/lib/session-files.sh"
         exec python3 "$ROOT/hooks/lib/session_status.py" "$(session_file session-state.json)" \
             "$(session_file session-writes)" "$(session_file session-violations)" "$(session_file session-start-ts)" ;;
-    *) echo 'Usage: craftsman-helper set-verified|conventions|codemap|knowledge|dashboard|instincts|session' >&2; exit 2 ;;
+    *) echo 'Usage: craftsman-helper set-verified|conventions|codemap|knowledge|setup-config|dashboard|instincts|session' >&2; exit 2 ;;
 esac

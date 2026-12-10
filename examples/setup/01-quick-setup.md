@@ -51,8 +51,8 @@ A new one, or one more of the same rule in the same file, still does.
 ### Validation and Read-Back
 
 ```
-$ bash -c 'source "$(craftsman-path hooks/lib/config.sh)"; config_validate .craft-config.yml && echo "stack=$(config_stack) strictness=$(config_strictness)"'
-stack=symfony strictness=strict
+$ bash -c 'source "$(craftsman-path hooks/lib/config.sh)"; config_validate .craft-config.yml && echo "stack=$(config_stack) strictness=$(config_strictness) default=$(config_default_strictness)"'
+stack=symfony strictness=strict default=strict
 ```
 
 `strict` because the mark now exists: an existing repository without one would
