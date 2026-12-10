@@ -84,6 +84,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   100 of 4,835 shell writes of a source file in 30 days of transcripts
   (about 2 percent), and telling it from a pulled file needs the HEAD from
   before the command, a separate change.
+- The biases setup asks for now choose what the bias detector checks, and
+  setup no longer asks the DISC type (CR-447, #277). Of the two options the
+  issue named, the answers act. `hooks/lib/config.sh` gains
+  `config_profile_biases`, which reads `profile: biases` from the global
+  `~/.claude/.craft-config.yml` only (block sequence or inline list, one awk,
+  no python3): a cloned repository may not decide which warnings its
+  developer sees. `hooks/bias-detector.sh` stays silent on a category the list
+  leaves out, curated warning and signal note alike, and runs every category
+  when the key is absent. The domain-modeling workflow check is never
+  filtered. The DISC type changed no output, so the walk-through drops its
+  question and four-question assessment, and the `dispersion` bias, which the
+  detector never had. Setup now writes `biases` alone under `profile:`: an
+  existing `name` or `disc_type` is kept untouched and read by nothing.
+  `schemas/craft-config.schema.json` declares `profile`, and the bias row of
+  `tests/perf/test-hook-latency.sh` is measured against a global file that
+  holds the block.
 
 ## [4.28.2] - 2026-12-10
 
