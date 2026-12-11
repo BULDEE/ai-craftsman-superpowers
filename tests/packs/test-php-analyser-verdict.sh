@@ -81,13 +81,21 @@ MODE_FILE="$PROJECT_DIR/.analyser-mode"
 ARGV_LOG="$TMPDIR_BASE/argv.log"
 : > "$ARGV_LOG"
 
+# A call that expects a verdict gets a budget a loaded machine cannot exhaust
+# with a stub that answers at once (issue 281, load average 46 to 56). Only the
+# analyser a slow case is about runs on the exhausted budget, and that case is
+# bounded by the stub's own sleep, never by a guess about the machine.
+VERDICT_BUDGET_SECONDS=60
+EXHAUSTED_BUDGET_SECONDS=1
+SLOW_STUB_SECONDS=120
+
 cat > "$BIN_DIR/phpstan" <<STUB
 #!/usr/bin/env bash
 echo "phpstan \$*" >> "$ARGV_LOG"
 case "\$(cat "$MODE_FILE" 2>/dev/null)" in
     phpstan-finding) printf '%s:9:Undefined variable: \$ghost\n' "\$2"; exit 1 ;;
     phpstan-crash) echo "PHP Fatal error:  Allowed memory size of 134217728 bytes exhausted" >&2; exit 255 ;;
-    phpstan-slow) exec sleep 30 ;;
+    phpstan-slow) exec sleep "$SLOW_STUB_SECONDS" ;;
 esac
 exit 0
 STUB
@@ -100,7 +108,7 @@ case "\$(cat "$MODE_FILE" 2>/dev/null)" in
         echo "::error file=$SRC_DIR/Presentation/Page.php,line=4::App\\\\Presentation\\\\Page must not depend on App\\\\Support\\\\Clock (Presentation on Support)"
         exit 1 ;;
     deptrac-crash) echo ' [ERROR] The file "deptrac.yaml" does not exist.'; exit 1 ;;
-    deptrac-slow) exec sleep 30 ;;
+    deptrac-slow) exec sleep "$SLOW_STUB_SECONDS" ;;
 esac
 exit 0
 STUB
@@ -108,15 +116,20 @@ chmod +x "$BIN_DIR/phpstan" "$BIN_DIR/deptrac"
 
 set_mode() { printf '%s\n' "$1" > "$MODE_FILE"; }
 
-hook_output() {
+hook_output_with_budgets() {
     printf '{"tool_name":"Write","tool_input":{"file_path":"%s"}}' "$LEDGER" \
-        | CRAFTSMAN_SA_BUDGET_FILE=1 CRAFTSMAN_SA_BUDGET_PROJECT=1 \
+        | CRAFTSMAN_SA_BUDGET_FILE="$1" CRAFTSMAN_SA_BUDGET_PROJECT="$2" \
             bash "$ROOT_DIR/hooks/post-write-check.sh" 2>/dev/null
+}
+
+hook_output() {
+    hook_output_with_budgets "$VERDICT_BUDGET_SECONDS" "$VERDICT_BUDGET_SECONDS"
 }
 
 ci_rules_and_exit() {
     local report status=0
-    report=$(bash "$ROOT_DIR/ci/craftsman-ci.sh" --format json src/Domain/Ledger.php 2>/dev/null) || status=$?
+    report=$(CRAFTSMAN_SA_BUDGET_FILE="$VERDICT_BUDGET_SECONDS" CRAFTSMAN_SA_BUDGET_PROJECT="$VERDICT_BUDGET_SECONDS" \
+        bash "$ROOT_DIR/ci/craftsman-ci.sh" --format json src/Domain/Ledger.php 2>/dev/null) || status=$?
     printf '%s exit=%s' "$(printf '%s' "$report" | grep -oE '"rule":"[A-Z0-9-]+"' | cut -d'"' -f4 | sort -u | tr '\n' ' ')" "$status"
 }
 
@@ -196,10 +209,11 @@ fi
 
 set_mode phpstan-slow
 started=$SECONDS
-SLOW_OUT=$(hook_output)
+SLOW_OUT=$(hook_output_with_budgets "$EXHAUSTED_BUDGET_SECONDS" "$VERDICT_BUDGET_SECONDS")
 elapsed=$(( SECONDS - started ))
-if echo "$SLOW_OUT" | grep -q 'ANALYSER001' && [[ $elapsed -lt 15 ]]; then
-    log_pass "a PHPStan run stopped by the budget is reported (${elapsed}s against 1s)"
+if echo "$SLOW_OUT" | grep -q 'ANALYSER001.*phpstan.*its time budget ran out' \
+    && [[ $elapsed -lt $SLOW_STUB_SECONDS ]]; then
+    log_pass "a PHPStan run stopped by the budget is reported (${elapsed}s against ${EXHAUSTED_BUDGET_SECONDS}s)"
 else
     log_fail "a PHPStan run stopped by the budget is reported" \
         "${elapsed}s, got '$(echo "$SLOW_OUT" | tr '\n' ' ' | cut -c1-200)'"
@@ -221,10 +235,11 @@ fi
 
 set_mode deptrac-slow
 started=$SECONDS
-DEPTRAC_SLOW_OUT=$(hook_output)
+DEPTRAC_SLOW_OUT=$(hook_output_with_budgets "$VERDICT_BUDGET_SECONDS" "$EXHAUSTED_BUDGET_SECONDS")
 elapsed=$(( SECONDS - started ))
-if echo "$DEPTRAC_SLOW_OUT" | grep -q 'ANALYSER001' && [[ $elapsed -lt 15 ]]; then
-    log_pass "a deptrac run stopped by the budget is reported (${elapsed}s against 1s)"
+if echo "$DEPTRAC_SLOW_OUT" | grep -q 'ANALYSER001.*deptrac.*its time budget ran out' \
+    && [[ $elapsed -lt $SLOW_STUB_SECONDS ]]; then
+    log_pass "a deptrac run stopped by the budget is reported (${elapsed}s against ${EXHAUSTED_BUDGET_SECONDS}s)"
 else
     log_fail "a deptrac run stopped by the budget is reported" \
         "${elapsed}s, got '$(echo "$DEPTRAC_SLOW_OUT" | tr '\n' ' ' | cut -c1-200)'"
