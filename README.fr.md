@@ -221,9 +221,9 @@ n'est encore qualifiée, donc pas de badge.
 
 ## Commandes
 
-Quinze commandes ne démarrent que si vous les tapez. Sept (`challenge`,
-`debug`, `test`, `team`, `rag`, `mlops`, `agent-design`) peuvent être lancées
-par le modèle quand le contexte s'y prête. Chaque commande a un exemple
+Douze commandes ne démarrent que si vous les tapez. Dix (`challenge`,
+`debug`, `design`, `refactor`, `spec`, `test`, `team`, `rag`, `mlops`,
+`agent-design`) peuvent être lancées par le modèle quand le contexte s'y prête. Chaque commande a un exemple
 commenté avec sa sortie attendue : [COMMANDS-QUICK-REF.md](COMMANDS-QUICK-REF.md).
 
 ## Tous les langages, tous les frameworks

@@ -1,9 +1,8 @@
 ---
 name: spec
 model: sonnet
-description: Specification-first development (BDD/TDD). Use when implementing new features, creating new components, or when requirements need clarification through tests.
+description: Write the specification test-first: behaviours listed, failing tests written and seen red before any production code. Use when the user asks for TDD, tests first, or turns acceptance criteria into tests. Not for fixing a bug or editing tests.
 effort: medium
-disable-model-invocation: true
 ---
 
 # /craftsman:spec - Specification-First Development

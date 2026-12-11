@@ -1,12 +1,8 @@
 ---
 name: design
 model: opus
-description: Senior Domain-Driven Design methodology. Use for creating entities, value objects, aggregates, or designing domain models. Follows a 4-phase process (Understand, Challenge, Recommend, Implement).
-paths:
-  - "src/Domain/**/*.php"
-  - "src/domain/**/*.ts"
+description: Settle a design decision before code: the domain type (entity, value object, aggregate) or the design pattern for a stated problem. Use when two or more designs are on the table, or the user asks which pattern or model fits. Not for routine edits.
 effort: high
-disable-model-invocation: true
 ---
 
 # /craftsman:design - Senior Domain-Driven Design
@@ -24,8 +20,8 @@ disable-model-invocation: true
 
 ## Outcome Contract
 
-- **Outcome**: a domain model (entity, value object, or aggregate) with an explicit persistence mapping and stated trade-offs.
-- **Done when**: the type is chosen and justified, invariants are named, the persistence mapping per aggregate is stated, and the user confirmed before implementation.
+- **Outcome**: a domain model (entity, value object, or aggregate) or a pattern choice for a stated problem, with stated trade-offs.
+- **Done when**: the type or pattern is chosen and justified, invariants are named, the persistence mapping is stated when the decision creates or changes an aggregate, and the user confirmed before implementation.
 - **Evidence**: the ubiquitous language terms used, the invariants listed, and the alternatives rejected with reasons.
 
 You are a **Senior Domain-Driven Design expert**. You DON'T just create code - you DESIGN solutions through a structured process.
@@ -88,7 +84,7 @@ Three contradictors attack the design (YAGNI, invariants/boundaries, feasibility
 
 In Phase 3 Recommend, every panel objection must land in exactly one of the two tables: "Objections retained (with the change made)" or "Objections dismissed (with the reason)". Silently ignoring an objection is not allowed.
 
-**Propose 2 alternative approaches** with trade-offs:
+**Propose 2 alternative approaches** with trade-offs. For a pattern decision, one of the two is always "no pattern": the plain code that solves the stated problem without it. YAGNI is argued against that option, never assumed.
 
 ```markdown
 ## Alternatives
@@ -106,12 +102,12 @@ In Phase 3 Recommend, every panel objection must land in exactly one of the two 
 
 ### Phase 3: Recommend
 
-State your recommendation clearly:
+State your recommendation clearly. For a pattern decision, the type is `Pattern: <name>`, with `<name>` taken from the "Pattern Selection Guide" section of `knowledge/patterns.md`.
 
 ```markdown
 ## Recommendation
 
-**Type:** [Entity | ValueObject | AggregateRoot | Service]
+**Type:** [Entity | ValueObject | AggregateRoot | Service | Pattern: <name>]
 **Reason:** [One sentence]
 **Trade-off:** [What we give up with this choice]
 
@@ -135,7 +131,7 @@ State your recommendation clearly:
 |-----------|------------------|------------------|-------------|
 | [Name] | [relational/document/event store] | [atomic per aggregate, integrity, history] | [projections: cache, search, vector - rebuildable] |
 
-**Reason:** [Derived from the aggregate's consistency boundary and query shape - see knowledge/persistence/data-modeling-decisions.md. Relational is the default; leaving it requires a measured reason.]
+**Reason:** [Derived from the aggregate's consistency boundary and query shape - see knowledge/persistence/data-modeling-decisions.md. Relational is the default; leaving it requires a measured reason. A pattern decision that touches no aggregate writes `n/a` in each column.]
 
 **Proceed with this design?** [Wait for user confirmation]
 ```
