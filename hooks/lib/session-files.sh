@@ -70,9 +70,10 @@ _session_files_root() {
     printf '%s' "${lib%/*}"
 }
 
-# The four fields `runtime_paths.py context` answers for a hook payload: the
-# session id, its data directory, its cache directory, and the plugin root the
-# binding names ('' when no binding answers for this session), NUL-separated.
+# The five fields `runtime_paths.py context` answers for a hook payload: the
+# session id, its data directory, its cache directory, the plugin root the
+# binding names ('' when no binding answers for this session), and the
+# payload's hook_event_name (hook-runs.sh records it), NUL-separated.
 _session_files_context_of() {
     printf '%s' "${1:-}" | python3 "${SESSION_FILES_LIB_DIR}/runtime_paths.py" context 2>/dev/null
 }
@@ -82,6 +83,7 @@ _session_files_read_context() {
         IFS= read -r -d '' _CRAFTSMAN_SESSION_DATA_DIR || true
         IFS= read -r -d '' _CRAFTSMAN_CACHE_DIR || true
         IFS= read -r -d '' _CRAFTSMAN_BOUND_ROOT || true
+        IFS= read -r -d '' CRAFTSMAN_HOOK_EVENT || true
     } < <(_session_files_context_of "${1:-}")
 }
 
@@ -150,7 +152,7 @@ _session_files_sweep_due() {
 }
 
 # What session_file names, by pattern: one find per pattern, once a day.
-SESSION_FILES_SWEPT=('session-state-*.json' 'session-start-ts-*' 'session-writes-*' 'session-violations-*')
+SESSION_FILES_SWEPT=('session-state-*.json' 'session-start-ts-*' 'session-writes-*' 'session-violations-*' 'hook-runs-*' 'hook-stdout-*')
 session_files_sweep() {
     local days="${1:-7}" dir pattern
     dir=$(_session_files_dir)
