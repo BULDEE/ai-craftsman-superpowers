@@ -9,10 +9,13 @@ advisory defaults, so a pack shipping DART001 had nowhere to declare any of it.
 
 Output, one row per rule:
 
-    <id>\t<group>\t<default_severity>\t<owner>\t<text>\t<never_ignorable: yes|no>\t<relaxed_in_tests: yes|no>\t<no_outcome: yes|no>
+    <id>\t<group>\t<default_severity>\t<owner>\t<text>\t<never_ignorable: yes|no>\t<relaxed_in_tests: yes|no>\t<no_outcome: yes|no>\t<technique>\t<technique_source>
 
-Text comes last: it is the only field that may contain spaces, so a consumer can
-cut the first four columns without quoting rules.
+Text and technique are free text, single line, no tab: a consumer reads any
+column by index. The last two are empty when the rule declares no technique, or
+when the declaration was refused (CR-436): a source that is not a file under the
+plugin root, one key without the other, a technique on several lines, or a pair
+longer than TECHNIQUE_CEILING. A refusal keeps the rule and exits non-zero.
 
 A separate marker row fixes the order groups appear in:
 
@@ -31,6 +34,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 VALID_SEVERITIES = ("block", "warn", "ignore")
 GROUP_MARKER = "__group__"
+TECHNIQUE_CEILING = 300
+PLUGIN_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
 def _parse(path: str) -> dict:
@@ -132,6 +137,32 @@ def _emit(row: list) -> None:
     sys.stdout.write("\t".join(str(field) for field in row) + "\n")
 
 
+def _source_is_plugin_file(source: str) -> bool:
+    """A file under the plugin root, named relative to it."""
+    if os.path.isabs(source):
+        return False
+    root = os.path.realpath(PLUGIN_ROOT)
+    resolved = os.path.realpath(os.path.join(root, source))
+    return resolved.startswith(root + os.sep) and os.path.isfile(resolved)
+
+
+def _technique_refusal(technique: str, source: str) -> str:
+    """Why a technique declaration cannot be compiled, empty when it can."""
+    if not technique and not source:
+        return ""
+    if not technique or not source:
+        return "declares one of technique and technique_source without the other"
+    if "\n" in technique or "\t" in technique:
+        return "declares a technique that is not a single line without a tab"
+    length = len(technique) + len(source)
+    if length > TECHNIQUE_CEILING:
+        return (f"declares a technique and source of {length} characters, "
+                f"the ceiling is {TECHNIQUE_CEILING}")
+    if not _source_is_plugin_file(source):
+        return f"declares technique_source '{source}', not a file under the plugin root"
+    return ""
+
+
 class _Registry:
     """Carries ownership so the per-rule helpers stay within three parameters."""
 
@@ -142,6 +173,7 @@ class _Registry:
         # declaration cannot unprint a line already sent to stdout.
         self._rows: dict = {}
         self.conflicts = 0
+        self.refusals = 0
 
     def add_manifest(self, path: str, owner: str) -> None:
         parsed = _parse(path)
@@ -218,6 +250,17 @@ class _Registry:
         # (ANALYSER001, a Level 2 lint). Its disappearance records no outcome (#151).
         return [flag("never_ignorable"), flag("relaxed_in_tests"), flag("no_outcome")]
 
+    def _technique_of(self, entry: dict, rule_id: str) -> list:
+        """Columns 9 and 10: the technique and its knowledge file, or empty."""
+        technique = str(entry.get("technique") or "").strip(" ")
+        source = str(entry.get("technique_source") or "").strip()
+        refusal = _technique_refusal(technique, source)
+        if not refusal:
+            return [technique, source]
+        self.refusals += 1
+        sys.stderr.write(f"craftsman: rule '{rule_id}' {refusal}\n")
+        return ["", ""]
+
     def _add_rule(self, entry: dict, owner: str) -> None:
         rule_id = str(entry.get("id") or "").strip()
         if not rule_id or not self._claim(rule_id, owner):
@@ -230,7 +273,7 @@ class _Registry:
             rule_id, group, self._severity_of(entry, rule_id), owner,
             str(entry.get("text") or rule_id), never_ignorable,
             relaxed_in_tests, no_outcome,
-        ]
+        ] + self._technique_of(entry, rule_id)
 
     def flush(self) -> None:
         for rule_id in self._rows:
@@ -253,7 +296,7 @@ def build(paths: list) -> int:
         if os.path.isfile(manifest):
             registry.add_manifest(manifest, _owner_of(manifest))
     registry.flush()
-    return 1 if registry.conflicts else 0
+    return 1 if registry.conflicts or registry.refusals else 0
 
 
 def main() -> int:

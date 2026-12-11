@@ -16,6 +16,9 @@
 #   rule_group RULE          → the doctrine section it belongs to
 #   rule_default_severity R  → block|warn|ignore, empty when unknown
 #   rule_owner RULE          → pack name, or "core"
+#   rule_technique RULE      → the technique that fixes it, empty when none
+#   rule_technique_source R  → the knowledge file it comes from
+#   rule_technique_line RULE → "Technique for RULE: ... (source: ...)", or nothing
 #   rule_groups              → group names, in doctrine order
 #   rules_in_group NAME      → rule ids of that group, declaration order
 # =============================================================================
@@ -129,6 +132,18 @@ rule_relaxed_in_tests() { [[ "$(_rule_field "$1" 7)" == "yes" ]]; }
 # The manifest said this rule can disappear without a fix (`no_outcome: true`):
 # a throttle, an analyser that did not run. No correction is recorded for it.
 rule_no_outcome()       { [[ "$(_rule_field "$1" 8)" == "yes" ]]; }
+# The technique that fixes the rule and the knowledge file it comes from
+# (`technique`, `technique_source`), empty when the manifest declares none.
+rule_technique()        { _rule_field "$1" 9; }
+rule_technique_source() { _rule_field "$1" 10; }
+# The line a hook message carries the first time the rule fires in a session,
+# nothing for a rule without a technique (CR-436).
+rule_technique_line() {
+    _rule_registry_ready || return 0
+    awk -F'\t' -v want="$1" '$1 == want && $9 != "" {
+        printf "Technique for %s: %s (source: %s)\n", $1, $9, $10; exit
+    }' "$_RULE_REGISTRY_FILE" 2>/dev/null
+}
 # A rule the registry knows. An id it does not know (a Level 2 analyser, a rule
 # a project wrote) has no declared way to vanish, so it gets no outcome.
 rule_is_registered()    { [[ -n "$(_rule_field "$1" 4)" ]]; }
