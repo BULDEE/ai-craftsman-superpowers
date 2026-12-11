@@ -94,8 +94,10 @@ _hook_runs_resolve() { # <payload json>
         _hook_runs_event "${CRAFTSMAN_HOOK_EVENT:-}"
         return 0
     fi
-    IFS=$'\t' read -r raw_id raw_event < <(printf '%s' "${1:-}" \
-        | jq -r '[(.session_id // "" | tostring), (.hook_event_name // "" | tostring)] | @tsv' 2>/dev/null) || true
+    # Split on 0x1f, never on a tab: a tab is IFS whitespace, so an empty id
+    # was dropped and the event shifted into its place.
+    IFS=$'\037' read -r raw_id raw_event < <(printf '%s' "${1:-}" \
+        | jq -r '[(.session_id, .hook_event_name) | . // "" | tostring | gsub("\u001f"; "")] | join("\u001f")' 2>/dev/null) || true
     _hook_runs_identity "$raw_id"
     _hook_runs_locate "$_HOOK_RUNS_ID"
     _hook_runs_event "$raw_event"

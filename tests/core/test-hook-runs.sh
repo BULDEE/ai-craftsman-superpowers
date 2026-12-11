@@ -162,6 +162,17 @@ if [[ -z "$OUT" && "$(cat "$WORK/data/hook-runs-$SESSION" 2>/dev/null)" == "PreT
 else
     log_fail "unbound path" "output '$OUT', line '$(cat "$WORK/data/hook-runs-$SESSION" 2>/dev/null)'"
 fi
+# A payload with no session_id: the id is omitted from the file name, and the
+# event is still the payload's (an empty first field once shifted it into the id).
+fresh_data
+OUT=$(cd "$WORK" && printf '%s' '{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"true"}}' \
+    | CLAUDE_PLUGIN_DATA="$WORK/data" bash "$ROOT_DIR/hooks/shell-write-mark.sh" 2>&1)
+if [[ -z "$OUT" && "$(cat "$WORK/data/hook-runs" 2>/dev/null)" == "PreToolUse${TAB}shell-write-mark${TAB}silent" \
+    && "$(find "$WORK/data" -name 'hook-runs*' | wc -l | tr -d ' ')" == 1 ]]; then
+    log_pass "no session_id: hook-runs holds PreToolUse<TAB>shell-write-mark<TAB>silent"
+else
+    log_fail "unbound path, no session_id" "files: $(ls "$WORK/data" | tr '\n' ' '), line '$(cat "$WORK/data"/hook-runs* 2>/dev/null)'"
+fi
 if [[ ! -e "$CRAFTSMAN_RUNTIME_HOME/.claude/craftsman/sessions/$SESSION.json" ]]; then
     log_pass "the unbound path writes no binding"
 else
