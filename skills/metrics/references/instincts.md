@@ -34,6 +34,14 @@ Then ask what to do:
 
 The `approved` list is what is already codified: offer retirement (delete the directory holding its `SKILL.md`) for instincts the user no longer wants. Never approve or reject without an explicit user decision: automatic promotion is forbidden by ADR-0020.
 
+A learned skill is named by its rule's code and wording, `learned-<code>-<wording>` (`learned-ts001-no-any-use-a-precise-type-or-unknown`), and keeps the code alone (`learned-ts001`) when the registry does not know the rule. Skills approved before that naming keep their code-only name until the user asks to rename them:
+
+```bash
+bash "$(craftsman-path bin/craftsman-helper)" instincts refresh-skills
+```
+
+It rewrites each approved skill still on disk under its readable name, keeps its approval date, and removes the code-only directory only when it holds nothing but the generated `SKILL.md`, and names anything else as `kept:`, left alone. A skill the user deleted stays retired (`skipped:`). Run it only on the user's word.
+
 ### Step 10: Cross-Project Promotion (scoping)
 
 An instinct approved in a single project stays project-scoped: it belongs to that codebase, and injecting it elsewhere is contamination. When the SAME rule has been approved in two or more independent projects, it stops being a codebase quirk and starts describing how you work. Only then is global promotion offered:
@@ -48,4 +56,4 @@ Present each candidate with its project count, then promote only on an explicit 
 bash "$(craftsman-path bin/craftsman-helper)" instincts promote <RULE>
 ```
 
-With no directory, this writes `learned-global-<rule>/SKILL.md` (`user-invocable: false`) under the host's user skills directory, as `hooks/host-capabilities.json` declares it (`~/.claude/skills` on Claude Code, `~/.agents/skills` on Codex), applied across all projects. On a host that declares none yet (Grok today), the helper refuses: tell the user, and do not pick a directory for them. The same rule as project scope holds: never promote automatically, and retirement is deleting the file.
+With no directory, this writes `learned-global-<code>-<wording>/SKILL.md` (`learned-global-<code>` for a rule the registry does not know) (`user-invocable: false`) under the host's user skills directory, as `hooks/host-capabilities.json` declares it (`~/.claude/skills` on Claude Code, `~/.agents/skills` on Codex), applied across all projects. Promoting a rule again rewrites its global skill under that name and removes the code-only `learned-global-<code>` an earlier version wrote. On a host that declares none yet (Grok today), the helper refuses: tell the user, and do not pick a directory for them. The same rule as project scope holds: never promote automatically, and retirement is deleting the file.

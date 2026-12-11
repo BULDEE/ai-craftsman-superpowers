@@ -118,6 +118,20 @@ under `~/.claude/skills/learned-global-<slug>/`) shipped without a home in
 this ADR. It is part of this decision: approval stays per project, and only
 agreement across projects earns a skill that follows the user.
 
+## Amendment (2026-12-11): a learned skill is named by its rule's wording
+
+`learned-<slug>` and `learned-global-<slug>` named a skill by its rule code
+alone, which tells neither the user nor the model what it holds (CR-434).
+The name is now `learned-<code>-<wording>` (`learned-global-<code>-<wording>`),
+slugged from the registry wording and cut on a hyphen at the 64 characters
+of the Agent Skills format, and the description and title carry the wording
+next to the code. A rule the registry does not know keeps the code-only name.
+The description is written as a JSON string, so pack text cannot close the
+frontmatter. Renaming the skills approved before stays a human act:
+`instincts.py refresh-skills` rewrites them on request, never on its own,
+and removes a code-only directory only when it holds the generated
+`SKILL.md` alone.
+
 ## Amendment (2026-11-16): a refusal before the write is a finding
 
 The loop learns from a blocking finding that a later write no longer carries.

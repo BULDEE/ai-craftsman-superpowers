@@ -11,6 +11,9 @@ Subcommands:
   reject <db> <id>                          mark rejected (re-proposed only on new evidence)
   global-candidates <db>                    rules approved in 2+ projects (promotion candidates)
   promote <db> <rule> [skills_dir]          generate a global learned skill for a rule
+  refresh-skills <db> <project_hash> [skills_dir]
+                                            rewrite the approved skills still on disk under
+                                            their readable names (never automatic)
 
 A skills_dir left out is the current host's, from hooks/host-capabilities.json.
 
@@ -31,7 +34,7 @@ import sys
 # Loaded by path as well as run as a script (the 3.9 floor job imports every
 # hook library by file): the sibling module is found from here, not from cwd.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from instinct_skills import approve, global_candidates, promote  # noqa: E402
+from instinct_skills import approve, global_candidates, promote, refresh_skills, rule_label  # noqa: E402
 
 MIN_OCCURRENCES = 3
 MIN_DISTINCT_FILES = 3
@@ -250,7 +253,7 @@ def list_instincts(conn: sqlite3.Connection, project_hash: str, status: str | No
         print("no instincts")
         return
     for iid, rule, occ, files, ignored, conf, st, summary in rows:
-        line = (f"#{iid} {rule} [{st}] confidence={conf} corrections={occ} "
+        line = (f"#{iid} {rule_label(rule)} [{st}] confidence={conf} corrections={occ} "
                 f"ignored={ignored} files={files}")
         print(line + (f" context={summary[:80]}" if summary else ""))
 
@@ -270,7 +273,7 @@ def _cmd_global_candidates(conn: sqlite3.Connection, _args: list[str]) -> None:
         print("no global candidates")
         return
     for rule, projects, occurrences, _summary in rows:
-        print(f"{rule} [global-candidate] projects={projects} corrections={occurrences}")
+        print(f"{rule_label(rule)} [global-candidate] projects={projects} corrections={occurrences}")
 
 
 def _cmd_promote(conn: sqlite3.Connection, args: list[str]) -> None:
@@ -310,7 +313,7 @@ def _cmd_reject_stale(conn: sqlite3.Connection, args: list[str]) -> None:
     rejected = []
     for instinct_id, rule, _wait in stale_candidates(conn, args[0]):
         if conn.execute(_REJECT_INSTINCT, (instinct_id,)).rowcount:
-            rejected.append(f"rejected: #{instinct_id} {rule}")
+            rejected.append(f"rejected: #{instinct_id} {rule_label(rule)}")
     conn.commit()
     print("\n".join(rejected) if rejected else "no stale candidates")
 
@@ -327,6 +330,10 @@ def _cmd_reject(conn: sqlite3.Connection, args: list[str]) -> None:
     reject(conn, int(args[0]))
 
 
+def _cmd_refresh_skills(conn: sqlite3.Connection, args: list[str]) -> None:
+    refresh_skills(conn, args[0], args[1] if len(args) > 1 else None)
+
+
 COMMANDS = {
     "candidates": (_cmd_candidates, 1),
     "pending-count": (_cmd_pending_count, 1),
@@ -337,6 +344,7 @@ COMMANDS = {
     "reject": (_cmd_reject, 1),
     "global-candidates": (_cmd_global_candidates, 0),
     "promote": (_cmd_promote, 1),
+    "refresh-skills": (_cmd_refresh_skills, 1),
 }
 
 

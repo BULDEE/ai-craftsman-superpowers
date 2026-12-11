@@ -492,6 +492,9 @@ echo "=== A learned skill carries its rule's wording (CR-379) ==="
 # post-write-check.sh records for every resolved advisory finding says nothing.
 TS001_WORDING="no any - use a precise type or unknown"
 PHP001_WORDING="declare(strict_types=1) in every PHP file"
+# The skill a registry names by its wording (CR-434): code first, then the words.
+TS001_NAME="learned-ts001-no-any-use-a-precise-type-or-unknown"
+PHP001_NAME="learned-php001-declare-strict-types-1-in-every-php-file"
 
 # wording_fixture <rule> <context> [project...]: a directory holding a registry
 # that lists TS001 and PHP001, and three fixed corrections of <rule> in three
@@ -542,14 +545,14 @@ assert_pattern() {
 WORD_DIR=$(wording_fixture TS001 "advisory finding resolved")
 wording_approve "$WORD_DIR" TS001 p1 "$WORD_DIR/registry.tsv"
 assert_pattern "the advisory sentinel is not the pattern: the rule's wording is" \
-    "TS001: $TS001_WORDING." "$WORD_DIR/.claude/skills/learned-ts001/SKILL.md"
+    "TS001: $TS001_WORDING." "$WORD_DIR/.claude/skills/$TS001_NAME/SKILL.md"
 rm -rf "$WORD_DIR"
 
 WORD_DIR=$(wording_fixture PHP001 "added strict_types")
 wording_approve "$WORD_DIR" PHP001 p1 "$WORD_DIR/registry.tsv"
 assert_pattern "an informative context follows the wording as the recorded context" \
     "$(printf 'PHP001: %s.\n\nRecorded context: added strict_types' "$PHP001_WORDING")" \
-    "$WORD_DIR/.claude/skills/learned-php001/SKILL.md"
+    "$WORD_DIR/.claude/skills/$PHP001_NAME/SKILL.md"
 rm -rf "$WORD_DIR"
 
 WORD_DIR=$(wording_fixture XYZ001 "")
@@ -565,7 +568,228 @@ wording_approve "$WORD_DIR" TS001 p2
 (cd "$WORD_DIR" && CRAFTSMAN_RULE_REGISTRY="$WORD_DIR/registry.tsv" \
     python3 "$INSTINCTS" promote "$WORD_DIR/m.db" TS001 "$WORD_DIR/.claude/skills") >/dev/null 2>&1
 assert_pattern "promote writes the rule's wording into the global skill" \
-    "TS001: $TS001_WORDING." "$WORD_DIR/.claude/skills/learned-global-ts001/SKILL.md"
+    "TS001: $TS001_WORDING." "$WORD_DIR/.claude/skills/learned-global-ts001-no-any-use-a-precise-type-or-unknown/SKILL.md"
+rm -rf "$WORD_DIR"
+
+echo ""
+echo "=== A learned skill is named by its rule's wording (CR-434) ==="
+
+# A skill named learned-ts001 says nothing to the person reading the list or to
+# the model choosing what to load. The registry wording names it, the code stays
+# in the name, the description and the title, and a rule the registry does not
+# know keeps today's code-only skill word for word.
+
+# wording_run <dir> <subcommand> [args...]: instincts.py run from the fixture
+# directory with its registry, printing what it prints.
+wording_run() {
+    local dir="$1"
+    shift
+    (cd "$dir" && CRAFTSMAN_RULE_REGISTRY="$dir/registry.tsv" python3 "$INSTINCTS" "$@" 2>&1)
+}
+
+# wording_id <dir> <rule> <project>
+wording_id() {
+    sqlite3 "$1/m.db" "SELECT id FROM instincts WHERE rule='$2' AND project_hash='$3';"
+}
+
+# wording_rule <dir> <rule> <wording>: one more registry row.
+wording_rule() {
+    printf '%s\tTest\terror\ttest\t%s\tno\tno\n' "$2" "$3" >> "$1/registry.tsv"
+}
+
+# The frontmatter of a generated skill, judged the way a YAML reader sees it:
+# exactly two fences before the title, the three keys in order, a description
+# that decodes as JSON to text holding the wording, and no line `name: pwned`.
+FRONTMATTER_CHECK=$(cat <<'PY'
+import json, sys
+lines = open(sys.argv[1]).read().split("\n")
+title = next((i for i, line in enumerate(lines) if line.startswith("# ")), len(lines))
+fences = [i for i, line in enumerate(lines[:title]) if line == "---"]
+head = lines[1:fences[1]] if len(fences) == 2 and fences[0] == 0 else []
+keys = [line.split(":", 1)[0] for line in head]
+problems = [] if len(fences) == 2 else ["fences=%s" % fences]
+if keys != ["name", "description", "user-invocable"]: problems.append("keys=%s" % keys)
+description = next((line[len("description: "):] for line in head if line.startswith("description: ")), "")
+try:
+    if sys.argv[2] not in json.loads(description): problems.append("wording not in description")
+except ValueError:
+    problems.append("description is not JSON: %r" % description)
+if "name: pwned" in lines: problems.append("a line reads name: pwned")
+try:
+    import yaml
+    if sorted(yaml.safe_load("\n".join(head)) or {}) != ["description", "name", "user-invocable"]:
+        problems.append("yaml keys")
+except ImportError:
+    pass
+print("; ".join(problems) or "ok")
+PY
+)
+
+# AC 1: the name, the description and the title carry the wording and the code.
+WORD_DIR=$(wording_fixture TS001 "")
+wording_approve "$WORD_DIR" TS001 p1 "$WORD_DIR/registry.tsv"
+NAMED="$WORD_DIR/.claude/skills/$TS001_NAME/SKILL.md"
+stale_assert "a known rule's skill is named by its code and its wording" "name: $TS001_NAME" \
+    "$(grep '^name:' "$NAMED" 2>&1)"
+assert_contains "its description states the rule and its wording" "$(grep '^description:' "$NAMED" 2>&1)" \
+    "TS001: $TS001_WORDING"
+stale_assert "its title reads the wording, then the code" "# Learned Instinct: $TS001_WORDING (TS001)" \
+    "$(grep '^# ' "$NAMED" 2>&1)"
+stale_assert "and no code-only directory is written beside it" "absent" \
+    "$([[ -e "$WORD_DIR/.claude/skills/learned-ts001" ]] && echo present || echo absent)"
+rm -rf "$WORD_DIR"
+
+# AC 2: no registry, today's skill word for word, the description JSON-encoded.
+WORD_DIR=$(wording_fixture PHP001 "")
+wording_approve "$WORD_DIR" PHP001 p1
+FALLBACK="$WORD_DIR/.claude/skills/learned-php001/SKILL.md"
+FALLBACK_TEXT="Learned instinct for rule PHP001. Holds the rule, its wording, and how often and where this project fixed it (3 times across 3 files). Follow that rule when writing matching code."
+stale_assert "with no registry the skill keeps its code-only name" "name: learned-php001" \
+    "$(grep '^name:' "$FALLBACK" 2>&1)"
+stale_assert "and its code-only title" "# Learned Instinct: PHP001" "$(grep '^# ' "$FALLBACK" 2>&1)"
+stale_assert "and today's description, once JSON-decoded" "$FALLBACK_TEXT" \
+    "$(sed -n 's/^description: //p' "$FALLBACK" | python3 -c 'import json,sys; print(json.loads(sys.stdin.read()))' 2>&1)"
+rm -rf "$WORD_DIR"
+
+# AC 3: a registry that does not list the rule falls back the same way.
+WORD_DIR=$(wording_fixture XYZ001 "")
+wording_approve "$WORD_DIR" XYZ001 p1 "$WORD_DIR/registry.tsv"
+stale_assert "a rule the registry does not list keeps the code-only name" "name: learned-xyz001" \
+    "$(grep '^name:' "$WORD_DIR/.claude/skills/learned-xyz001/SKILL.md" 2>&1)"
+rm -rf "$WORD_DIR"
+
+# AC 4: a wording past the name budget is cut on a hyphen, at 64 characters at most.
+WORD_DIR=$(wording_fixture LONG001 "")
+wording_rule "$WORD_DIR" LONG001 "a very long rule wording that keeps going well past the sixty four character budget of a skill name"
+wording_approve "$WORD_DIR" LONG001 p1 "$WORD_DIR/registry.tsv"
+LONG_NAME=$(sed -n 's/^name: //p' "$WORD_DIR"/.claude/skills/learned-long001-*/SKILL.md 2>/dev/null)
+if [[ ${#LONG_NAME} -le 64 && "$LONG_NAME" =~ ^[a-z0-9]+(-[a-z0-9]+)*$ && "$LONG_NAME" == learned-long001-* \
+    && -f "$WORD_DIR/.claude/skills/$LONG_NAME/SKILL.md" ]]; then
+    log_pass "a long wording is cut on a hyphen within 64 characters, the code kept ($LONG_NAME)"
+else
+    log_fail "a long wording is cut within 64 characters" "name=[$LONG_NAME] (${#LONG_NAME} characters)"
+fi
+rm -rf "$WORD_DIR"
+
+# AC 5: a wording made to break YAML stays one quoted value in the frontmatter.
+HOSTILE='bad: "q" \ back --- name: pwned # x'
+WORD_DIR=$(wording_fixture XYZ002 "")
+wording_rule "$WORD_DIR" XYZ002 "$HOSTILE"
+wording_approve "$WORD_DIR" XYZ002 p1 "$WORD_DIR/registry.tsv"
+HOSTILE_SKILL=$(find "$WORD_DIR/.claude/skills" -name SKILL.md 2>/dev/null | head -1)
+stale_assert "a YAML-hostile wording cannot close the frontmatter or add a key" "ok" \
+    "$(python3 -c "$FRONTMATTER_CHECK" "$HOSTILE_SKILL" "$HOSTILE" 2>&1)"
+rm -rf "$WORD_DIR"
+
+# AC 6: the global skill is named the same way, and a second promote removes the
+# code-only global skill an earlier version generated.
+WORD_DIR=$(wording_fixture TS001 "" p1 p2)
+wording_approve "$WORD_DIR" TS001 p1
+wording_approve "$WORD_DIR" TS001 p2
+(cd "$WORD_DIR" && python3 "$INSTINCTS" promote "$WORD_DIR/m.db" TS001 "$WORD_DIR/.claude/skills") >/dev/null 2>&1
+PROMOTE_OUT=$(wording_run "$WORD_DIR" promote "$WORD_DIR/m.db" TS001 "$WORD_DIR/.claude/skills")
+stale_assert "the global skill's title reads the wording, then the code" \
+    "# Global Learned Instinct: $TS001_WORDING (TS001)" \
+    "$(grep '^# ' "$WORD_DIR/.claude/skills/learned-global-ts001-no-any-use-a-precise-type-or-unknown/SKILL.md" 2>&1)"
+stale_assert "promote again removes the code-only global skill" "absent" \
+    "$([[ -e "$WORD_DIR/.claude/skills/learned-global-ts001" ]] && echo present || echo absent)"
+assert_contains "and names it" "$PROMOTE_OUT" "removed: .*/learned-global-ts001$"
+rm -rf "$WORD_DIR"
+
+# AC 7: refresh-skills renames an approved skill the code-only template wrote,
+# dated by its approval, and leaves one skill for the rule.
+WORD_DIR=$(wording_fixture TS001 "")
+wording_approve "$WORD_DIR" TS001 p1
+sqlite3 "$WORD_DIR/m.db" "UPDATE instincts SET reviewed_at = '2026-01-02 03:04:05' WHERE rule = 'TS001';"
+REFRESH_OUT=$(wording_run "$WORD_DIR" refresh-skills "$WORD_DIR/m.db" p1 "$WORD_DIR/.claude/skills")
+stale_assert "refresh-skills writes the skill under its readable name" "name: $TS001_NAME" \
+    "$(grep '^name:' "$WORD_DIR/.claude/skills/$TS001_NAME/SKILL.md" 2>&1)"
+stale_assert "one skill remains for the rule" "$TS001_NAME" "$(find "$WORD_DIR/.claude/skills" -mindepth 1 -maxdepth 1 -name '*ts001*' -exec basename {} \;)"
+assert_contains "refresh-skills names what it refreshed" "$REFRESH_OUT" "refreshed: .*/$TS001_NAME/SKILL.md"
+assert_contains "and the code-only skill it removed" "$REFRESH_OUT" "removed: .*/learned-ts001$"
+assert_contains "the skill keeps the date it was approved" \
+    "$(cat "$WORD_DIR/.claude/skills/$TS001_NAME/SKILL.md" 2>&1)" "Approved by human review on 2026-01-02 via"
+rm -rf "$WORD_DIR"
+
+# AC 8: a skill the user deleted is retired, and refresh-skills does not bring it back.
+WORD_DIR=$(wording_fixture TS001 "")
+wording_approve "$WORD_DIR" TS001 p1
+rm -rf "$WORD_DIR/.claude/skills/learned-ts001"
+REFRESH_OUT=$(wording_run "$WORD_DIR" refresh-skills "$WORD_DIR/m.db" p1 "$WORD_DIR/.claude/skills")
+stale_assert "refresh-skills skips an approved rule whose skill was deleted" "skipped: TS001 (no skill on disk)" \
+    "$REFRESH_OUT"
+stale_assert "and writes no directory for it" "" "$(ls "$WORD_DIR/.claude/skills")"
+stale_assert "a project with nothing approved says so" "no approved instincts" \
+    "$(wording_run "$WORD_DIR" refresh-skills "$WORD_DIR/m.db" nobody "$WORD_DIR/.claude/skills")"
+rm -rf "$WORD_DIR"
+
+# AC 9: a code-only directory that is a symlink is never followed nor removed.
+WORD_DIR=$(wording_fixture TS001 "")
+LINKED=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-instinct-linked.XXXXXX")
+printf -- '---\nname: learned-ts001\n---\n\n# Learned Instinct: TS001\n' > "$LINKED/SKILL.md"
+ln -s "$LINKED" "$WORD_DIR/.claude/skills/learned-ts001"
+APPROVE_OUT=$(wording_run "$WORD_DIR" approve "$WORD_DIR/m.db" "$(wording_id "$WORD_DIR" TS001 p1)" "$WORD_DIR/.claude/skills")
+if [[ -f "$WORD_DIR/.claude/skills/$TS001_NAME/SKILL.md" && -L "$WORD_DIR/.claude/skills/learned-ts001" \
+    && "$(cat "$LINKED/SKILL.md")" == "$(printf -- '---\nname: learned-ts001\n---\n\n# Learned Instinct: TS001')" ]]; then
+    log_pass "a symlinked code-only directory is left as it was, its target untouched"
+else
+    log_fail "a symlinked code-only directory is left alone" "$APPROVE_OUT"
+fi
+assert_contains "and named as kept" "$APPROVE_OUT" "kept: .*/learned-ts001 (symlink)"
+rm -rf "$WORD_DIR" "$LINKED"
+
+# AC 10: a user's own SKILL.md, or a generated one with a file beside it, is kept.
+WORD_DIR=$(wording_fixture TS001 "")
+mkdir -p "$WORD_DIR/.claude/skills/learned-ts001"
+printf -- '---\nname: learned-ts001\n---\n\n# My own notes on TS001\n' > "$WORD_DIR/.claude/skills/learned-ts001/SKILL.md"
+APPROVE_OUT=$(wording_run "$WORD_DIR" approve "$WORD_DIR/m.db" "$(wording_id "$WORD_DIR" TS001 p1)" "$WORD_DIR/.claude/skills")
+assert_contains "a user's own SKILL.md under the code-only name is kept" "$APPROVE_OUT" \
+    "kept: .*/learned-ts001 (not a generated learned skill)"
+assert_contains "and left as the user wrote it" "$(cat "$WORD_DIR/.claude/skills/learned-ts001/SKILL.md")" \
+    "# My own notes on TS001"
+rm -rf "$WORD_DIR"
+
+WORD_DIR=$(wording_fixture TS001 "")
+mkdir -p "$WORD_DIR/.claude/skills/learned-ts001"
+printf -- '---\nname: learned-ts001\n---\n\n# Learned Instinct: TS001\n' > "$WORD_DIR/.claude/skills/learned-ts001/SKILL.md"
+printf 'mine\n' > "$WORD_DIR/.claude/skills/learned-ts001/notes.md"
+APPROVE_OUT=$(wording_run "$WORD_DIR" approve "$WORD_DIR/m.db" "$(wording_id "$WORD_DIR" TS001 p1)" "$WORD_DIR/.claude/skills")
+assert_contains "a code-only directory holding another file is kept" "$APPROVE_OUT" \
+    "kept: .*/learned-ts001 (holds other files)"
+stale_assert "with both its files" "SKILL.md notes.md" "$(LC_ALL=C ls "$WORD_DIR/.claude/skills/learned-ts001" | tr '\n' ' ' | sed 's/ $//')"
+rm -rf "$WORD_DIR"
+
+# AC 11: list names the wording next to the code, and nothing changes without a registry.
+WORD_DIR=$(wording_fixture TS001 "")
+LIST_ID=$(wording_id "$WORD_DIR" TS001 p1)
+LIST_OUT=$(wording_run "$WORD_DIR" list "$WORD_DIR/m.db" p1)
+if [[ "$LIST_OUT" == "#$LIST_ID TS001 ($TS001_WORDING) [candidate] confidence="* ]]; then
+    log_pass "list names the rule's wording next to its code"
+else
+    log_fail "list names the rule's wording" "$LIST_OUT"
+fi
+LIST_OUT=$(python3 "$INSTINCTS" list "$WORD_DIR/m.db" p1 2>&1)
+if [[ "$LIST_OUT" == "#$LIST_ID TS001 [candidate] confidence="* ]]; then
+    log_pass "with no registry the list line is unchanged"
+else
+    log_fail "with no registry the list line is unchanged" "$LIST_OUT"
+fi
+
+# AC 12: reject-stale and global-candidates name it too.
+sqlite3 "$WORD_DIR/m.db" "UPDATE instincts SET candidate_since = datetime('now', '-20 days');"
+stale_assert "reject-stale names the rule's wording" "rejected: #$LIST_ID TS001 ($TS001_WORDING)" \
+    "$(wording_run "$WORD_DIR" reject-stale "$WORD_DIR/m.db" p1)"
+rm -rf "$WORD_DIR"
+
+WORD_DIR=$(wording_fixture TS001 "" p1 p2)
+wording_approve "$WORD_DIR" TS001 p1
+wording_approve "$WORD_DIR" TS001 p2
+GLOBAL_OUT=$(wording_run "$WORD_DIR" global-candidates "$WORD_DIR/m.db")
+if [[ "$GLOBAL_OUT" == "TS001 ($TS001_WORDING) [global-candidate] projects=2 "* ]]; then
+    log_pass "global-candidates names the rule's wording"
+else
+    log_fail "global-candidates names the rule's wording" "$GLOBAL_OUT"
+fi
 rm -rf "$WORD_DIR"
 
 echo ""

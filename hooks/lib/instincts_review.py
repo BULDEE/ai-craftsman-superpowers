@@ -22,7 +22,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from instinct_skills import (_evidence_contexts, _resolve_skills_dir, _rule_info,  # noqa: E402
-                             _skill_for, _slugify, _untrusted, informative_context)
+                             _skill_for, _untrusted, informative_context, skill_name)
 from instincts import _connect, refresh_candidates  # noqa: E402
 
 
@@ -46,8 +46,16 @@ def _candidate_entry(conn: sqlite3.Connection, project_hash: str, row: tuple, sk
         {"file": _untrusted(file_pattern, 120), "context": _untrusted(context, 120)}
         for context, file_pattern in _evidence_contexts(conn, project_hash, rule)
     ]
-    entry["skill_path"] = str(skills_dir / f"learned-{_slugify(rule)}" / "SKILL.md")
+    entry["skill_path"] = str(skills_dir / skill_name(rule) / "SKILL.md")
     entry["skill_preview"] = _skill_for(conn, project_hash, (rule, summary, fixed, files, confidence))
+    return entry
+
+
+# What is already codified, with what the rule asks, as a candidate carries it.
+def _approved_entry(row: tuple) -> dict:
+    iid, rule, confidence, fixed, _rejected, files, _summary, _status = row
+    entry = {"id": iid, "rule": _untrusted(rule, 40), "confidence": confidence, "fixed": fixed, "files": files}
+    entry.update(_rule_info(rule))
     return entry
 
 
@@ -66,10 +74,8 @@ def review_queue(conn: sqlite3.Connection, project_hash: str, skills_dir: str | 
     ).fetchall()
     queue: dict = {"candidates": [], "approved": []}
     for row in rows:
-        iid, rule, confidence, fixed, _rejected, files, _summary, status = row
-        if status == "approved":
-            queue["approved"].append({"id": iid, "rule": _untrusted(rule, 40), "confidence": confidence,
-                                      "fixed": fixed, "files": files})
+        if row[-1] == "approved":
+            queue["approved"].append(_approved_entry(row))
             continue
         queue["candidates"].append(_candidate_entry(conn, project_hash, row, destination))
     return queue
