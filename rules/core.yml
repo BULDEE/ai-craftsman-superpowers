@@ -129,6 +129,17 @@ rules:
     default_severity: warn
     no_outcome: true
 
+  # Emitted by hooks/lib/domain-primitive.sh when a write adds, to a domain
+  # file, a property or parameter typed with a bare scalar while that domain
+  # already declares a type of its own (CR-435). Advisory: a primitive may
+  # stay bare for a reason, and the finding goes once the member is
+  # committed, fixed or not, hence no outcome.
+  - id: PRIM001
+    group: Advisory
+    text: "a bare primitive added where the domain already types its primitives - give it a type of its own, or say why it stays bare"
+    default_severity: warn
+    no_outcome: true
+
   # Emitted by hooks/lib/static-analysis.sh for every language: a Level 2/3
   # analyser that crashed or ran out of its budget gave no verdict, and saying
   # nothing let the gate read exactly like a clean pass (CR-174). Advisory

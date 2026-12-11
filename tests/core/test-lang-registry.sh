@@ -850,6 +850,100 @@ conventional_names_refused "$CONV_DIR"
 conventional_names_parity "$CONV_DIR"
 rm -rf "$CONV_DIR"
 
+# --- domain_type_patterns and scalar_member_patterns have a consumer ---
+echo ""
+echo "--- domain_type_patterns and scalar_member_patterns are read by the domain primitive check ---"
+# The languages the real packs declare both for: PHP and TypeScript only.
+domain_patterns_declared() {
+    local capability declared
+    for capability in domain_type_patterns scalar_member_patterns; do
+        declared=$(python3 "$ROOT_DIR/hooks/lib/lang_registry.py" "$ROOT_DIR"/packs/*/pack.yml 2>/dev/null \
+            | awk -F'\t' -v cap="$capability" '$2 == cap {print $1}' | sort -u | tr '\n' ' ')
+        if [[ "$declared" == "php typescript " ]]; then
+            log_pass "the packs declare $capability for php typescript"
+        else
+            log_fail "$capability declared set" "got '${declared}'"
+        fi
+    done
+}
+
+# An entry that does not compile, or that lacks a group its reader names, is
+# refused by name, and the valid entry beside it still compiles.
+domain_patterns_refused() { # <scratch directory>
+    local refused rows
+    cat > "$1/refused.yml" <<'YAML'
+name: fake
+version: "1"
+languages:
+  - id: badprim
+    extensions: [bp1]
+    domain_type_patterns:
+      - '(unclosed'
+      - '^type ([A-Z][a-z]+)'
+      - '^type (?P<type>[A-Z][a-z]+)'
+    scalar_member_patterns:
+      - '(?P<member>[a-z]+): int'
+      - '(?P<scalar>int) (?P<other>[a-z]+)'
+YAML
+    refused=$(python3 "$ROOT_DIR/hooks/lib/lang_registry.py" "$1/refused.yml" 2>&1 >/dev/null)
+    rows=$(registry_of "$1/refused.yml" | awk -F'\t' '$2 ~ /^(domain_type|scalar_member)_patterns$/ {print $2 "=" $3}')
+    if [[ "$refused" == *"domain_type_patterns '(unclosed'"* \
+        && "$refused" == *"domain_type_patterns '^type ([A-Z][a-z]+)', which has no named group type"* \
+        && "$refused" == *"scalar_member_patterns '(?P<member>[a-z]+): int', which has no named group scalar"* \
+        && "$refused" == *"scalar_member_patterns '(?P<scalar>int) (?P<other>[a-z]+)', which has no named group member"* \
+        && "$rows" == "domain_type_patterns=^type (?P<type>[A-Z][a-z]+)" ]]; then
+        log_pass "a domain pattern that does not compile or lacks its named group is refused, by name, and the valid one compiles"
+    else
+        log_fail "bad domain patterns" "stderr='$refused' rows='$rows'"
+    fi
+}
+
+domain_patterns_parity() { # <scratch directory holding refused.yml>
+    [[ "$PARITY_GATE" == open ]] || return 0
+    if [[ "$(registry_of "$1/refused.yml")" == "$(registry_without_pyyaml "$1/refused.yml")" ]]; then
+        log_pass "the refused domain patterns compile identically without PyYAML"
+    else
+        log_fail "domain patterns parity" "the fallback reader compiles the refusal manifest differently"
+    fi
+}
+
+# The witness: a scratch language declares both, and the helper reading that
+# registry reports a new bare member beside the domain's own type. A test on
+# the compiled rows alone would pass with nothing reading them.
+domain_patterns_reach_the_check() { # <scratch directory>
+    local found
+    mkdir -p "$1/pack" "$1/repo/src/domain"
+    cat > "$1/pack/pack.yml" <<'YAML'
+name: prim
+version: "1"
+languages:
+  - id: prim
+    extensions: [pm1]
+    domain_type_patterns:
+      - '^type (?P<type>[A-Z][a-z]+) wraps int$'
+    scalar_member_patterns:
+      - '(?P<member>[a-z]+): (?P<scalar>int)'
+YAML
+    python3 "$ROOT_DIR/hooks/lib/lang_registry.py" "$1/pack/pack.yml" > "$1/registry.tsv" 2>/dev/null
+    printf 'type Cents wraps int\n' > "$1/repo/src/domain/money.pm1"
+    printf 'total: int\n' > "$1/repo/src/domain/order.pm1"
+    git -C "$1/repo" init -q
+    found=$(jq -n '{tool_input: {content: "total: int\n"}}' \
+        | CRAFTSMAN_LANG_REGISTRY="$1/registry.tsv" python3 "$ROOT_DIR/hooks/lib/domain_primitive.py" check "$1/repo/src/domain/order.pm1")
+    if [[ "$found" == "$(printf '1\ttotal\tint\tCents\tsrc/domain/money.pm1:1')" ]]; then
+        log_pass "the domain primitive check reads both capabilities: total beside Cents is reported"
+    else
+        log_fail "domain patterns are consumed" "helper printed '$found'"
+    fi
+}
+
+PRIM_DIR=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-prim-cap.XXXXXX")
+domain_patterns_declared
+domain_patterns_refused "$PRIM_DIR"
+domain_patterns_parity "$PRIM_DIR"
+domain_patterns_reach_the_check "$PRIM_DIR"
+rm -rf "$PRIM_DIR"
+
 # --- fixers has a consumer, and a malformed entry is refused ---
 echo ""
 echo "--- fixers has a consumer, and a malformed entry is refused ---"
