@@ -76,6 +76,19 @@ else
 fi
 
 echo ""
+echo "=== an action reads the shell's exit status (CR-443) ==="
+
+for status in 0 2; do
+    got=$(run_case "seen() { echo \"status=\$EXIT_ACTIONS_STATUS\" >> \"\$CALLS\"; }
+        exit_actions_add seen; exit $status")
+    if [[ "$got" == "$status|status=$status" ]]; then
+        log_pass "exit $status: EXIT_ACTIONS_STATUS reads $status inside the action and the shell still exits $status"
+    else
+        log_fail "EXIT_ACTIONS_STATUS on exit $status" "expected '$status|status=$status', got '$got'"
+    fi
+done
+
+echo ""
 echo "=== a function registered twice runs once ==="
 
 got=$(run_case "exit_actions_add first; exit_actions_add first; exit 0")
@@ -105,6 +118,22 @@ if [[ "$got" == "0|child_action,after-subshell,parent_action" ]]; then
     log_pass "child_action ran when the subshell ended, parent_action once when the parent did"
 else
     log_fail "subshell actions" "expected '0|child_action,after-subshell,parent_action', got '$got'"
+fi
+
+# bash 3.2 reads BASH_SUBSHELL as 0 inside the EXIT trap of a command
+# substitution whose body is one brace group: pre-write-check.sh records its
+# refusals in `$( { ...; } )`, and the parent's actions ran there, early.
+got=$(run_case "parent_action() { echo parent_action >> \"\$CALLS\"; }
+    child_action() { echo child_action >> \"\$CALLS\"; }
+    child() { exit_actions_add child_action; }
+    exit_actions_add parent_action
+    out=\$( { child; } )
+    echo after-subshell >> \"\$CALLS\"
+    exit 0")
+if [[ "$got" == "0|child_action,after-subshell,parent_action" ]]; then
+    log_pass "a brace-group command substitution runs its own action, never its parent's"
+else
+    log_fail "brace-group subshell actions" "expected '0|child_action,after-subshell,parent_action', got '$got'"
 fi
 
 got=$(run_case "exit_actions_add first
