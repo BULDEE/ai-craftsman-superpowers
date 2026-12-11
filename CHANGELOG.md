@@ -8,6 +8,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- A finding carries the technique that fixes it, the first time its rule fires
+  in a session (CR-436, #264). A rule may declare `technique` (one line) and
+  `technique_source` (a knowledge file, relative to the plugin root) in the
+  manifest that owns it. The registry compiles both into two new columns and
+  refuses, under PyYAML and without it, a source that is not a file under the
+  plugin root, one key without the other, a technique on several lines, and a
+  pair longer than 300 characters: the rule stays enforced, without a
+  technique. The post-write hook adds
+  `Technique for <RULE>: <technique> (source: <path>)` to the message the
+  first time the rule reaches it in a session, recorded per session under
+  `techniques_shown`. An ignored, marker-silenced or analyser-answered finding
+  is not a fire. LOC001, PARAM001, NEST001, GOD001 and TEST001 ship a
+  technique from `knowledge/refactoring-techniques.md` and `knowledge/tdd.md`.
+  The selection is the spec's default list, not measured on fire counts.
+  Claude Code post-write path only: CI and the adapters are unchanged.
 - A domain write that adds a bare primitive beside the domain's own types is
   told so (PRIM001, CR-435, #263). When a write adds, to a file under a
   `domain` directory, a property or parameter typed with a bare scalar while
