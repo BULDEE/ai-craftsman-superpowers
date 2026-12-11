@@ -358,11 +358,16 @@ Add `--accept-lower` before the `>` when the user said yes to the lower
 strictness. The user's shell may not have the plugin's `bin/` on its PATH: run
 `craftsman-path bin/craftsman-helper` yourself, and hand the user the command
 with that absolute path in place of `$(craftsman-path ...)`, preceded by a `cd`
-to the project root.
+to the project root, in this shape:
+`cd "<project root>" && bash "<absolute path of craftsman-helper>" setup-config <the same flags> > .craft-config.yml`.
 
 Quick Mode hands over the same command with fixed answers: `--stage
 production` leaves the strictness to the plugin, `--guidance short` writes
-`guided: false`, and `--project existing --team solo` change no line.
+`guided: false`, and `--project existing --team solo` change no line. Like
+every redirection, it applies only when no `.craft-config.yml` exists at the
+project root. With `--force` over an existing file, follow
+**Project file, reconfiguring** below instead: show the exact full content and
+the user edits the file themselves.
 
 ```bash
 bash "$(craftsman-path bin/craftsman-helper)" setup-config --project existing --stage production --team solo --guidance short > .craft-config.yml
@@ -420,7 +425,7 @@ When `$ARGUMENTS` contains `--quick`, skip ALL interactive questions and auto-ge
    - Run `git config user.name` via Bash tool
    - Fallback: `"Developer"` if not configured
 
-3. **Write the project file** with the `Write` tool: `.craft-config.yml` at the project root, the v4 block of [The configuration file (v4)](#the-configuration-file-v4), with the detected stack, `guided: false`, and no `strictness` line (the plugin derives it with `config_default_strictness`). When the write is refused, hand the user the Quick Mode command of [When a config write is refused](#when-a-config-write-is-refused) instead, and wait for it.
+3. **Write the project file** with the `Write` tool: `.craft-config.yml` at the project root, the v4 block of [The configuration file (v4)](#the-configuration-file-v4), with the detected stack, `guided: false`, and no `strictness` line (the plugin derives it with `config_default_strictness`). When the write is refused, hand the user the Quick Mode command of [When a config write is refused](#when-a-config-write-is-refused) instead, and wait for it. That command applies only when no `.craft-config.yml` exists: with `--force` over an existing file, the user edits it themselves with the exact full content shown, as that section says for reconfiguring.
 
 4. **Take the baseline** exactly as [Step D](#step-d-take-the-baseline) says.
 

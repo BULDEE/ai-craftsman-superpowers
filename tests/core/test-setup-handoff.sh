@@ -83,6 +83,20 @@ else
     log_fail "Quick Mode step 8" "says: $QUICK_STEP_8"
 fi
 
+# --- Requirements 3 and 5: --force over an existing file is a hand edit -----
+# The Quick Mode redirection empties the file before the helper runs, so a
+# `--quick --force` over an existing .craft-config.yml would drop its keys.
+QUICK_STEP_3=$(awk '/^3\. \*\*Write the project file\*\*/{inside=1; print; next} inside && /^[0-9]+\. /{exit} inside' "$SETUP_SKILL")
+QUICK_HANDOFF=$(awk '/^Quick Mode hands over/{inside=1} inside && /^```bash/{exit} inside' <<< "$SECTION")
+FORCE_GAPS=""
+[[ "$QUICK_HANDOFF" == *"--force"* && "$QUICK_HANDOFF" == *"Project file, reconfiguring"* ]] || FORCE_GAPS+="[section Quick Mode paragraph] "
+[[ "$QUICK_STEP_3" == *"--force"* ]] || FORCE_GAPS+="[Quick Mode step 3] "
+if [[ -z "$FORCE_GAPS" ]]; then
+    log_pass "the Quick Mode redirection is limited to a first write, --force over an existing file is a hand edit"
+else
+    log_fail "Quick Mode --force handoff" "no --force condition in: $FORCE_GAPS"
+fi
+
 # make_composer_repo <name>: a git repository with composer.json and no config.
 make_composer_repo() {
     local dir="$WORK/$1"
