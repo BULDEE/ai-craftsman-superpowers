@@ -8,6 +8,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- A learned instinct is named by its rule's wording, not by its code alone
+  (CR-434, #262). `learned-ts001` becomes
+  `learned-ts001-no-any-use-a-precise-type-or-unknown`, project and global,
+  with the wording next to the code in the description and the title. A rule
+  the registry does not know keeps today's name and text. The wording is pack
+  text: the name is slug characters only and the description is written as a
+  JSON string, so no wording can close the frontmatter or add a key.
+  `instincts.py list`, `candidates`, `reject-stale` and `global-candidates`
+  print the wording beside the code, and the review queue's `approved` entries
+  carry `rule_text`. Skills approved before keep their code-only name until
+  you run `craftsman-helper instincts refresh-skills`, which rewrites the
+  approved skills still on disk under their readable names, keeps their
+  approval date, and removes a code-only directory only when it holds the
+  generated `SKILL.md` alone (a symlink, a second file or a file of your own
+  is named as `kept:` and left). Running `promote` again renames a global
+  skill the same way.
 - A configuration key nothing reads fails a test (CR-446, #276).
   `config_validate` checks the type of scalar properties only and the schema
   allows additional properties, so a key the setup skill wrote and nothing

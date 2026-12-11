@@ -18,7 +18,7 @@ enforcement stays in the command hooks, which every host runs.
 - **`/instincts`**, a pane with the project's candidate instincts (ADR-0020),
   best supported first, each with its fix and rejection counts and its
   evidence. **Approve** writes the learned skill to
-  `.claude/skills/learned-<rule>/`, and **Reject** keeps the candidate out until
+  `.claude/skills/learned-<code>-<wording>/`, and **Reject** keeps the candidate out until
   new evidence builds up. Only your keypress triggers them: the module
   registers no tool the model could call. `r` refreshes.
 
