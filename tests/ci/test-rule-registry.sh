@@ -326,15 +326,16 @@ assert_registry_techniques() {
 }
 
 shim_out=$(PYTHONPATH="$NOYAML" python3 "$REGISTRY_PY" "$ROOT_DIR/rules/core.yml" 2>/dev/null)
-assert_registry_techniques "$shim_out" "under the fallback reader"
-if yaml_parity_gate "$NOYAML" "rule registry technique parity (PyYAML against the fallback)"; then
-    yaml_out=$(python3 "$REGISTRY_PY" "$ROOT_DIR/rules/core.yml" 2>/dev/null)
-    assert_registry_techniques "$yaml_out" "with PyYAML"
-    if [[ "$(cut -f1,9,10 <<< "$yaml_out")" == "$(cut -f1,9,10 <<< "$shim_out")" ]]; then
-        log_pass "columns 9 and 10 are identical with and without PyYAML"
+assert_registry_techniques "$shim_out" "behind the PyYAML shim"
+# The reader parity gate above opened or reported itself not run, once: its
+# PyYAML output is reused rather than a second gate naming a second not-run.
+if [[ -n "${with_yaml:-}" ]]; then
+    assert_registry_techniques "$with_yaml" "with PyYAML"
+    if [[ "$(cut -f1,9,10 <<< "$with_yaml")" == "$(cut -f1,9,10 <<< "$shim_out")" ]]; then
+        log_pass "columns 9 and 10 match between PyYAML and the fallback"
     else
         log_fail "columns 9 and 10 differ between the readers" \
-            "$(diff <(cut -f1,9,10 <<< "$yaml_out") <(cut -f1,9,10 <<< "$shim_out") | head -4)"
+            "$(diff <(cut -f1,9,10 <<< "$with_yaml") <(cut -f1,9,10 <<< "$shim_out") | head -4)"
     fi
 fi
 
