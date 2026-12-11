@@ -1,6 +1,6 @@
 ---
 name: craftsman-spec
-description: Specification-first development (BDD/TDD). Use when implementing new features, creating new components, or when requirements need clarification through tests.
+description: Write the specification test-first: behaviours listed, failing tests written and seen red before any production code. Use when the user asks for TDD, tests first, or turns acceptance criteria into tests. Not for fixing a bug or editing tests.
 version: 1.0.0
 platforms: [macos, linux]
 metadata:
@@ -14,7 +14,7 @@ metadata:
 
 ## When to Use
 
-Specification-first development (BDD/TDD). Use when implementing new features, creating new components, or when requirements need clarification through tests.
+Write the specification test-first: behaviours listed, failing tests written and seen red before any production code. Use when the user asks for TDD, tests first, or turns acceptance criteria into tests. Not for fixing a bug or editing tests.
 
 
 # the craftsman-spec skill - Specification-First Development
