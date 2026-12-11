@@ -72,6 +72,22 @@ else
 fi
 
 echo ""
+echo "=== the buffer is never a link planted in advance (CR-415) ==="
+
+fresh_data
+write_stub seeded "printf '%s' '{\"systemMessage\":\"x\"}'"
+sed -i.bak 's/^hook_runs_begin/RANDOM=42; hook_runs_begin/' "$WORK/seeded.sh"
+FIRST_NAME=$(bash -c 'RANDOM=42; printf "%s%s1" "$RANDOM" "$RANDOM"')
+printf 'victim\n' > "$WORK/victim"
+ln -s "$WORK/victim" "$WORK/data/hook-stdout-s1-$FIRST_NAME"
+run_stub seeded "$WORK/data"
+if [[ "$(cat "$WORK/victim")" == victim && "$(cat "$WORK/out")" == '{"systemMessage":"x"}' ]]; then
+    log_pass "a link at the first buffer name is left alone, and stdout still reaches the host"
+else
+    log_fail "planted link" "victim '$(cat "$WORK/victim")', stdout '$(cat "$WORK/out")'"
+fi
+
+echo ""
 echo "=== a handler that said nothing ==="
 
 fresh_data

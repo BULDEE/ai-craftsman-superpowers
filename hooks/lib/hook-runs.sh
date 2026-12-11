@@ -101,6 +101,22 @@ _hook_runs_resolve() { # <payload json>
     _hook_runs_event "$raw_event"
 }
 
+# A buffer of its own, created as mktemp creates one (O_EXCL, through
+# noclobber) with no process started. Never named after the process id: a
+# name known in advance is a link waiting to be planted (CR-415).
+_hook_runs_open_buffer() { # <path prefix>: into _HOOK_RUNS_BUFFER, '' on failure
+    local attempt clobbering=1
+    [[ $- == *C* ]] && clobbering=""
+    set -C
+    for attempt in 1 2 3; do
+        _HOOK_RUNS_BUFFER="${1}-${RANDOM}${RANDOM}${attempt}"
+        { : > "$_HOOK_RUNS_BUFFER"; } 2>/dev/null && break
+        _HOOK_RUNS_BUFFER=""
+    done
+    [[ -z "$clobbering" ]] || set +C
+    return 0
+}
+
 hook_runs_begin() { # <payload json>
     [[ -z "${_HOOK_RUNS_BUFFER:-}" ]] || return 0
     _hook_runs_resolve "${1:-}"
@@ -108,11 +124,8 @@ hook_runs_begin() { # <payload json>
     _HOOK_RUNS_HANDLER="${0##*/}"
     _HOOK_RUNS_HANDLER="${_HOOK_RUNS_HANDLER%.sh}"
     _HOOK_RUNS_FILE="${_HOOK_RUNS_DIR}/hook-runs${_HOOK_RUNS_ID:+-$_HOOK_RUNS_ID}"
-    _HOOK_RUNS_BUFFER="${_HOOK_RUNS_DIR}/hook-stdout${_HOOK_RUNS_ID:+-$_HOOK_RUNS_ID}-$$"
-    if ! { : > "$_HOOK_RUNS_BUFFER"; } 2>/dev/null; then
-        _HOOK_RUNS_BUFFER=""
-        return 0
-    fi
+    _hook_runs_open_buffer "${_HOOK_RUNS_DIR}/hook-stdout${_HOOK_RUNS_ID:+-$_HOOK_RUNS_ID}"
+    [[ -n "$_HOOK_RUNS_BUFFER" ]] || return 0
     exec 8>&1 1>"$_HOOK_RUNS_BUFFER"
     exit_actions_add _hook_runs_end
     return 0
