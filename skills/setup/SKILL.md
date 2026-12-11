@@ -339,8 +339,9 @@ is not an obstacle to work around. Hand the write to the user, in this order:
    file, the one command below, which the user runs themselves. In every other
    case, the exact full content the file must hold, which the user puts in the
    file with their own editor.
-3. **Wait** until the user says it ran. Offer the `!` prefix (`! <command>`)
-   so its output lands in the conversation. Never run the write yourself.
+3. **Wait** until the user says it ran. Offer to type it in the prompt after
+   an exclamation mark, as `! <command>`, so its output lands in the
+   conversation. Never run the write yourself.
 4. **Run `config_validate`** on that file.
 5. **Read it back from disk** and show the values read, not the ones you meant
    to write.
@@ -398,7 +399,7 @@ Do not:
 - ask another session or another agent to write it.
 - hand the user a `printf` command you built yourself. The project file comes
   from `setup-config`, the global file from the user's own edit.
-- say "setup complete", print `Quick Setup Complete!` or any summary while a
+- say "setup complete", print the Quick Setup Complete banner or any summary while a
   handed-over file is absent from disk or `config_validate` reports a problem
   on it. Name the missing file or relay what the validator printed, and wait.
 
