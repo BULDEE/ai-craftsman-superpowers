@@ -350,22 +350,26 @@ technique_fixture() {
     } > "$WORK/fixtures/$1/pack.yml"
 }
 
-# assert_technique_refused <name> <needle> - under both readers: non-zero exit,
-# stderr names FIX001 and the needle, the row is still emitted with columns 9
-# and 10 empty.
+# assert_refused_under <name> <needle> <PYTHONPATH> - exit 1, stderr names
+# FIX001 then the needle, the row is still emitted with columns 9 and 10 empty.
+assert_refused_under() {
+    local out err status row
+    out=$(PYTHONPATH="$3" python3 "$REGISTRY_PY" "$WORK/fixtures/$1/pack.yml" 2>"$WORK/fixture.err")
+    status=$?
+    err=$(cat "$WORK/fixture.err")
+    row=$(awk -F'\t' '$1 == "FIX001" { print NF "|" $9 "|" $10 }' <<< "$out")
+    if [[ "$status:$row" == "1:10||" && "$err" == *FIX001*"$2"* ]]; then
+        log_pass "$1 is refused, the rule kept (PYTHONPATH='${3##*/}')"
+    else
+        log_fail "$1 is refused, the rule kept (PYTHONPATH='${3##*/}')" "exit $status, row '$row', stderr: $err"
+    fi
+}
+
+# assert_technique_refused <name> <needle> - the same refusal under both
+# readers: the plain python3, and the fallback behind the PyYAML shim.
 assert_technique_refused() {
-    local path out err status row
-    for path in "" "$NOYAML"; do
-        out=$(PYTHONPATH="$path" python3 "$REGISTRY_PY" "$WORK/fixtures/$1/pack.yml" 2>"$WORK/fixture.err")
-        status=$?
-        err=$(cat "$WORK/fixture.err")
-        row=$(awk -F'\t' '$1 == "FIX001" { print NF "|" $9 "|" $10 }' <<< "$out")
-        if [[ $status -ne 0 && "$err" == *FIX001* && "$err" == *"$2"* && "$row" == "10||" ]]; then
-            log_pass "$1 is refused, the rule kept (PYTHONPATH='${path##*/}')"
-        else
-            log_fail "$1 is refused, the rule kept (PYTHONPATH='${path##*/}')" "exit $status, row '$row', stderr: $err"
-        fi
-    done
+    assert_refused_under "$1" "$2" ""
+    assert_refused_under "$1" "$2" "$NOYAML"
 }
 
 technique_fixture missing-source $'      technique: "Do the thing."\n      technique_source: knowledge/does-not-exist.md'
