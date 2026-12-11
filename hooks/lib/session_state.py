@@ -28,6 +28,8 @@ Commands:
     get-previous-violations <state_path> <file> [--with-advisory]  - Get previously blocked rules for a file,
                                                                      and on a second line its advisory ones
     read-session-metrics <state_path>                              - Read the subagent count and the agent types
+    take-unseen-techniques <state_path> <rule>...                  - Print the rules whose technique this session
+                                                                     has not shown, and record them as shown
     set-verified                                                   - Set verified=true (auto-resolves path via bridge file)
 """
 
@@ -135,6 +137,22 @@ def handle_take_held(arguments: list[str]) -> None:
     write_state_atomically(state_path, state)
     for rule, count in counts.items():
         print(f"{rule}\t{count}")
+
+
+# The rules whose technique this session has not shown yet, in argument order,
+# recorded as shown on the way out (CR-436): a finding carries its technique on
+# the first fire of the rule in a session, and the rule alone afterwards.
+def handle_take_unseen_techniques(arguments: list[str]) -> None:
+    state_path, rules = arguments[0], arguments[1:]
+    state = read_state(state_path)
+    shown = state.get('techniques_shown', [])
+    unseen = [rule for rule in dict.fromkeys(rules) if rule not in shown]
+    if not unseen:
+        return
+    state['techniques_shown'] = shown + unseen
+    write_state_atomically(state_path, state)
+    for rule in unseen:
+        print(rule)
 
 
 def handle_write(arguments: list[str]) -> None:
@@ -418,6 +436,7 @@ COMMAND_HANDLERS = {
     'read-json': handle_read_json,
     'hold': handle_hold,
     'take-held': handle_take_held,
+    'take-unseen-techniques': handle_take_unseen_techniques,
     'write': handle_write,
     'merge': handle_merge,
     'append': handle_append,

@@ -157,6 +157,26 @@ _settle_session_state() {
 RECORDED_PATTERNS=""
 RECORDED_PATTERNS_FRESH=false
 
+# The technique of each rule this write reports, the first time the rule
+# reaches the message in this session (CR-436): the message stated the rule and
+# stopped, so the agent removed the symptom with no technique. Read from the
+# final findings, so an ignored, marker-silenced or analyser-answered finding
+# is not a fire. A write whose rules declare no technique starts no python.
+_technique_lines() {
+    $HAS_PYTHON3 || return 0
+    [[ -n "$SESSION_STATE" ]] || return 0
+    local rule candidates=()
+    for rule in $(echo -e "${CRITICAL_VIOLATIONS}${WARNING_VIOLATIONS}" \
+        | awk -F: '$1 ~ /^[A-Z][A-Z0-9-]*[0-9]$/ && !seen[$1]++ { print $1 }'); do
+        [[ -n "$(rule_technique "$rule")" ]] && candidates+=("$rule")
+    done
+    [[ ${#candidates[@]} -gt 0 ]] || return 0
+    for rule in $(python3 "$SCRIPT_DIR/lib/session_state.py" take-unseen-techniques \
+        "$SESSION_STATE" "${candidates[@]}" 2>/dev/null); do
+        rule_technique_line "$rule"
+    done
+}
+
 # Detect cross-file patterns: same rule in 3+ files → suggest project-wide fix
 #
 # Filtered through the rules engine on the way out, like every other emitter.
@@ -778,6 +798,9 @@ _check_corrections "$FILE_PATH"
 if [[ -n "$PENDING_BEFORE" || -n "$ADVISORY_BEFORE" || $CRITICAL_COUNT -gt 0 || $WARNING_COUNT -gt 0 ]]; then
     _settle_session_state "$FILE_PATH"
 fi
+# Kept out of CRITICAL_VIOLATIONS and WARNING_VIOLATIONS: those are read line
+# by line as "RULE: message", and a technique line there is a phantom rule.
+TECHNIQUE_LINES=$(_technique_lines)
 
 # =============================================================================
 # Output Decision
@@ -826,6 +849,7 @@ if [[ $CRITICAL_COUNT -gt 0 ]]; then
     echo "    <RULE_ID>: warn" >&2
     MARKER_ADVICE=$(rule_marker_advice "$(echo -e "$CRITICAL_VIOLATIONS")")
     echo "$MARKER_ADVICE" >&2
+    [[ -n "$TECHNIQUE_LINES" ]] && echo "$TECHNIQUE_LINES" >&2
 
     # OKF doctrine pointer (ADR-0024): route the first blocked rule to the
     # concept that explains it - deterministic frontmatter match, no index.
@@ -856,10 +880,11 @@ if [[ $CRITICAL_COUNT -gt 0 ]]; then
            --arg count "$CRITICAL_COUNT" \
            --arg patterns "$(echo -e "$pattern_msg")" \
            --arg advice "$MARKER_ADVICE" \
+           --arg techniques "$TECHNIQUE_LINES" \
     '{
         hookSpecificOutput: {
             hookEventName: "PostToolUse",
-            additionalContext: ("BLOCKED: " + $count + " critical violation(s):\n" + $violations + "\nFix these before proceeding.\n" + $advice + (if $patterns != "" then "\n" + $patterns else "" end))
+            additionalContext: ("BLOCKED: " + $count + " critical violation(s):\n" + $violations + "\nFix these before proceeding.\n" + $advice + (if $techniques != "" then "\n" + $techniques else "" end) + (if $patterns != "" then "\n" + $patterns else "" end))
         }
     }'
     exit 2
@@ -907,8 +932,10 @@ if [[ $WARNING_COUNT -gt 0 ]]; then
            --arg count "$WARNING_COUNT" \
            --arg patterns "$(echo -e "$pattern_msg")" \
            --arg actions "$WARNING_ACTIONS" \
+           --arg techniques "$TECHNIQUE_LINES" \
     '(("WARNINGS: " + $count + " issue(s) detected:\n" + $warnings
        + (if $patterns != "" then "\n" + $patterns else "" end)
+       + (if $techniques != "" then "\n" + $techniques else "" end)
        + "\n" + $actions)) as $body
      | {
         systemMessage: $body,

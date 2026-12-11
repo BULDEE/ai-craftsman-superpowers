@@ -423,6 +423,7 @@
 {"complexity":1,"ignores":0,"instrument":3,"max_fn_lines":7,"path":"tests/core/test-review-backend.sh","reason":"grok-cli is the last auto semantic backend and the fake grok records the read-only flags"},
 {"complexity":4,"ignores":0,"instrument":3,"max_fn_lines":11,"path":"tests/core/test-routing-table.sh","reason":"Grok routing prints /name and keeps the three slash names Grok already owns"},
 {"complexity":2,"ignores":1,"instrument":3,"max_fn_lines":10,"path":"tests/core/test-rule-baseline.sh","reason":"paid-debt and rename scenarios, seven assertions (#94)"},
+{"complexity":1,"ignores":0,"instrument":3,"max_fn_lines":17,"path":"tests/core/test-rule-technique.sh"},
 {"complexity":1,"ignores":0,"instrument":3,"max_fn_lines":8,"path":"tests/core/test-rules-engine.sh","reason":"what a Codex session measured on this plugin (2026-09-20): model without prompt_id names Codex, CODEX_THREAD_ID names it in a shell, the bridge row is per host, the rules store honours TMPDIR, each with its witness"},
 {"complexity":1,"ignores":0,"instrument":3,"max_fn_lines":8,"path":"tests/core/test-runner-integrity.sh"},
 {"complexity":1,"ignores":0,"instrument":3,"max_fn_lines":6,"path":"tests/core/test-runtime-paths.sh","reason":"CR-167: execute native lifecycle consumer regressions after runtime resolver tests; propagate either suite failure."},
