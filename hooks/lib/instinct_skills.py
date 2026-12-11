@@ -23,6 +23,51 @@ def _slugify(rule: str) -> str:
     return "".join(char.lower() if char.isalnum() else "-" for char in rule).strip("-")
 
 
+# A skill's `name` follows the Agent Skills format (agentskills.io/specification,
+# which the Codex skills page, developers.openai.com/codex/skills, defers to,
+# while code.claude.com/docs/en/skills states no other limit): 1 to 64 characters,
+# lowercase a-z, 0-9 and single hyphens, no hyphen at either end. The code leads
+# the name, so two rules that share a wording stay two skills, and the code-only
+# skill an earlier version wrote is found from it (CR-434).
+_NAME_MAX = 64
+_PREFIX = {"project": "learned-", "global": "learned-global-"}
+
+
+def _code_only_name(rule: str, scope: str) -> str:
+    return _PREFIX[scope] + _slugify(rule)
+
+
+def skill_name(rule: str, scope: str = "project") -> str:
+    """learned-<code>-<words> from the registry wording, cut on a hyphen at
+    the format's cap. The code-only name when the wording slugs to nothing."""
+    code_only = _code_only_name(rule, scope)
+    words = re.sub(r"[^a-z0-9]+", "-", _rule_info(rule)["rule_text"].lower()).strip("-")
+    if not words:
+        return code_only
+    name = re.sub(r"-+", "-", f"{code_only}-{words}")
+    return name if len(name) <= _NAME_MAX else name[:_NAME_MAX + 1].rsplit("-", 1)[0]
+
+
+def rule_label(rule: str) -> str:
+    """The rule as a person deciding on it reads it: its code, then its wording."""
+    wording = _rule_info(rule)["rule_text"]
+    return f"{rule} ({wording})" if wording else rule
+
+
+# How the description and the title name the rule: with its wording when the
+# registry has one, by its code alone otherwise, which is the text every skill
+# carried before CR-434.
+def _labels(rule: str) -> tuple[str, str]:
+    wording = _rule_info(rule)["rule_text"]
+    if not wording:
+        return rule, rule
+    return f"{rule}: {wording}", f"{wording} ({rule})"
+
+
+def _today() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%d")
+
+
 # A generated skill is loaded into the model's context as background knowledge,
 # so every field interpolated into it is an instruction channel. Two of them are
 # not plugin-controlled: pattern_summary comes from a correction's context, and
@@ -131,13 +176,20 @@ def _own_skill_dir(skills_dir: Path, name: str) -> Path:
     return skill_dir
 
 
+# The description is pack text once a registry names the rule, so it is written
+# as a JSON string, which is a YAML double-quoted scalar: no wording can close
+# the frontmatter or add a key to it. The name is slug characters only.
+SKILL_DESCRIPTION = ("Learned instinct for rule {head}. Holds the rule, its wording, and how often and where"
+                     " this project fixed it ({occurrences} times across {distinct_files} files)."
+                     " Follow that rule when writing matching code.")
+
 SKILL_TEMPLATE = """---
-name: learned-{slug}
-description: Learned instinct for rule {rule}. Holds the rule, its wording, and how often and where this project fixed it ({occurrences} times across {distinct_files} files). Follow that rule when writing matching code.
+name: {name}
+description: {description}
 user-invocable: false
 ---
 
-# Learned Instinct: {rule}
+# Learned Instinct: {title}
 
 This project repeatedly fixed **{rule}**. This skill holds the rule, its wording, and how often and where it was fixed. Follow that rule when writing matching code.
 
@@ -157,23 +209,27 @@ This project repeatedly fixed **{rule}**. This skill holds the rule, its wording
 """
 
 
-def _render_skill(rule: str, pattern: str, occurrences: int, distinct_files: int,
-                  confidence: float, contexts: list[tuple]) -> str:
+def _render_skill(candidate: tuple, contexts: list[tuple], approved_on: str) -> str:
+    rule, summary, occurrences, distinct_files, confidence = candidate
     rule = _safe_rule(rule)
+    head, title = _labels(rule)
     evidence = "\n".join(
         f"- `{_untrusted(fp, 120)}`: {_untrusted(ctx, 120)}" if ctx
         else f"- `{_untrusted(fp, 120)}`"
         for ctx, fp in contexts
     ) or "- (contexts not recorded)"
+    description = SKILL_DESCRIPTION.format(head=head, occurrences=occurrences, distinct_files=distinct_files)
     return SKILL_TEMPLATE.format(
+        name=skill_name(rule),
+        description=json.dumps(description, ensure_ascii=True),
+        title=title,
         rule=rule,
-        slug=_slugify(rule),
         occurrences=occurrences,
         distinct_files=distinct_files,
         confidence=confidence,
-        pattern=pattern,
+        pattern=_pattern_for(rule, summary),
         evidence=evidence,
-        today=datetime.now(timezone.utc).strftime("%Y-%m-%d"),
+        today=approved_on,
     )
 
 
@@ -202,7 +258,8 @@ def approve(conn: sqlite3.Connection, instinct_id: int, skills_dir: str | None =
     project_hash, rule, summary, occurrences, distinct_files, confidence = _load_candidate(
         conn, instinct_id
     )
-    skill_dir = _own_skill_dir(_resolve_skills_dir(skills_dir), f"learned-{_slugify(rule)}")
+    root = _resolve_skills_dir(skills_dir)
+    skill_dir = _own_skill_dir(root, skill_name(_safe_rule(rule)))
     content = _skill_for(conn, project_hash, (rule, summary, occurrences, distinct_files, confidence))
     (skill_dir / "SKILL.md").write_text(content)
     conn.execute(
@@ -211,15 +268,92 @@ def approve(conn: sqlite3.Connection, instinct_id: int, skills_dir: str | None =
     )
     conn.commit()
     print(f"approved: {skill_dir / 'SKILL.md'}")
+    _retire_code_only(root, rule, "project")
 
+
+_APPROVED_SKILLS = (
+    "SELECT rule, pattern_summary, occurrences, distinct_files, confidence, reviewed_at"
+    " FROM instincts WHERE project_hash = ? AND status = 'approved' ORDER BY rule"
+)
+
+
+def refresh_skills(conn: sqlite3.Connection, project_hash: str, skills_dir: str | None = None) -> None:
+    """Rewrite the project's approved skills under their readable names, dated
+    by their approval. Human-run only (ADR-0020), and a skill the user deleted
+    stays retired: deleting it is how an instinct is retired."""
+    root = _resolve_skills_dir(skills_dir)
+    rows = conn.execute(_APPROVED_SKILLS, (project_hash,)).fetchall()
+    if not rows:
+        print("no approved instincts")
+    for row in rows:
+        rule = _safe_rule(row[0])
+        name = skill_name(rule)
+        if not any(os.path.lexists(root / each) for each in (name, _code_only_name(rule, "project"))):
+            print(f"skipped: {rule} (no skill on disk)")
+            continue
+        skill_dir = _own_skill_dir(root, name)
+        (skill_dir / "SKILL.md").write_text(_skill_for(conn, project_hash, row[:5] + ((row[5] or "")[:10],)))
+        print(f"refreshed: {skill_dir / 'SKILL.md'}")
+        _retire_code_only(root, rule, "project")
+
+
+# The line that marks a skill the code-only template generated, by scope.
+_CODE_ONLY_TITLE = {"project": "# Learned Instinct: {rule}", "global": "# Global Learned Instinct: {rule}"}
+
+
+def _frontmatter(lines: list[str]) -> list[str]:
+    if lines[:1] != ["---"] or "---" not in lines[1:]:
+        return []
+    return lines[1:lines.index("---", 1)]
+
+
+# Why a code-only directory must stay, or "" when it is provably a skill the
+# code-only template generated and holds nothing else. Nothing is followed
+# through a symlink, and nothing the user may have written is judged ours.
+def _keep_reason(code_only: Path, rule: str, scope: str) -> str:
+    if code_only.is_symlink():
+        return "symlink"
+    entries = os.listdir(code_only) if code_only.is_dir() else []
+    if entries and entries != ["SKILL.md"]:
+        return "holds other files"
+    skill = code_only / "SKILL.md"
+    if skill.is_symlink():
+        return "symlink"
+    try:
+        lines = skill.read_text(errors="replace").splitlines() if entries and skill.is_file() else []
+    except OSError:
+        lines = []
+    generated = (f"name: {code_only.name}" in _frontmatter(lines)
+                 and _CODE_ONLY_TITLE[scope].format(rule=rule) in lines)
+    return "" if generated else "not a generated learned skill"
+
+
+def _retire_code_only(root: Path, rule: str, scope: str) -> None:
+    """Remove the code-only skill a readable one replaces, one file and one
+    empty directory, never recursively. Name what stays and why."""
+    code_only = root / _code_only_name(rule, scope)
+    if code_only.name == skill_name(rule, scope) or not os.path.lexists(code_only):
+        return
+    reason = _keep_reason(code_only, rule, scope)
+    if reason:
+        print(f"kept: {code_only} ({reason})")
+        return
+    (code_only / "SKILL.md").unlink()
+    code_only.rmdir()
+    print(f"removed: {code_only}")
+
+
+GLOBAL_DESCRIPTION = ("Cross-project learned instinct for rule {head}. Holds the rule, its wording, and how often"
+                      " it was fixed, confirmed in {project_count} independent projects."
+                      " Follow that rule when writing matching code.")
 
 GLOBAL_TEMPLATE = """---
-name: learned-global-{slug}
-description: Cross-project learned instinct for rule {rule}. Holds the rule, its wording, and how often it was fixed, confirmed in {project_count} independent projects. Follow that rule when writing matching code.
+name: {name}
+description: {description}
 user-invocable: false
 ---
 
-# Global Learned Instinct: {rule}
+# Global Learned Instinct: {title}
 
 This rule was approved independently in **{project_count} projects**, so it reflects how you work rather than one codebase's quirk. This skill holds the rule, its wording, and how often and in how many projects it was fixed. Follow that rule when writing matching code.
 
@@ -251,18 +385,27 @@ def promote(conn: sqlite3.Connection, rule: str, skills_dir: str | None = None) 
     if not match:
         print(f"error: {rule} is not approved in 2+ projects", file=sys.stderr)
         sys.exit(1)
-    _rule, projects, occurrences, summary = match[0]
     rule = _safe_rule(rule)
-    skill_dir = _own_skill_dir(_resolve_skills_dir(skills_dir, "global"), f"learned-global-{_slugify(rule)}")
-    (skill_dir / "SKILL.md").write_text(GLOBAL_TEMPLATE.format(
-        rule=rule,
-        slug=_slugify(rule),
+    root = _resolve_skills_dir(skills_dir, "global")
+    skill_dir = _own_skill_dir(root, skill_name(rule, "global"))
+    (skill_dir / "SKILL.md").write_text(_render_global(match[0]))
+    print(f"promoted: {skill_dir / 'SKILL.md'}")
+    _retire_code_only(root, rule, "global")
+
+
+def _render_global(candidate: tuple) -> str:
+    rule, projects, occurrences, summary = candidate
+    head, title = _labels(rule)
+    description = GLOBAL_DESCRIPTION.format(head=head, project_count=projects)
+    return GLOBAL_TEMPLATE.format(
+        name=skill_name(rule, "global"),
+        description=json.dumps(description, ensure_ascii=True),
+        title=title,
         project_count=projects,
         occurrences=occurrences,
         pattern=_pattern_for(rule, summary),
-        today=datetime.now(timezone.utc).strftime("%Y-%m-%d"),
-    ))
-    print(f"promoted: {skill_dir / 'SKILL.md'}")
+        today=_today(),
+    )
 
 
 # The rule's wording, owner and default severity, from the registry the hooks
@@ -314,9 +457,9 @@ def _pattern_for(rule: str, summary: str) -> str:
 
 
 # One builder for the skill Approve writes and the preview the review shows,
-# so the pane can promise what lands on disk.
+# so the pane can promise what lands on disk. A sixth element, the approval
+# date refresh-skills carries, dates the Provenance line, today otherwise.
 def _skill_for(conn: sqlite3.Connection, project_hash: str, candidate: tuple) -> str:
-    rule, summary, occurrences, distinct_files, confidence = candidate
-    pattern = _pattern_for(rule, summary)
-    contexts = _evidence_contexts(conn, project_hash, rule)
-    return _render_skill(rule, pattern, occurrences, distinct_files, confidence, contexts)
+    approved_on = candidate[5] if len(candidate) > 5 and candidate[5] else _today()
+    contexts = _evidence_contexts(conn, project_hash, candidate[0])
+    return _render_skill(candidate[:5], contexts, approved_on)

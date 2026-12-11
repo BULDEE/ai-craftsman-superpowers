@@ -104,9 +104,9 @@ if c.get("rule_text") != "no non-null assertion (!) - handle null explicitly": p
 if (c.get("rule_owner"), c.get("default_severity")) != ("react", "warn"): problems.append("owner/severity")
 if (c.get("ignored"), c.get("scoped"), c.get("rejected")) != (1, 1, 2): problems.append("breakdown")
 if not c.get("last_fixed"): problems.append("last_fixed")
-if not c.get("skill_path", "").endswith("/.claude/skills/learned-ts003/SKILL.md"): problems.append("skill_path=%r" % c.get("skill_path"))
+if not c.get("skill_path", "").endswith("/.claude/skills/learned-ts003-no-non-null-assertion-handle-null-explicitly/SKILL.md"): problems.append("skill_path=%r" % c.get("skill_path"))
 preview = c.get("skill_preview", "")
-if "name: learned-ts003" not in preview: problems.append("preview frontmatter")
+if "name: learned-ts003-no-non-null-assertion-handle-null-explicitly\n" not in preview: problems.append("preview frontmatter")
 if "handle null explicitly" not in preview: problems.append("preview carries no fix when no context was recorded")
 print("ok" if not problems else "; ".join(problems))' 2>&1)
 if [[ "$EXPLAINED_CHECK" == "ok" ]]; then
@@ -119,10 +119,20 @@ fi
 P3_ID=$(printf '%s' "$EXPLAINED" | python3 -c 'import json,sys; print(json.load(sys.stdin)["candidates"][0]["id"])')
 printf '%s' "$EXPLAINED" | python3 -c 'import json,sys; sys.stdout.write(json.load(sys.stdin)["candidates"][0]["skill_preview"])' > "$REVIEW/preview.md"
 (cd "$REVIEW" && CRAFTSMAN_RULE_REGISTRY="$REVIEW/registry.tsv" python3 "$INSTINCTS" approve "$REVIEW_DB" "$P3_ID" "$REVIEW/.claude/skills" >/dev/null 2>&1)
-if cmp -s "$REVIEW/preview.md" "$REVIEW/.claude/skills/learned-ts003/SKILL.md"; then
+TS003_SKILL="$REVIEW/.claude/skills/learned-ts003-no-non-null-assertion-handle-null-explicitly/SKILL.md"
+if cmp -s "$REVIEW/preview.md" "$TS003_SKILL"; then
     log_pass "approve writes byte for byte the skill the review previewed"
 else
-    log_fail "approve writes the previewed skill" "$(diff "$REVIEW/preview.md" "$REVIEW/.claude/skills/learned-ts003/SKILL.md" 2>&1 | head -10)"
+    log_fail "approve writes the previewed skill" "$(diff "$REVIEW/preview.md" "$TS003_SKILL" 2>&1 | head -10)"
+fi
+
+# An approved entry says what the rule asks too, as a candidate does (CR-434).
+APPROVED_TEXT=$(CRAFTSMAN_RULE_REGISTRY="$REVIEW/registry.tsv" python3 "$REVIEW_PY" "$REVIEW_DB" p3 2>&1 \
+    | python3 -c 'import json,sys; a=json.load(sys.stdin)["approved"][0]; print(a.get("rule_text"), a.get("rule_owner"), a.get("default_severity"), sep="|")' 2>&1)
+if [[ "$APPROVED_TEXT" == "no non-null assertion (!) - handle null explicitly|react|warn" ]]; then
+    log_pass "an approved entry carries the rule's wording, owner and default severity"
+else
+    log_fail "an approved entry carries the rule's wording" "$APPROVED_TEXT"
 fi
 
 # post-write-check.sh records `advisory finding resolved` for every resolved

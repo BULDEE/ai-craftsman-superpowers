@@ -327,7 +327,7 @@ check_wrapper_approves_with_wording() {
     instinct_id=$(sqlite3 "$metrics_db" "SELECT id FROM instincts WHERE rule='TS001' AND project_hash='$hash';")
     ( cd "$home/repo" && HOME="$home" CLAUDE_PLUGIN_DATA="$home/data" env -u CRAFTSMAN_RULE_REGISTRY \
         bash "$bridge" approve "$instinct_id" "$home/repo/.claude/skills" >/dev/null 2>&1 )
-    skill="$home/repo/.claude/skills/learned-ts001/SKILL.md"
+    skill="$home/repo/.claude/skills/learned-ts001-no-any-use-a-precise-type-or-unknown/SKILL.md"
     if grep -qx "TS001: no any - use a precise type or unknown." "$skill" 2>/dev/null \
         && ! grep -q "See the TS001 rule definition" "$skill"; then
         log_pass "a skill approved through the wrapper, with no registry in the environment, carries the rule's wording"
@@ -403,7 +403,7 @@ check_wrapper_reject_stale() {
     instinct_id=$(sqlite3 "$INSTINCT_DB" "SELECT id FROM instincts WHERE rule = 'TS001' AND project_hash = '$INSTINCT_HASH';")
     out=$( cd "$home/repo" && HOME="$home" bash "$home/.claude/craftsman-instincts.sh" reject-stale 2>&1 )
     status=$(sqlite3 "$INSTINCT_DB" "SELECT status FROM instincts WHERE id = '$instinct_id';")
-    if [[ -n "$instinct_id" && "$status" == "rejected" && "$out" == "rejected: #$instinct_id TS001" ]]; then
+    if [[ -n "$instinct_id" && "$status" == "rejected" && "$out" == "rejected: #$instinct_id TS001 (no any - use a precise type or unknown)" ]]; then
         log_pass "reject-stale through the wrapper rejects the repository's stale candidate and names it"
     else
         log_fail "reject-stale through the wrapper" "id=$instinct_id status=$status out=$out"
