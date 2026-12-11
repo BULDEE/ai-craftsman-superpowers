@@ -806,12 +806,13 @@ metrics_record_hook_runs() {
     [[ -n "$METRICS_DB" && -s "${1:-}" ]] || return 0
     local tags hash="${_METRICS_PROJECT_HASH:-$(metrics_project_hash)}"
     tags=$(metrics_session_tags)
-    awk -F'\t' -v prefix="${hash}"$'\037'"${tags%$'\037'*}" '
+    # The prefix through the environment: awk -v reads a backslash as an escape.
+    HOOK_RUNS_PREFIX="${hash}"$'\037'"${tags%$'\037'*}" awk -F'\t' '
         NF == 3 && $1 ~ /^[A-Za-z]+$/ && $2 ~ /^[A-Za-z0-9_-]+$/ && $3 ~ /^(silent|spoke|blocked)$/ {
             key = $1 "\037" $2; runs[key]++
             spoke[key] += ($3 == "spoke"); blocked[key] += ($3 == "blocked")
         }
-        END { for (key in runs) printf "%s\037%s\037%d\037%d\037%d\n", prefix, key, runs[key], spoke[key], blocked[key] }
+        END { for (key in runs) printf "%s\037%s\037%d\037%d\037%d\n", ENVIRON["HOOK_RUNS_PREFIX"], key, runs[key], spoke[key], blocked[key] }
     ' "$1" 2>/dev/null | python3 "${METRICS_LIB_DIR}/metrics-query.py" --batch "$METRICS_DB" \
         "INSERT INTO hook_runs (project_hash, session_id, host, event, handler, runs, spoke, blocked) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
 }

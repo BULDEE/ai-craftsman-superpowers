@@ -589,6 +589,18 @@ if [[ "$tags" == 3 ]]; then
 else
     log_fail "row tags" "tagged rows: $tags"
 fi
+# The host is read from the payload (`craftsman_host`, an adapter's mark) and
+# reaches the rows verbatim: awk -v would have read its backslash as an escape.
+printf 'Stop\tend-of-turn-gate\tsilent\n' > "$RUNS_DIR/data/hook-runs-s2"
+echo '{"session_id":"s2","hook_event_name":"SessionEnd","craftsman_host":"adapter\\tx"}' \
+    | CLAUDE_PLUGIN_DATA="$RUNS_DIR/data" HOME="$RUNS_DIR" bash "$ROOT_DIR/hooks/session-metrics.sh" >/dev/null 2>&1
+hosts=$(python3 "$ROOT_DIR/hooks/lib/metrics-query.py" --raw "$RUNS_DIR/data/metrics.db" \
+    "SELECT DISTINCT host FROM hook_runs WHERE session_id='s2'" 2>/dev/null)
+if [[ "$hosts" == 'adapter\tx' ]]; then
+    log_pass "a host holding a backslash is recorded verbatim"
+else
+    log_fail "host verbatim" "got '$hosts'"
+fi
 rm -rf "$RUNS_DIR"
 
 test_summary
