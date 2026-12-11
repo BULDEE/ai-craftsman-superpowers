@@ -62,6 +62,8 @@ if [[ "$TOOL_NAME" == "Bash" ]]; then
 fi
 source "${SCRIPT_DIR}/lib/session-files.sh"
 session_files_bind "$INPUT"
+source "${SCRIPT_DIR}/lib/hook-runs.sh"
+hook_runs_begin "$INPUT"
 
 # Load helpers
 source "${SCRIPT_DIR}/lib/metrics-db.sh"

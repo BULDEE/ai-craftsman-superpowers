@@ -119,6 +119,7 @@ whose names start with `agent-` are shell scripts that shell out to a headless
 | `CRAFTSMAN_GATE_OWN_PATHS` | Extra paths config-protection treats as the gate's own |
 | `CRAFTSMAN_GLOBAL_CONFIG_DIR` | The directory holding the global `.craft-config.yml` |
 | `CRAFTSMAN_HEADLESS_VERIFY` | Guard that stops a headless `claude -p` re-entering the hooks |
+| `CRAFTSMAN_HOOK_EVENT` | The payload's `hook_event_name`, kept to letters, that `session_files_bind` sets for `hooks/lib/hook-runs.sh` to record a run under; never set by hand |
 | `CRAFTSMAN_HOOK_DRY_RUN` | Hooks report what they would do and write nothing |
 | `CRAFTSMAN_HOOK_PROFILE` | Which hooks run at all (`standard`, `minimal`) |
 | `CRAFTSMAN_LANG_REGISTRY` | Path to the compiled language registry |

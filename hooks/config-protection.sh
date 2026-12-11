@@ -27,6 +27,8 @@ NL='
 TAB='	'
 
 INPUT=$(cat)
+source "${SCRIPT_DIR}/lib/hook-runs.sh"
+hook_runs_begin "$INPUT"
 command -v jq >/dev/null 2>/dev/null || false
 source "${SCRIPT_DIR}/lib/host.sh"
 HOST=$(host_detect "$INPUT")

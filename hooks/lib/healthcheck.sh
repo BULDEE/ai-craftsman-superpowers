@@ -127,6 +127,27 @@ hc_check_metrics_db() {
     fi
 }
 
+# The mechanisms that stayed silent in 30 days (CR-443): a hook handler, a
+# skill or an agent that never ran, an instinct queue nobody decided on. The
+# database is resolved as hc_check_metrics_db resolves it.
+hc_check_mechanisms() {
+    local db_path="" answer silent
+    [[ -n "${_CRAFTSMAN_SESSION_DATA_DIR:-}" ]] && db_path="${_CRAFTSMAN_SESSION_DATA_DIR}/metrics.db"
+    [[ -n "$db_path" ]] || db_path=$(python3 "${_HC_LIB_DIR}/runtime_paths.py" metrics 2>/dev/null) || db_path=""
+    if [[ -z "$db_path" || ! -f "$db_path" ]]; then
+        _hc_record "mechanisms" "warn" "no metrics database"
+        return
+    fi
+    answer=$(python3 "${_HC_LIB_DIR}/mechanisms_report.py" "$db_path" "${_HC_LIB_DIR%/*/*}" 30 --silent 2>/dev/null) || answer=""
+    silent="${answer%%$'\t'*}"
+    if [[ "$silent" == 0 ]]; then
+        _hc_record "mechanisms" "ok" "every mechanism ran in 30 days"
+        return
+    fi
+    [[ "$silent" =~ ^[0-9]+$ ]] || { _hc_record "mechanisms" "warn" "the mechanisms report could not run"; return; }
+    _hc_record "mechanisms" "warn" "${silent} silent in 30 days: ${answer##*$'\t'}. Report: craftsman-helper mechanisms"
+}
+
 hc_check_superpowers() {
     local sp_dir=""
     for d in "${HOME}/.claude/plugins/cache/claude-plugins-official/superpowers"/* "${HOME}/.claude/plugins/superpowers"; do
@@ -650,6 +671,7 @@ hc_run_all() {
     hc_check_packs
     hc_check_skills
     hc_check_metrics_db
+    hc_check_mechanisms
     hc_check_lsp
     hc_check_superpowers
     hc_check_agent_teams

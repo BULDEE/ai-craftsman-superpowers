@@ -26,6 +26,8 @@ TAB='	'
 source "${SCRIPT_DIR}/lib/session-files.sh"
 INPUT=$(cat)
 session_files_bind "$INPUT"
+source "${SCRIPT_DIR}/lib/hook-runs.sh"
+hook_runs_begin "$INPUT"
 source "${SCRIPT_DIR}/lib/config.sh"
 # Severity is the rules engine's decision, resolved per file (CLAUDE.md).
 # This hook used to resolve it through config.sh's strictness table and a

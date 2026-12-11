@@ -44,6 +44,8 @@ refuse() { # <bypasses>
 main() {
     local input command found
     input=$(cat)
+    source "${SCRIPT_DIR}/lib/hook-runs.sh"
+    hook_runs_begin "$input"
     command=$(jq -r '.tool_input.command // empty' <<< "$input" 2>/dev/null)
     found=$(bypasses_in "$command")
     [[ -z "$found" ]] && exit 0

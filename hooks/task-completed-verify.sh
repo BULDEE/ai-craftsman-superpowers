@@ -35,6 +35,8 @@ fi
 # session may have written.
 source "${SCRIPT_DIR}/lib/session-files.sh"
 session_files_bind "$INPUT"
+source "${SCRIPT_DIR}/lib/hook-runs.sh"
+hook_runs_begin "$INPUT"
 SESSION_STATE=$(session_file session-state.json)
 
 # No files written this session? Nothing to verify.

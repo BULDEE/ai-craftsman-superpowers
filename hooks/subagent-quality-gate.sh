@@ -28,6 +28,8 @@ hook_profile_should_run "subagent-quality-gate" "standard" || exit 0
 source "${SCRIPT_DIR}/lib/session-files.sh"
 INPUT=$(cat)
 session_files_bind "$INPUT"
+source "${SCRIPT_DIR}/lib/hook-runs.sh"
+hook_runs_begin "$INPUT"
 source "${SCRIPT_DIR}/lib/metrics-db.sh"
 
 HAS_PYTHON3=true

@@ -26,6 +26,8 @@ hook_profile_should_run "agent-ddd-verifier" "standard" || exit 0
 source "${SCRIPT_DIR}/lib/session-files.sh"
 INPUT=$(cat)
 session_files_bind "$INPUT"
+source "${SCRIPT_DIR}/lib/hook-runs.sh"
+hook_runs_begin "$INPUT"
 source "${SCRIPT_DIR}/lib/haiku-verify.sh"
 source "${SCRIPT_DIR}/lib/config.sh"
 source "${SCRIPT_DIR}/lib/pack-loader.sh"

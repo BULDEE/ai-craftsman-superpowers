@@ -8,6 +8,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- The plugin reports which of its mechanisms stayed silent (CR-443, #270).
+  Every hook handler records one line per run (event, handler, outcome:
+  `silent`, `spoke` or `blocked`) through `hooks/lib/hook-runs.sh`, with no
+  database write and no python3 start on the hot path. SessionEnd folds the
+  lines into a new `hook_runs` table, one row per session, event and handler.
+  `craftsman-helper mechanisms [--days N]` lists every declared handler,
+  skill and agent and the instinct queue, tells a mechanism that never ran
+  from one that ran and said nothing, and names the silent ones. The
+  healthcheck gains a `mechanisms` line. Runs before this change, runs of a
+  session that ended without SessionEnd, and Level 2 and 3 analyser runs are
+  not recorded: the report says when handler recording starts.
+- `_exit_actions_run` keeps the shell's exit status in `EXIT_ACTIONS_STATUS`,
+  and runs the actions of the level its trap was set at: bash 3.2 reads
+  `BASH_SUBSHELL` as 0 in the trap of a `$( { ...; } )`, so a parent's
+  actions (pre-write-check.sh's mirror cleanup) ran early inside one.
 - A finding carries the technique that fixes it, the first time its rule fires
   in a session (CR-436, #264). A rule may declare `technique` (one line) and
   `technique_source` (a knowledge file, relative to the plugin root) in the

@@ -98,6 +98,8 @@ _ran_no_test() {
 # session may have written.
 source "${SCRIPT_DIR}/lib/session-files.sh"
 session_files_bind "$INPUT"
+source "${SCRIPT_DIR}/lib/hook-runs.sh"
+hook_runs_begin "$INPUT"
 SESSION_STATE=$(session_file session-state.json)
 [[ -n "$SESSION_STATE" ]] || exit 0
 

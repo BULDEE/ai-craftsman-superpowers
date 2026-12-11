@@ -16,6 +16,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/lib/session-files.sh"
 INPUT=$(cat 2>/dev/null) || true
 session_files_bind "$INPUT"
+source "${SCRIPT_DIR}/lib/hook-runs.sh"
+hook_runs_begin "$INPUT"
 command -v python3 >/dev/null 2>&1 || exit 0
 SESSION_STATE=$(session_file session-state.json)
 [[ -f "$SESSION_STATE" ]] || exit 0

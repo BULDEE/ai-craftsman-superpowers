@@ -108,6 +108,28 @@ CREATE INDEX IF NOT EXISTS idx_haiku_runs_project ON haiku_runs(project_hash, ti
 SQL
 }
 
+# One row per (session, event, handler): how often a hook handler ran, spoke
+# to the host or blocked (CR-443). hooks/lib/hook-runs.sh appends the lines,
+# SessionEnd folds them here, and `craftsman-helper mechanisms` names the
+# handlers, skills and agents that stayed silent.
+_metrics_create_hook_runs_table() {
+    _metrics_sql <<'SQL'
+CREATE TABLE IF NOT EXISTS hook_runs (
+    id INTEGER PRIMARY KEY,
+    timestamp TEXT NOT NULL DEFAULT (datetime('now')),
+    project_hash TEXT NOT NULL,
+    session_id TEXT,
+    host TEXT,
+    event TEXT NOT NULL,
+    handler TEXT NOT NULL,
+    runs INTEGER NOT NULL DEFAULT 0,
+    spoke INTEGER NOT NULL DEFAULT 0,
+    blocked INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_hook_runs_handler ON hook_runs(event, handler, timestamp);
+SQL
+}
+
 _metrics_create_corrections_table() {
     _metrics_sql <<'SQL'
 CREATE TABLE IF NOT EXISTS corrections (
@@ -364,6 +386,7 @@ metrics_init() {
     _metrics_create_core_tables
     _metrics_create_corrections_table
     _metrics_create_haiku_runs_table
+    _metrics_create_hook_runs_table
     _metrics_migrate_severity_info
     _metrics_migrate_writes_count
     _metrics_migrate_correction_outcomes
@@ -773,6 +796,25 @@ metrics_record_corrections_batch() {
     [[ -n "$rows" ]] || return 0
     printf '%s' "$rows" | python3 "${METRICS_LIB_DIR}/metrics-query.py" --batch "$METRICS_DB" \
         "INSERT INTO corrections (project_hash, rule, file_pattern, action, context, source, file_path) VALUES (?, ?, ?, ?, ?, ?, ?)"
+}
+
+# metrics_record_hook_runs <runs file>: the session's hook-runs lines, one
+# `<event>\t<handler>\t<outcome>` per run, folded into one row per (event,
+# handler) and inserted by one python3 start. A line that is not three fields,
+# or whose outcome is not silent, spoke or blocked, is skipped.
+metrics_record_hook_runs() {
+    [[ -n "$METRICS_DB" && -s "${1:-}" ]] || return 0
+    local tags hash="${_METRICS_PROJECT_HASH:-$(metrics_project_hash)}"
+    tags=$(metrics_session_tags)
+    # The prefix through the environment: awk -v reads a backslash as an escape.
+    HOOK_RUNS_PREFIX="${hash}"$'\037'"${tags%$'\037'*}" awk -F'\t' '
+        NF == 3 && $1 ~ /^[A-Za-z]+$/ && $2 ~ /^[A-Za-z0-9_-]+$/ && $3 ~ /^(silent|spoke|blocked)$/ {
+            key = $1 "\037" $2; runs[key]++
+            spoke[key] += ($3 == "spoke"); blocked[key] += ($3 == "blocked")
+        }
+        END { for (key in runs) printf "%s\037%s\037%d\037%d\037%d\n", ENVIRON["HOOK_RUNS_PREFIX"], key, runs[key], spoke[key], blocked[key] }
+    ' "$1" 2>/dev/null | python3 "${METRICS_LIB_DIR}/metrics-query.py" --batch "$METRICS_DB" \
+        "INSERT INTO hook_runs (project_hash, session_id, host, event, handler, runs, spoke, blocked) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
 }
 
 # The three numbers the semantic layer has to earn its place with.

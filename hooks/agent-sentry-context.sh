@@ -62,6 +62,8 @@ main() {
     input=$(cat)
     source "${SCRIPT_DIR}/lib/session-files.sh"
     session_files_bind "$input"
+    source "${SCRIPT_DIR}/lib/hook-runs.sh"
+    hook_runs_begin "$input"
     writes_file=$(session_file session-writes)
     [[ -f "$writes_file" ]] || exit 0
     files=$(written_files_text "$writes_file") || exit 0
