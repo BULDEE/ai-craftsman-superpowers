@@ -162,12 +162,15 @@ rm -rf "$LADDER_HOME"
 # CR-353: with the menu folded, behavior outweighs the menu. Measured against
 # the menu and not the whole context: the status line grows with the
 # machine's healthcheck (2,372 characters on a CI runner, 1,946 locally).
+# The floor was 45 before CR-437 moved design, refactor and spec into the
+# invocable table, where each keeps its trigger line: 49 percent with a
+# 796-character menu before, 44 percent with 960 after, so the floor is 44.
 SHARE_HOME=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-share.XXXXXX"); mkdir -p "$SHARE_HOME/.claude"
 share_ctx=$(echo '{}' | HOME="$SHARE_HOME" bash "$ROOT_DIR/hooks/session-start.sh" 2>/dev/null | jq -r '.hookSpecificOutput.additionalContext // empty')
 risk_text=$(printf '%s' "$share_ctx" | grep -o 'A turn that wrote code ends with one line: [^|]*')
 menu_text="${share_ctx#*CRAFTSMAN COMMANDS}"
 share=$(( (${#LADDER} + ${#risk_text}) * 100 / (${#LADDER} + ${#risk_text} + ${#menu_text} + 1) ))
-if [[ -n "$risk_text" && "$share_ctx" == *"CRAFTSMAN COMMANDS"* && "$share" -ge 45 ]]; then
+if [[ -n "$risk_text" && "$share_ctx" == *"CRAFTSMAN COMMANDS"* && "$share" -ge 44 ]]; then
     log_pass "behavior is ${share} percent of behavior plus menu (menu ${#menu_text} chars)"
 else
     log_fail "behavioral share" "${share} percent, menu ${#menu_text} chars"
