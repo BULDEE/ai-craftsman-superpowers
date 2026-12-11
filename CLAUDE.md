@@ -28,7 +28,8 @@ Claude Code plugin that transforms Claude into a disciplined Senior Software Cra
   under `languages:` (`extensions`, `validators`, `static_analysis`,
   `test_commands`, `empty_run_markers`, `entry_markers`, `protected_configs`,
   `lsp`, `metrics_dialect`, `supersedes`, `test_skip_markers`,
-  `debt_function_lines`, `symbol_patterns`, `conventional_names`, `fixers`,
+  `debt_function_lines`, `symbol_patterns`, `conventional_names`,
+  `domain_type_patterns`, `scalar_member_patterns`, `fixers`,
   `quality_tooling`, `quality_suggestions`, `security_tooling`,
   `quality_configs`), and `hooks/lib/lang-registry.sh` compiles those manifests
   into the registry every hook and `ci/craftsman-ci.sh` reads. Never add a
