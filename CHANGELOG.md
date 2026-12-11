@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.29.0] - 2026-12-11
+
 ### Added
 - The plugin reports which of its mechanisms stayed silent (CR-443, #270).
   Every hook handler records one line per run (event, handler, outcome:
