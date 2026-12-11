@@ -129,11 +129,8 @@ fi
 # An approved entry says what the rule asks too, as a candidate does (CR-434).
 APPROVED_TEXT=$(CRAFTSMAN_RULE_REGISTRY="$REVIEW/registry.tsv" python3 "$REVIEW_PY" "$REVIEW_DB" p3 2>&1 \
     | python3 -c 'import json,sys; a=json.load(sys.stdin)["approved"][0]; print(a.get("rule_text"), a.get("rule_owner"), a.get("default_severity"), sep="|")' 2>&1)
-if [[ "$APPROVED_TEXT" == "no non-null assertion (!) - handle null explicitly|react|warn" ]]; then
-    log_pass "an approved entry carries the rule's wording, owner and default severity"
-else
-    log_fail "an approved entry carries the rule's wording" "$APPROVED_TEXT"
-fi
+assert_contains "an approved entry carries the rule's wording, owner and default severity" "$APPROVED_TEXT" \
+    "^no non-null assertion (!) - handle null explicitly|react|warn$"
 
 # post-write-check.sh records `advisory finding resolved` for every resolved
 # advisory finding: it says nothing about the fix, so the reviewer is shown no

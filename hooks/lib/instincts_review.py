@@ -51,6 +51,14 @@ def _candidate_entry(conn: sqlite3.Connection, project_hash: str, row: tuple, sk
     return entry
 
 
+# What is already codified, with what the rule asks, as a candidate carries it.
+def _approved_entry(row: tuple) -> dict:
+    iid, rule, confidence, fixed, _rejected, files, _summary, _status = row
+    entry = {"id": iid, "rule": _untrusted(rule, 40), "confidence": confidence, "fixed": fixed, "files": files}
+    entry.update(_rule_info(rule))
+    return entry
+
+
 # The review queue for a program, not a person (ADR-0031): the cockpit mod
 # draws its pane from this and never from the prose `list` prints, so a
 # reworded line cannot silently empty the pane. Every text that came out of
@@ -66,12 +74,8 @@ def review_queue(conn: sqlite3.Connection, project_hash: str, skills_dir: str | 
     ).fetchall()
     queue: dict = {"candidates": [], "approved": []}
     for row in rows:
-        iid, rule, confidence, fixed, _rejected, files, _summary, status = row
-        if status == "approved":
-            approved = {"id": iid, "rule": _untrusted(rule, 40), "confidence": confidence,
-                        "fixed": fixed, "files": files}
-            approved.update(_rule_info(rule))
-            queue["approved"].append(approved)
+        if row[-1] == "approved":
+            queue["approved"].append(_approved_entry(row))
             continue
         queue["candidates"].append(_candidate_entry(conn, project_hash, row, destination))
     return queue

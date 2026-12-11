@@ -287,14 +287,18 @@ def refresh_skills(conn: sqlite3.Connection, project_hash: str, skills_dir: str 
         print("no approved instincts")
     for row in rows:
         rule = _safe_rule(row[0])
-        name = skill_name(rule)
-        if not any(os.path.lexists(root / each) for each in (name, _code_only_name(rule, "project"))):
+        if not _on_disk(root, rule):
             print(f"skipped: {rule} (no skill on disk)")
             continue
-        skill_dir = _own_skill_dir(root, name)
+        skill_dir = _own_skill_dir(root, skill_name(rule))
         (skill_dir / "SKILL.md").write_text(_skill_for(conn, project_hash, row[:5] + ((row[5] or "")[:10],)))
         print(f"refreshed: {skill_dir / 'SKILL.md'}")
         _retire_code_only(root, rule, "project")
+
+
+def _on_disk(root: Path, rule: str) -> bool:
+    names = (skill_name(rule), _code_only_name(rule, "project"))
+    return any(os.path.lexists(root / name) for name in names)
 
 
 # The line that marks a skill the code-only template generated, by scope.
@@ -311,21 +315,21 @@ def _frontmatter(lines: list[str]) -> list[str]:
 # code-only template generated and holds nothing else. Nothing is followed
 # through a symlink, and nothing the user may have written is judged ours.
 def _keep_reason(code_only: Path, rule: str, scope: str) -> str:
-    if code_only.is_symlink():
+    if code_only.is_symlink() or (code_only / "SKILL.md").is_symlink():
         return "symlink"
-    entries = os.listdir(code_only) if code_only.is_dir() else []
-    if entries and entries != ["SKILL.md"]:
+    if code_only.is_dir() and os.listdir(code_only) not in ([], ["SKILL.md"]):
         return "holds other files"
+    return "" if _template_wrote(code_only, rule, scope) else "not a generated learned skill"
+
+
+def _template_wrote(code_only: Path, rule: str, scope: str) -> bool:
     skill = code_only / "SKILL.md"
-    if skill.is_symlink():
-        return "symlink"
     try:
-        lines = skill.read_text(errors="replace").splitlines() if entries and skill.is_file() else []
+        lines = skill.read_text(errors="replace").splitlines() if skill.is_file() else []
     except OSError:
         lines = []
-    generated = (f"name: {code_only.name}" in _frontmatter(lines)
-                 and _CODE_ONLY_TITLE[scope].format(rule=rule) in lines)
-    return "" if generated else "not a generated learned skill"
+    return (f"name: {code_only.name}" in _frontmatter(lines)
+            and _CODE_ONLY_TITLE[scope].format(rule=rule) in lines)
 
 
 def _retire_code_only(root: Path, rule: str, scope: str) -> None:
