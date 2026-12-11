@@ -61,6 +61,10 @@ languages:                             # REQUIRED for a language pack
     conventional_names:                # OPTIONAL: names every file may declare, never
       - 'main'                         # reported (see On conventional_names)
       - 'test_.*'
+    domain_type_patterns:              # OPTIONAL: a type of the domain's own, named by
+      - '^type (?P<type>[A-Z]\w*) = \w+ brand'  # the group `type` (see On domain_type_patterns)
+    scalar_member_patterns:            # OPTIONAL: a member typed with a bare scalar, groups
+      - '(?P<member>\w+): (?P<scalar>int|str)'  # `member` and `scalar` (see On scalar_member_patterns)
     fixers: ["MYPACK001=hooks/fix-mypack001.sh"] # OPTIONAL: tells the model how to fix a
                                        # write whose one blocking finding is the rule (see On fixers)
     quality_tooling:                   # OPTIONAL: <needle>|<label>|<report command>
@@ -322,6 +326,45 @@ does not compile. Write each entry on its own line of a block sequence, in
 single quotes: the reader used without PyYAML splits an inline list on commas.
 Declare a name only with the convention that requires it, and say which in a
 comment: the packs that have none (TypeScript, PHP) say why instead.
+
+### On `domain_type_patterns`
+
+What a type of the domain's own looks like in your language: a branded type,
+a value object wrapping one primitive. `hooks/lib/domain_primitive.py` warns
+(PRIM001) when a write adds, to a file under a `domain` directory, a member
+typed with a bare scalar while that domain already declares one of these. The
+domain is the directory up to the last path segment named `domain`, case
+ignored (`src/catalog/domain`, `src/Billing/Domain`), and its types are every
+match in every file of the same language under it. A language that declares
+none is never judged.
+
+Each entry is a Python regular expression matched with `re.finditer` and
+`re.MULTILINE` against the whole text of a file. Each match declares one type,
+named by the named group `type`, and the span of the match is that type's own
+declaration: a member found inside it (the primitive the type wraps, its smart
+constructor or its factory) is never reported. Make the span cover the
+constructor when the language puts it next to the type, as the TypeScript
+pattern does with the function returning the brand and the PHP pattern does
+by running to the class's closing brace. Recognise one shape well rather than
+many loosely: a type the pattern misses is a silent check, a type it invents
+is a false warning. Only Python reads these entries, so any Python syntax is
+accepted, and the compiler refuses, by name, an entry Python does not compile
+or that has no group `type`. Write each entry on its own line of a block
+sequence, in single quotes, with no tab, no single quote and no `#`.
+
+### On `scalar_member_patterns`
+
+What a property or a parameter typed with a bare scalar looks like on one
+line: `readonly weightGrams: number`, `private readonly string $name`. Each
+entry is a Python regular expression matched with `re.finditer` against one
+line at a time, and each match is one member: the named group `member` holds
+its name, the named group `scalar` its scalar type. A member is new when the
+text the write replaced does not hold its name (an Edit's `old_string`, a
+Write's `HEAD` version), and only a new member is reported. Match members
+only, never a return type, a local variable, an array, a union or a generic
+argument: each of those would be reported as a member. The compiler refuses,
+by name, an entry Python does not compile or that lacks either group, and the
+same block-sequence form applies.
 
 ### On quality_tooling, quality_suggestions, security_tooling and quality_configs
 

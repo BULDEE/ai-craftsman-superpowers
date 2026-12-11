@@ -80,6 +80,17 @@ languages:
       - '^[ \t]*[Ff][Uu][Nn][Cc][Tt][Ii][Oo][Nn][ \t]+&?[ \t]*([A-Za-z_][A-Za-z0-9_]*)[ \t]*\('
     # No conventional_names: PHPUnit's setUp and tearDown are methods with a
     # modifier, which symbol_patterns already skips.
+    # What a type of the domain's own and a bare scalar member look like
+    # (docs/creating-packs.md, On domain_type_patterns, On scalar_member_patterns).
+    # Read by hooks/lib/domain_primitive.py: a domain write that adds a bare
+    # scalar where the domain already wraps a primitive is told so (PRIM001).
+    # A type is a class whose constructor promotes exactly one scalar, its span
+    # running to the closing brace at column 0 so its factory is inside.
+    domain_type_patterns:
+      - '^(?:final[ \t]+)?(?:readonly[ \t]+)?class[ \t]+(?P<type>[A-Z][A-Za-z0-9_]*)[^{]*\{\s*(?:(?:public|private|protected)[ \t]+)?function[ \t]+__construct[ \t]*\(\s*(?:public|private|protected)[ \t]+(?:readonly[ \t]+)?\??(?:string|int|float|bool)[ \t]+\$[A-Za-z_][A-Za-z0-9_]*\s*,?\s*\)[\s\S]*?^\}'
+    # A property or parameter typed with a bare scalar, never a return type.
+    scalar_member_patterns:
+      - '(?:^|[(,])[ \t]*(?:(?:public|private|protected)[ \t]+)?(?:readonly[ \t]+)?\??(?P<scalar>string|int|float|bool)[ \t]+\$(?P<member>[A-Za-z_][A-Za-z0-9_]*)'
     metrics_dialect: php-like
     # What fixes a write whose one blocking finding is the rule: the refusal
     # hands the model the fixer's sentence (docs/creating-packs.md, On

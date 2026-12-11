@@ -131,7 +131,7 @@ def build_map(root: str) -> list:
     return sorted(entries, key=lambda entry: (entry[2], entry[3]))
 
 
-def _committed_text(root: str, relative: str) -> str:
+def committed_text(root: str, relative: str) -> str:
     result = _git(root, ["show", "HEAD:" + relative])
     return result.stdout if result.returncode == 0 else ""
 
@@ -139,7 +139,7 @@ def _committed_text(root: str, relative: str) -> str:
 def _new_declarations(root: str, relative: str, patterns: list) -> list:
     with open(os.path.join(root, relative), encoding="utf-8", errors="replace") as handle:
         current = declared_names(handle.read(), patterns)
-    committed = {name for _, name in declared_names(_committed_text(root, relative), patterns)}
+    committed = {name for _, name in declared_names(committed_text(root, relative), patterns)}
     return [(line, name) for line, name in current if name not in committed]
 
 

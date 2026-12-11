@@ -64,6 +64,15 @@ LIST_CAPABILITIES = (
     # new declarations and the map. Only Python reads it, so only
     # re.compile is checked (_index_conventional_names).
     "conventional_names",
+    # Python regular expressions read by hooks/lib/domain_primitive.py, which
+    # warns (PRIM001) when a domain write adds a bare scalar member beside the
+    # types the domain already declares. domain_type_patterns runs over a whole
+    # file with re.MULTILINE, one match per type of its own, named by the group
+    # `type`, its span being that type's declaration. scalar_member_patterns
+    # runs over one line, one match per member typed with a bare scalar, groups
+    # `member` and `scalar`. Groups checked in _index_named_patterns.
+    "domain_type_patterns",
+    "scalar_member_patterns",
     "supersedes",  # <tool>=<RULE>,... see precedence_defers in precedence.sh
     # <RULE>=<script>, the script relative to the pack directory: what rewrites
     # a write whose one blocking finding is RULE. Read by hooks/pre-write-check.sh
@@ -113,6 +122,13 @@ TOOLING_FIELDS = {
     "quality_suggestions": 2,
     "security_tooling": 3,
     "quality_configs": 3,
+}
+
+# The named groups each Python-only pattern capability must hold: the reader
+# takes the type, the member and its scalar from them, never from a position.
+NAMED_PATTERN_GROUPS = {
+    "domain_type_patterns": ("type",),
+    "scalar_member_patterns": ("member", "scalar"),
 }
 
 _KEY_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*):\s*(.*)$")
@@ -305,6 +321,18 @@ def _symbol_pattern_problem(pattern: str) -> str:
     return "" if groups else "which has no group to capture the name"
 
 
+def _named_pattern_problem(capability: str, pattern: str) -> str:
+    """Why a named-group pattern is refused, empty when it is accepted."""
+    try:
+        groups = re.compile(pattern).groupindex
+    except re.error as error:
+        return f"which does not compile ({error})"
+    missing = [name for name in NAMED_PATTERN_GROUPS[capability] if name not in groups]
+    if missing:
+        return f"which has no named group {', '.join(missing)}"
+    return ""
+
+
 def _fixer_problem(entry: str) -> str:
     """Why a fixers entry is refused, empty when it is accepted."""
     rule, separator, script = entry.partition("=")
@@ -384,12 +412,14 @@ class _Indexer:
 
     def _checked_indexers(self) -> dict:
         """The capabilities whose values are checked before they compile."""
-        tooling = {
-            capability: functools.partial(self._index_tooling, capability)
-            for capability in TOOLING_FIELDS
+        families = ((self._index_tooling, TOOLING_FIELDS), (self._index_named_patterns, NAMED_PATTERN_GROUPS))
+        shared = {
+            capability: functools.partial(indexer, capability)
+            for indexer, capabilities in families
+            for capability in capabilities
         }
         return {
-            **tooling,
+            **shared,
             "symbol_patterns": self._index_symbol_patterns,
             "conventional_names": self._index_conventional_names,
             "literal_syntax": self._index_literal_syntax,
@@ -424,6 +454,20 @@ class _Indexer:
                 )
                 continue
             _emit(lang_id, "conventional_names", entry, self._pack_dir)
+
+    def _index_named_patterns(self, capability: str, lang_id: str, value: object) -> None:
+        """An entry Python does not compile, or one missing a group its reader
+        takes the name from, is refused by name: the domain primitive check
+        would otherwise lose every finding of the language to one entry."""
+        for entry in (str(item).strip() for item in _as_list(value)):
+            problem = _named_pattern_problem(capability, entry)
+            if problem:
+                sys.stderr.write(
+                    f"craftsman: '{lang_id}' declares {capability} '{entry}', "
+                    f"{problem}; entry ignored\n"
+                )
+                continue
+            _emit(lang_id, capability, entry, self._pack_dir)
 
     def _index_fixers(self, lang_id: str, value: object) -> None:
         """An entry that names no rule, no script, or a script outside the pack

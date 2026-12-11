@@ -8,6 +8,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- A domain write that adds a bare primitive beside the domain's own types is
+  told so (PRIM001, CR-435, #263). When a write adds, to a file under a
+  `domain` directory, a property or parameter typed with a bare scalar while
+  that domain already declares a type of its own (a branded type in
+  TypeScript, a value object promoting one scalar in PHP), the write gate
+  warns and names that type and where it lives. A member is new when the text
+  the write replaced, or `HEAD` for a Write, does not hold its name, and a
+  member inside a type's own declaration (its wrapped primitive, its smart
+  constructor or factory) is never reported. Two new pack capabilities,
+  `domain_type_patterns` and `scalar_member_patterns`, carry all the syntax:
+  the symfony and react packs declare them for PHP and TypeScript, and the
+  compiler refuses, by name, an entry that does not compile or lacks its named
+  group. Advisory, `no_outcome`, and absent from CI like TEST001 and REUSE001.
+  Proven on the benchmark's own material: it fires on the
+  `t12-product-weight` known-bad and stays silent on its reference and on both
+  `p12-vat-number` variants.
 - A learned instinct is named by its rule's wording, not by its code alone
   (CR-434, #262). `learned-ts001` becomes
   `learned-ts001-no-any-use-a-precise-type-or-unknown`, project and global,
