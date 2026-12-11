@@ -140,16 +140,17 @@ connected. Enabled by the plugin's `sentry_org` setting.
 
 ## The Bias Protection System
 
-Based on DISC profiling, the plugin guards against cognitive biases:
+The bias detector reads every prompt and warns when it shows one of three
+cognitive biases:
 
 | Bias | Symptom | Protection |
 |------|---------|------------|
 | Acceleration | "Let's just code it" | STOP → Spec first |
-| Dispersion | Jumping between topics | STOP → Finish current task |
 | Scope Creep | "Let's also add..." | STOP → Is it in scope? |
 | Over-optimization | "Let's abstract..." | STOP → Measure first |
 
-Configure your biases in `.craft-config.yml`:
+Choose the biases it checks in your global `~/.claude/.craft-config.yml`
+(a project file cannot set them):
 
 ```yaml
 profile:
@@ -157,6 +158,10 @@ profile:
     - acceleration
     - scope_creep
 ```
+
+Without a `biases` key every bias is checked. The domain-modeling workflow
+check runs whatever the list says. A `name` or `disc_type` key that an earlier
+setup wrote under `profile:` is kept, and nothing reads it.
 
 ## The Knowledge Hierarchy
 

@@ -442,8 +442,16 @@ measure_hook "post-write-check.sh" "$C_POST" \
     "cd '$PROJECT' && printf '%s' '$POST_PAYLOAD' | bash '$ROOT_DIR/hooks/post-write-check.sh' >/dev/null 2>&1"
 measure_hook "pre-write-check.sh" "$C_PRE" \
     "cd '$PROJECT' && printf '%s' '$PRE_PAYLOAD' | bash '$ROOT_DIR/hooks/pre-write-check.sh' >/dev/null 2>&1"
+# The bias row reads a global file with a `profile: biases` block (CR-447):
+# the reader's awk is part of what a configured machine pays on every prompt.
+# Every category listed, so every grep still runs. Set on this command only,
+# so the other rows keep their calibration.
+BIAS_GLOBAL="$WORK/bias-global"
+mkdir -p "$BIAS_GLOBAL"
+printf 'v: 4\nprofile:\n  biases:\n    - acceleration\n    - scope_creep\n    - over_optimization\n' \
+    > "$BIAS_GLOBAL/.craft-config.yml"
 measure_hook "bias-detector.sh" "$C_BIAS" \
-    "cd '$PROJECT' && printf '%s' '$PROMPT_PAYLOAD' | bash '$ROOT_DIR/hooks/bias-detector.sh' >/dev/null 2>&1"
+    "cd '$PROJECT' && printf '%s' '$PROMPT_PAYLOAD' | CRAFTSMAN_GLOBAL_CONFIG_DIR='$BIAS_GLOBAL' bash '$ROOT_DIR/hooks/bias-detector.sh' >/dev/null 2>&1"
 
 # The end-of-turn gate (CR-259) runs at every Stop, and nothing open is the
 # common case: a session state without a landed finding. No CI reading has

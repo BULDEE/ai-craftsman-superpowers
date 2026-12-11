@@ -45,6 +45,20 @@ LIB_DIR="${PLUGIN_HOOKS_DIR}/lib"
 source "$LIB_DIR/bias-registry.sh"
 bias_registry_init "${CRAFTSMAN_BIAS_PATTERNS_DIR:-$LIB_DIR/bias-patterns}"
 
+# The categories the developer chose in setup, `profile: biases` in the global
+# file (CR-447). No key, or a config lib that did not load: every category runs.
+BIAS_FILTERED=false
+BIAS_SELECTED=""
+if declare -F config_profile_biases >/dev/null && BIAS_SELECTED=$(config_profile_biases); then
+    BIAS_FILTERED=true
+fi
+
+# The domain-modeling check is a workflow check, not a bias: never filtered.
+_bias_selected() {
+    [[ "$1" == domain_modeling || "$BIAS_FILTERED" != true ]] && return 0
+    [[ $'\n'"$BIAS_SELECTED"$'\n' == *$'\n'"$1"$'\n'* ]]
+}
+
 # =============================================================================
 # Detection & Warnings
 # =============================================================================
@@ -165,13 +179,14 @@ _bias_matches() {
 # Check each curated category. bias_combined_pattern returns non-zero when no
 # language declares a category, and the grep MUST be skipped then: an empty
 # pattern matches every prompt.
-if pat=$(bias_combined_pattern ACCELERATION curated); then
+# A category the profile leaves out costs no grep.
+if _bias_selected acceleration && pat=$(bias_combined_pattern ACCELERATION curated); then
     _bias_matches "$pat" && warn_acceleration || true
 fi
-if pat=$(bias_combined_pattern SCOPE_CREEP curated); then
+if _bias_selected scope_creep && pat=$(bias_combined_pattern SCOPE_CREEP curated); then
     _bias_matches "$pat" && warn_scope_creep || true
 fi
-if pat=$(bias_combined_pattern OVER_OPT curated); then
+if _bias_selected over_optimization && pat=$(bias_combined_pattern OVER_OPT curated); then
     _bias_matches "$pat" && warn_over_optimization || true
 fi
 
@@ -193,6 +208,7 @@ if [[ -z "$WARNINGS" && "$BIAS_REPORTED" != true ]]; then
                      "OVER_OPT over_optimization" "DOMAIN_MODELING domain_modeling"; do
         _cat="${_cat_pair%% *}"
         _slug="${_cat_pair##* }"
+        _bias_selected "$_slug" || continue
         pat=$(bias_combined_pattern "$_cat" signal) || continue
         # First match of the first matching line, as `| head -1` had it,
         # without the two extra processes per category.
