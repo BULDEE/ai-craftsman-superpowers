@@ -142,6 +142,35 @@ if [[ "${out##*|}" == "2" && "$out" == *'"deny"'* ]]; then
 else
     log_fail "own config under bypassPermissions" "$out"
 fi
+# CR-448: the refusal names the handoff `/craftsman:setup` describes, so the
+# session hands the write to the user and reads the file back, and does not
+# improvise a way around the gate.
+_names_handoff() {
+    local reason
+    reason=$(jq -r '.hookSpecificOutput.permissionDecisionReason // empty' <<< "${1%|*}" 2>/dev/null)
+    [[ "$reason" == *config_validate* && "$reason" == *"read it back"* && "$reason" == */craftsman:setup* ]]
+}
+out=$(run_in "$ALIAS_DIR/proj" ".craft-config.yml" "bypassPermissions")
+if [[ "${out##*|}" == "2" ]] && _names_handoff "$out"; then
+    log_pass "the bypassPermissions denial of the project config names the setup handoff and its read-back"
+else
+    log_fail "bypass denial names the handoff (project file)" "$out"
+fi
+err=$(cd "$ALIAS_DIR/proj" && jq -n --arg cwd "$ALIAS_DIR/proj" \
+    '{"prompt_id":"p1","cwd":$cwd,"permission_mode":"bypassPermissions","tool_name":"Write","tool_input":{"file_path":".craft-config.yml"}}' \
+    | bash "$ROOT_DIR/hooks/config-protection.sh" 2>&1 >/dev/null)
+if [[ "$err" == *config_validate* && "$err" == */craftsman:setup* ]]; then
+    log_pass "the bypassPermissions stderr line names config_validate and /craftsman:setup"
+else
+    log_fail "bypass stderr names the handoff" "$err"
+fi
+mkdir -p "$ALIAS_DIR/home/.claude"
+out=$(run_in "$ALIAS_DIR/proj" "$ALIAS_DIR/home/.claude/.craft-config.yml" "bypassPermissions")
+if [[ "${out##*|}" == "2" ]] && _names_handoff "$out"; then
+    log_pass "the bypassPermissions denial of the global config names the setup handoff and its read-back"
+else
+    log_fail "bypass denial names the handoff (global file)" "$out"
+fi
 out=$(run_in "$ALIAS_DIR/proj" ".craft-config.yml" "default")
 if [[ "${out##*|}" == "0" && "$out" == *'"ask"'* ]]; then
     log_pass "the gate's own config is still asked in the default permission mode"
