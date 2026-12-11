@@ -66,6 +66,7 @@ All major decisions are documented as ADRs (Architecture Decision Records):
 - [ADR-0031: Function-Hook Mods as a Companion Surface](./adr/0031-function-hook-mods-as-companion-surface.md)
 - [ADR-0032: The Factory Is a Pack, and Its Reviews Run in Subagents](./adr/0032-factory-pack.md)
 - [ADR-0033: One Human-Gated Mode, One Script-Held Mode](./adr/0033-two-gate-workflow.md)
+- [ADR-0034: Design, Refactor and Spec Start on Narrow Triggers](./adr/0034-craft-skills-model-invocable.md)
 
 ## Philosophy
 
