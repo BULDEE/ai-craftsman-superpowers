@@ -83,6 +83,8 @@ rules:
       text: "what the rule asks for, in one line"
       default_severity: block          # block | warn: the ONLY place a default is declared
       decision: "why, when the default was adjudicated on measured data"
+      technique: "Extract Method: name each block, move it into a function with that name."
+      technique_source: knowledge/refactoring-techniques.md  # relative to the plugin root
   builtin: ["MYPACK001", "MYPACK002"]  # every rule this pack detects
   static_analysis: ["MYSA001"]         # SA rule IDs
 
@@ -101,6 +103,26 @@ knowledge: ["knowledge/"]             # Knowledge directories to include
 
 templates: ["templates/"]             # Template directories
 ```
+
+### A rule's technique
+
+A rule may carry the technique that fixes it. The first time the rule fires in
+a session, the post-write hook message adds one line,
+`Technique for <RULE>: <technique> (source: <path>)`. Later fires of that rule
+in the same session carry the finding alone. Declare both keys or neither:
+
+- `technique`: one line, written as a quoted string, with no tab. A block
+  scalar (`|`, `>`) is not read by the parser used without PyYAML.
+- `technique_source`: the knowledge file the technique comes from, relative to
+  the plugin root (`knowledge/tdd.md`). An absolute path, or one that resolves
+  outside the plugin root, is refused, so an external pack cannot cite its own
+  knowledge folder yet.
+- The technique and the source together hold at most 300 characters
+  (`TECHNIQUE_CEILING` in `hooks/lib/rule_registry.py`).
+
+The registry compiler refuses a declaration that breaks one of these: it names
+the rule and the reason on stderr, keeps the rule without a technique, and
+exits non-zero.
 
 ## Writing a Validator
 

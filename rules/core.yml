@@ -87,21 +87,29 @@ rules:
     group: Structure
     text: "a class spanning too many lines carries too many responsibilities"
     default_severity: warn
+    technique: "Extract Class: find the fields and methods that change together, move them into a class named for that responsibility, and let the original delegate to it."
+    technique_source: knowledge/refactoring-techniques.md
     relaxed_in_tests: true
   - id: LOC001
     group: Structure
     text: "a function body past the limit is extracted"
     default_severity: warn
+    technique: "Extract Method: give each block a name for what it does, move it into a function with that name, pass only what it reads, until the body reads as a list of steps at one level."
+    technique_source: knowledge/refactoring-techniques.md
     relaxed_in_tests: true
   - id: NEST001
     group: Structure
     text: "control flow nested three levels deep - use guard clauses"
     default_severity: warn
+    technique: "Guard clauses: invert each condition that wraps the main path, return or throw early on it, and let the main path run unindented. A nested loop body becomes its own function."
+    technique_source: knowledge/refactoring-techniques.md
     relaxed_in_tests: true
   - id: PARAM001
     group: Structure
     text: "more than three parameters - pass an object"
     default_severity: warn
+    technique: "Introduce Parameter Object: group the arguments that travel together into one Value Object named by the domain, and drop any argument the method can compute itself."
+    technique_source: knowledge/refactoring-techniques.md
   # Ships advisory while the metric core is validated against real work
   # (ADR-0025). Set `RATCHET001: block` in .craft-config.yml to opt in early.
     relaxed_in_tests: true
@@ -117,6 +125,8 @@ rules:
     group: Advisory
     text: "new logic and no test touched this session - write the test that fails when it breaks"
     default_severity: warn
+    technique: "Red, green, refactor: write the smallest test that fails for the branch you added, watch it fail for the right reason, then make it pass. Name it after the business rule."
+    technique_source: knowledge/tdd.md
     no_outcome: true
 
   # Emitted by hooks/lib/reuse-map.sh when a write newly declares a free

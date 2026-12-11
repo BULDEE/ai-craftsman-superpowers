@@ -256,4 +256,150 @@ else
     log_fail "under tests/, a rule declared relaxed_in_tests resolves warn and one not declared stays block" "got '$relax_out'"
 fi
 
+# =============================================================================
+# A rule may carry the technique that fixes it (CR-436, #264)
+# =============================================================================
+# Columns 9 and 10: the technique and the knowledge file it comes from. The
+# compiler refuses a declaration it cannot vouch for, and keeps the rule.
+echo ""
+echo "=== technique and technique_source ==="
+
+REGISTRY_PY="$ROOT_DIR/hooks/lib/rule_registry.py"
+PARAM001_TECHNIQUE="Introduce Parameter Object: group the arguments that travel together into one Value Object named by the domain, and drop any argument the method can compute itself."
+PARAM001_SOURCE="knowledge/refactoring-techniques.md"
+
+shipped=$(python3 "$REGISTRY_PY" "$ROOT_DIR/rules/core.yml" "$ROOT_DIR"/packs/*/pack.yml 2>"$WORK/shipped.err")
+shipped_status=$?
+if [[ $shipped_status -eq 0 ]]; then
+    log_pass "the shipped manifests compile with exit 0"
+else
+    log_fail "the shipped manifests compile with exit 0" "exit $shipped_status: $(head -3 "$WORK/shipped.err")"
+fi
+narrow=$(awk -F'\t' '$1 != "__group__" && NF != 10 {print $1}' <<< "$shipped" | tr '\n' ' ')
+if [[ -z "$narrow" ]]; then
+    log_pass "every rule row has 10 tab-separated fields"
+else
+    log_fail "every rule row has 10 tab-separated fields" "rows with another width: $narrow"
+fi
+technique_rows=$(awk -F'\t' '$1 != "__group__" && $9 != ""' <<< "$shipped")
+technique_count=$(grep -c . <<< "$technique_rows")
+if [[ "$technique_count" -eq 5 ]]; then
+    log_pass "exactly five shipped rules declare a technique"
+else
+    log_fail "exactly five shipped rules declare a technique" "got $technique_count"
+fi
+not_warn=$(awk -F'\t' '$3 != "warn" {print $1}' <<< "$technique_rows" | tr '\n' ' ')
+if [[ -z "$not_warn" ]]; then
+    log_pass "every shipped technique belongs to an advisory rule"
+else
+    log_fail "every shipped technique belongs to an advisory rule" "not warn: $not_warn"
+fi
+bad_source=""
+over_ceiling=""
+while IFS=$'\t' read -r t_id _ _ _ _ _ _ _ t_text t_source; do
+    [[ -z "$t_id" ]] && continue
+    [[ -f "$ROOT_DIR/$t_source" ]] || bad_source="$bad_source $t_id=$t_source"
+    (( ${#t_text} + ${#t_source} <= 300 )) || over_ceiling="$over_ceiling $t_id"
+done <<< "$technique_rows"
+if [[ -z "$bad_source" ]]; then
+    log_pass "every shipped technique_source names a file under the plugin root"
+else
+    log_fail "every shipped technique_source names a file under the plugin root" "$bad_source"
+fi
+if [[ -z "$over_ceiling" ]]; then
+    log_pass "every shipped technique plus its source stays within 300 characters"
+else
+    log_fail "every shipped technique plus its source stays within 300 characters" "$over_ceiling"
+fi
+
+# assert_registry_techniques <registry output> <reader wording> - PARAM001's
+# technique and source compile verbatim from that output.
+assert_registry_techniques() {
+    local technique source
+    technique=$(registry_column "$1" PARAM001 9)
+    source=$(registry_column "$1" PARAM001 10)
+    if [[ "$technique" == "$PARAM001_TECHNIQUE" && "$source" == "$PARAM001_SOURCE" ]]; then
+        log_pass "PARAM001 compiles its technique and source $2 (columns 9, 10)"
+    else
+        log_fail "PARAM001 technique not compiled verbatim $2" "9='$technique' 10='$source'"
+    fi
+}
+
+shim_out=$(PYTHONPATH="$NOYAML" python3 "$REGISTRY_PY" "$ROOT_DIR/rules/core.yml" 2>/dev/null)
+assert_registry_techniques "$shim_out" "behind the PyYAML shim"
+# The reader parity gate above opened or reported itself not run, once: its
+# PyYAML output is reused rather than a second gate naming a second not-run.
+if [[ -n "${with_yaml:-}" ]]; then
+    assert_registry_techniques "$with_yaml" "with PyYAML"
+    if [[ "$(cut -f1,9,10 <<< "$with_yaml")" == "$(cut -f1,9,10 <<< "$shim_out")" ]]; then
+        log_pass "columns 9 and 10 match between PyYAML and the fallback"
+    else
+        log_fail "columns 9 and 10 differ between the readers" \
+            "$(diff <(cut -f1,9,10 <<< "$with_yaml") <(cut -f1,9,10 <<< "$shim_out") | head -4)"
+    fi
+fi
+
+# technique_fixture <name> <rule lines> - a pack manifest owning FIX001 with
+# the given extra keys, written under $WORK/fixtures/<name>/pack.yml.
+technique_fixture() {
+    mkdir -p "$WORK/fixtures/$1"
+    {
+        printf 'name: %s\nrules:\n  owned:\n    - id: FIX001\n' "$1"
+        printf '      group: Fixture\n      text: "a fixture rule"\n'
+        printf '      default_severity: warn\n'
+        printf '%s\n' "$2"
+    } > "$WORK/fixtures/$1/pack.yml"
+}
+
+# assert_refused_under <name> <needle> <PYTHONPATH> - exit 1, stderr names
+# FIX001 then the needle, the row is still emitted with columns 9 and 10 empty.
+assert_refused_under() {
+    local out err status row
+    out=$(PYTHONPATH="$3" python3 "$REGISTRY_PY" "$WORK/fixtures/$1/pack.yml" 2>"$WORK/fixture.err")
+    status=$?
+    err=$(cat "$WORK/fixture.err")
+    row=$(awk -F'\t' '$1 == "FIX001" { print NF "|" $9 "|" $10 }' <<< "$out")
+    if [[ "$status:$row" == "1:10||" && "$err" == *FIX001*"$2"* ]]; then
+        log_pass "$1 is refused, the rule kept (PYTHONPATH='${3##*/}')"
+    else
+        log_fail "$1 is refused, the rule kept (PYTHONPATH='${3##*/}')" "exit $status, row '$row', stderr: $err"
+    fi
+}
+
+# assert_technique_refused <name> <needle> - the same refusal under both
+# readers: the plain python3, and the fallback behind the PyYAML shim.
+assert_technique_refused() {
+    assert_refused_under "$1" "$2" ""
+    assert_refused_under "$1" "$2" "$NOYAML"
+}
+
+technique_fixture missing-source $'      technique: "Do the thing."\n      technique_source: knowledge/does-not-exist.md'
+assert_technique_refused missing-source "knowledge/does-not-exist.md"
+technique_fixture escaping-source $'      technique: "Do the thing."\n      technique_source: ../../etc/hosts'
+assert_technique_refused escaping-source "../../etc/hosts"
+technique_fixture absolute-source $'      technique: "Do the thing."\n      technique_source: /etc/hosts'
+assert_technique_refused absolute-source "/etc/hosts"
+technique_fixture technique-alone $'      technique: "Do the thing."'
+assert_technique_refused technique-alone "technique_source"
+technique_fixture source-alone $'      technique_source: knowledge/tdd.md'
+assert_technique_refused source-alone "technique"
+technique_fixture tabbed-technique $'      technique: "Do\tthe thing."\n      technique_source: knowledge/tdd.md'
+assert_technique_refused tabbed-technique "single line"
+
+# The ceiling: knowledge/tdd.md is 16 characters, so 285 + 16 = 301 is
+# refused and 284 + 16 = 300 compiles.
+long_301=$(printf 'a%.0s' $(seq 1 285))
+long_300=$(printf 'a%.0s' $(seq 1 284))
+technique_fixture over-ceiling "      technique: \"${long_301}\""$'\n      technique_source: knowledge/tdd.md'
+assert_technique_refused over-ceiling "300"
+technique_fixture at-ceiling "      technique: \"${long_300}\""$'\n      technique_source: knowledge/tdd.md'
+at_out=$(python3 "$REGISTRY_PY" "$WORK/fixtures/at-ceiling/pack.yml" 2>/dev/null)
+at_status=$?
+if [[ $at_status -eq 0 && "$(registry_column "$at_out" FIX001 9)" == "$long_300" \
+    && "$(registry_column "$at_out" FIX001 10)" == "knowledge/tdd.md" ]]; then
+    log_pass "a technique plus source of exactly 300 characters compiles"
+else
+    log_fail "a technique plus source of exactly 300 characters compiles" "exit $at_status"
+fi
+
 test_summary
