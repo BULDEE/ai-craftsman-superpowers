@@ -8,6 +8,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- A configuration key nothing reads fails a test (CR-446, #276).
+  `config_validate` checks the type of scalar properties only and the schema
+  allows additional properties, so a key the setup skill wrote and nothing
+  read passed every check. `tests/core/test-config-key-readers.sh` fails,
+  naming the key, for a top-level property of
+  `schemas/craft-config.schema.json` that no `config_*` function of
+  `hooks/lib/config.sh` resolves and no named consumer in the test reads
+  (`v`, `packs`, `rules`, each entry checked against its file so the table
+  cannot rot into a whitelist). It also fails for a top-level key the setup
+  skill or its walk-through writes in a YAML block, or names in the migration
+  keep list, that the schema does not declare. Each check is seen red on a
+  fixture, and each extractor must find its known keys on the real tree.
+  `sentry_project` left the setup keep list, `FAQ.md` and `SECURITY.md`:
+  nothing read it, and the plugin setting of that name had already been
+  removed for the same reason.
 - A file a Bash command writes is judged even when the host lists none
   (CR-442, #271). Claude Code sends `tool_response.bashEditDiff` only with
   recording on, and 95 percent of the shell writes measured came without it,
