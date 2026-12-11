@@ -313,9 +313,9 @@ reports the same problems as a config error.
 
 **Migrating a pre-v4 file.** A `.craft-config.yml` without `v: 4` was written
 for an older format. Keep what the resolver reads (`strictness`, rule-id
-overrides under `rules:`, `sentry_org`, `sentry_project`, `context_budget`,
-`guided`, and in the global file the machine-owner keys above, `packs:
-external` included), replace a `stack:` mapping with the detected word, drop
+overrides under `rules:`, `sentry_org`, `context_budget`, `guided`, and in
+the global file the machine-owner keys above, `packs: external` included),
+replace a `stack:` mapping with the detected word, drop
 `version:`, the version numbers and the `packs:` switches, add `v: 4`, show
 the result, write it after confirmation, and validate it as above.
 
