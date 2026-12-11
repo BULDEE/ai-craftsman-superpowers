@@ -533,6 +533,7 @@ test_hook_inventory() {
     run_subtest "No language literal in the core" "$SCRIPT_DIR/core/test-no-language-literals.sh" || true
     run_subtest "Documented claims match the code" "$SCRIPT_DIR/core/test-doc-claims.sh" || true
     run_subtest "Session state keys have writers" "$SCRIPT_DIR/core/test-session-state-keys.sh" || true
+    run_subtest "Config keys have readers" "$SCRIPT_DIR/core/test-config-key-readers.sh" || true
 }
 
 test_changed_only() {
