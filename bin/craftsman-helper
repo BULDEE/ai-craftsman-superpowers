@@ -15,6 +15,15 @@ DATA=$(python3 "$ROOT/hooks/lib/runtime_paths.py" data) || exit 1
 export CLAUDE_PLUGIN_DATA="$DATA"
 case "$COMMAND" in
     dashboard) exec python3 "$ROOT/hooks/lib/dashboard.py" "$DATA/metrics.db" "$@" ;;
+    mechanisms)
+        # Which mechanisms stayed silent over the period (CR-443): no model call.
+        DAYS=30
+        [[ "${1:-}" == --days && $# -eq 2 ]] && DAYS="$2" && set --
+        if [[ $# -ne 0 || ! "$DAYS" =~ ^[0-9]{1,4}$ ]] || (( 10#$DAYS < 1 || 10#$DAYS > 3650 )); then
+            echo 'Usage: craftsman-helper mechanisms [--days N], N from 1 to 3650' >&2
+            exit 2
+        fi
+        exec python3 "$ROOT/hooks/lib/mechanisms_report.py" "$DATA/metrics.db" "$ROOT" "$((10#$DAYS))" ;;
     instincts)
         source "$ROOT/hooks/lib/metrics-db.sh"
         # The rule wording a review shows and a learned skill carries comes from
@@ -39,5 +48,5 @@ case "$COMMAND" in
         source "$ROOT/hooks/lib/session-files.sh"
         exec python3 "$ROOT/hooks/lib/session_status.py" "$(session_file session-state.json)" \
             "$(session_file session-writes)" "$(session_file session-violations)" "$(session_file session-start-ts)" ;;
-    *) echo 'Usage: craftsman-helper set-verified|conventions|codemap|knowledge|setup-config|preferred-tools|dashboard|instincts|session' >&2; exit 2 ;;
+    *) echo 'Usage: craftsman-helper set-verified|conventions|codemap|knowledge|setup-config|preferred-tools|dashboard|mechanisms|instincts|session' >&2; exit 2 ;;
 esac
