@@ -166,7 +166,7 @@
 {"complexity":12,"ignores":0,"instrument":3,"max_fn_lines":29,"path":"hooks/lib/dispatch-context.sh","reason":"CR-167: bind payload host and session before persistence; share the native store across lifecycle and caches; refuse foreign host aliases and empty cache roots. Consumer lifecycle tests and parent-store mutation witnesses cover isolation."},
 {"complexity":2,"ignores":1,"instrument":3,"max_fn_lines":9,"path":"hooks/lib/doctrine-ladder.sh","reason":"new in CR-353: write ladder"},
 {"complexity":8,"ignores":0,"instrument":3,"max_fn_lines":12,"path":"hooks/lib/domain-primitive.sh"},
-{"complexity":6,"ignores":0,"instrument":3,"max_fn_lines":18,"path":"hooks/lib/domain_primitive.py"},
+{"complexity":5,"ignores":0,"instrument":3,"max_fn_lines":18,"path":"hooks/lib/domain_primitive.py"},
 {"complexity":3,"ignores":0,"instrument":3,"max_fn_lines":11,"path":"hooks/lib/exit-actions.sh"},
 {"complexity":3,"ignores":0,"instrument":3,"max_fn_lines":7,"path":"hooks/lib/exported-gate.sh","reason":"CR-310: a hook never steps aside for an exported gate rooted in its own checkout (an export written before the mark would switch itself off)"},
 {"complexity":9,"ignores":0,"instrument":3,"max_fn_lines":24,"path":"hooks/lib/git_bypass.py"},
