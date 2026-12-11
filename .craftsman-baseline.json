@@ -435,6 +435,7 @@
 {"complexity":24,"ignores":0,"instrument":3,"max_fn_lines":265,"path":"tests/core/test-session-state-lib.sh","reason":"state files named after the session, one resolver (review CR-3)"},
 {"complexity":0,"ignores":0,"instrument":3,"max_fn_lines":5,"path":"tests/core/test-session-status.sh"},
 {"complexity":3,"ignores":0,"instrument":3,"max_fn_lines":10,"path":"tests/core/test-setup-config.sh"},
+{"complexity":5,"ignores":0,"instrument":3,"max_fn_lines":12,"path":"tests/core/test-skill-listing-cost.sh"},
 {"complexity":1,"ignores":0,"instrument":3,"max_fn_lines":8,"path":"tests/core/test-source-reader.sh","reason":"CR-411: the guarded source reader's tests, marked when the repaired gate first judged it (#218)"},
 {"complexity":1,"ignores":0,"instrument":3,"max_fn_lines":4,"path":"tests/core/test-subagent-start.sh","reason":"new in ponytail gap CG-3: SubagentStart rule digest"},
 {"complexity":0,"ignores":0,"instrument":3,"max_fn_lines":12,"path":"tests/core/test-suite-isolation.sh","reason":"4.12.0 security review CR-204: canonical case-insensitive paths, bypassPermissions denies own config, plugin data protected, registry fails closed, set-verified refused after a failing run, nested sessions by newest binding, test harness refuses writes in the repository"},
