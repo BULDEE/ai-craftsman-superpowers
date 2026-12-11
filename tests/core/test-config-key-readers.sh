@@ -144,14 +144,31 @@ MODES[sys.argv[1]](*sys.argv[2:])
 PY
 )
 
+# run_checker <mode> <arg>...: the checker's report, plus a `!error` row when
+# it exits non-zero. A crash prints nothing on stdout, and an empty report is
+# the clean verdict, so the status is what tells the two apart.
+run_checker() {
+    local out err status
+    err=$(mktemp)
+    out=$(python3 -I -c "$CHECKER" "$@" 2>"$err")
+    status=$?
+    if [[ -n "$out" ]]; then
+        printf '%s\n' "$out"
+    fi
+    if [[ $status -ne 0 ]]; then
+        printf '!error\tchecker exited %s: %s\n' "$status" "$(tail -n 1 "$err")"
+    fi
+    rm -f "$err"
+}
+
 # schema_report <schema> <config.sh> <consumer table> <root>
 schema_report() {
-    python3 -I -c "$CHECKER" schema "$1" "$2" "$3" "$4"
+    run_checker schema "$1" "$2" "$3" "$4"
 }
 
 # setup_report <schema> <skill> [<other setup text>...]
 setup_report() {
-    python3 -I -c "$CHECKER" setup "$@"
+    run_checker setup "$@"
 }
 
 # report_keys: the first column of a report, sorted, unique, space-joined.
@@ -199,11 +216,11 @@ expect_empty "the setup skill writes and keeps only declared keys" \
     "$(setup_report "$SCHEMA" "$SETUP_SKILL" "$SETUP_WALKTHROUGH")"
 
 expect_listed "the YAML extractor finds the keys setup writes" \
-    "$(python3 -I -c "$CHECKER" yaml-keys "$SETUP_SKILL" "$SETUP_WALKTHROUGH")" \
+    "$(run_checker yaml-keys "$SETUP_SKILL" "$SETUP_WALKTHROUGH")" \
     v stack strictness guided preferred_tools profile
 
 expect_listed "the keep-list extractor finds the keys migration keeps" \
-    "$(python3 -I -c "$CHECKER" keep-keys "$SETUP_SKILL")" \
+    "$(run_checker keep-keys "$SETUP_SKILL")" \
     strictness rules context_budget
 
 # -----------------------------------------------------------------------------
@@ -223,6 +240,16 @@ expect_keys "a property whose reader function is gone is reported" "guided" \
 ROTTEN=$(printf '%s\n' "$CONSUMERS" | sed 's/|"rules:"$/|"rules_witness_absent:"/')
 expect_keys "a named consumer that lost its needle is reported" "rules" \
     "$(schema_report "$SCHEMA" "$CONFIG_SH" "$ROTTEN" "$ROOT_DIR")"
+
+printf '{"properties": ' > "$WORK/malformed.schema.json"
+expect_keys "a checker that crashes on a malformed schema fails" "!error" \
+    "$(schema_report "$WORK/malformed.schema.json" "$CONFIG_SH" "$CONSUMERS" "$ROOT_DIR")"
+
+expect_keys "a checker that crashes on a short consumer row fails" "!error" \
+    "$(schema_report "$SCHEMA" "$CONFIG_SH" "rules|hooks/lib/yaml-parser.py" "$ROOT_DIR")"
+
+expect_keys "a checker that cannot read a setup text fails" "!error" \
+    "$(setup_report "$SCHEMA" "$WORK/absent-skill.md")"
 
 KEEP_LINE='Keep what the resolver reads (`strictness`) when migrating.'
 
