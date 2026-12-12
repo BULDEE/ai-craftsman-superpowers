@@ -21,6 +21,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   /craftsman:challenge after." The skill listing the plugin loads into every
   session measures 1,843 characters, up from 1,122, and
   `tests/core/test-skill-listing-cost.sh` fails above 2,000.
+- Every `SKILL.md` frontmatter must parse as YAML (CR-437, #265). The three new
+  descriptions hold ": " and are now double-quoted, and the Hermes export
+  writes every description as a double-quoted string, decoded from a quoted
+  source, so its "When to Use" section still shows the plain text.
+  `tests/core/test-skill-frontmatter-yaml.sh` refuses an unquoted value
+  holding ": " or " #" on every machine, and parses each frontmatter of
+  `skills/` and `adapters/hermes/skills/` with PyYAML where it is installed
+  (required on the release run's ubuntu leg).
 
 ## [4.29.0] - 2026-12-11
 

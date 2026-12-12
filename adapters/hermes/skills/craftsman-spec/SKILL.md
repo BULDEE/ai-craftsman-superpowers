@@ -1,6 +1,6 @@
 ---
 name: craftsman-spec
-description: Write the specification test-first: behaviours listed, failing tests written and seen red before any production code. Use when the user asks for TDD, tests first, or turns acceptance criteria into tests. Not for fixing a bug or editing tests.
+description: "Write the specification test-first: behaviours listed, failing tests written and seen red before any production code. Use when the user asks for TDD, tests first, or turns acceptance criteria into tests. Not for fixing a bug or editing tests."
 version: 1.0.0
 platforms: [macos, linux]
 metadata:

@@ -1,7 +1,7 @@
 ---
 name: design
 model: opus
-description: Settle a design decision before code: the domain type (entity, value object, aggregate) or the design pattern for a stated problem. Use when two or more designs are on the table, or the user asks which pattern or model fits. Not for routine edits.
+description: "Settle a design decision before code: the domain type (entity, value object, aggregate) or the design pattern for a stated problem. Use when two or more designs are on the table, or the user asks which pattern or model fits. Not for routine edits."
 effort: high
 ---
 

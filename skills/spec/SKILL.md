@@ -1,7 +1,7 @@
 ---
 name: spec
 model: sonnet
-description: Write the specification test-first: behaviours listed, failing tests written and seen red before any production code. Use when the user asks for TDD, tests first, or turns acceptance criteria into tests. Not for fixing a bug or editing tests.
+description: "Write the specification test-first: behaviours listed, failing tests written and seen red before any production code. Use when the user asks for TDD, tests first, or turns acceptance criteria into tests. Not for fixing a bug or editing tests."
 effort: medium
 ---
 

@@ -1,6 +1,6 @@
 ---
 name: craftsman-legacy
-description: Legacy code rescue - audit hotspots, cover with characterization tests, break dependencies, and plan strangler-fig migrations. Use when inheriting, taming, testing, or refactoring an untested/undocumented codebase.
+description: "Legacy code rescue - audit hotspots, cover with characterization tests, break dependencies, and plan strangler-fig migrations. Use when inheriting, taming, testing, or refactoring an untested/undocumented codebase."
 version: 1.0.0
 platforms: [macos, linux]
 metadata:

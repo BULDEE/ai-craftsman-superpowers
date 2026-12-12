@@ -1,7 +1,7 @@
 ---
 name: refactor
 model: opus
-description: Refactor a named code smell with behaviour unchanged: tests run green before, and again after each step. Use when a smell or a refactoring (extract method, value object, move method) is named for existing code. Not for new features.
+description: "Refactor a named code smell with behaviour unchanged: tests run green before, and again after each step. Use when a smell or a refactoring (extract method, value object, move method) is named for existing code. Not for new features."
 paths:
   - "**/*.php"
   - "**/*.ts"
