@@ -116,7 +116,7 @@ This step applies when `.craft-config.yml` exists at the project root (the works
    - **Nothing**: no `setup-config` command runs and no project file is written: nothing is written to `.craft-config.yml`. The baseline of item 5 is the only write, and only when its mark is absent. The flow ends with the read-back of item 1 and the baseline report of item 5.
    - **Question 3 only** (alone or several): nothing is written, it writes no line. On "several", propose `craftsman-ci init` and `craftsman-ci export` as the Step B mapping says.
    - **Question 2 or 4**: run the command of Step C with the new answers. Take the answers not asked from the current file: `guided: true` gives `--guidance explain`. `guided: false`, or no `guided` line (the plugin then reads `false`), gives `--guidance short`. A `strictness: moderate` line gives `--stage prototype`. No `strictness` line, a `strictness: strict` line or a `strictness: relaxed` line gives `--stage production`: when question 2 is not asked, the file's own `strictness` line is kept as it is (item 4), so this flag only spares an exchange about a value nobody changes. `--project existing` and `--team solo` change no line. The `lowers strictness:` exchange of Step C applies unchanged.
-4. **Replace only the changed lines.** The new file is the existing file with only the lines of the changed keys replaced by the printed ones: the `strictness` line, present or absent, for question 2, the `guided` line for question 4. Keep every other line verbatim: `stack`, rule-id overrides under `rules:`, `sentry_org`, `context_budget` and any other key. Show the result and write it after confirmation. When the write is refused, follow **Project file, reconfiguring** of [When a config write is refused](#when-a-config-write-is-refused).
+4. **Replace only the changed lines.** The new file is the existing file with only the lines of the changed keys replaced by the printed ones: the `strictness` line, present or absent, for question 2, the `guided` line for question 4. Keep every other line verbatim: `stack`, rule-id overrides under `rules:`, `context_budget` and any other key. Show the result and write it after confirmation. When the write is refused, follow **Project file, reconfiguring** of [When a config write is refused](#when-a-config-write-is-refused).
 5. **Baseline.** When `.craftsman-baseline.json` exists, report it as already taken and never run `craftsman-ci baseline` again ("Already taken" in Step D). When it is absent, run Step D as written: this flow never leaves a repository unmeasured, and the `default=` value of the read-back depends on the mark.
 6. **After a write**, validate the file and read it back again from disk, as the last paragraph of Step D says, and report the values read.
 
@@ -329,7 +329,9 @@ file types), a `stack:` mapping leaves the resolver with no stack at all, and
 
 The machine-wide keys live in `~/.claude/.craft-config.yml` and only the
 machine owner sets them: `preferred_tools` (`--global`), `trust_project_tools`,
-`hooks`, `packs: external`. A project file cannot grant them.
+`hooks`, `packs: external`, `sentry_org`. A project file cannot grant them: a
+`sentry_org` line in a project file has no effect, so tell the user to move it
+to the global file (or to set the `sentry_org` plugin option).
 
 The headless semantic review (`hooks: agent_hooks`) is opt-in: off by
 default, on only with `hooks: agent_hooks: true` in the global file, or with
@@ -354,7 +356,7 @@ reports the same problems as a config error.
 
 **Migrating a pre-v4 file.** A `.craft-config.yml` without `v: 4` was written
 for an older format. Keep what the resolver reads (`strictness`, rule-id
-overrides under `rules:`, `sentry_org`, `context_budget`, `guided`, and in
+overrides under `rules:`, `context_budget`, `guided`, and in
 the global file the machine-owner keys above, `packs: external` included),
 replace a `stack:` mapping with the detected word, drop
 `version:`, the version numbers and the `packs:` switches, add `v: 4`, show
