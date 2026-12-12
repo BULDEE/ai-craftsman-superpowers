@@ -233,8 +233,9 @@ to 20:37:58Z). GitHub runs the light gates only, on the release tag
 request spent the whole CI allowance, and the full suite and the Hermes image
 smoke left GitHub (CR-460). Between releases `bash tests/run-tests.sh` is the
 verdict, and a release goes out in this order: commit the bump locally, run
-`bash scripts/ci-local.sh` green on the bump commit (the suite on the host,
-then in an Ubuntu container), push the two tags (which carries the commit with
+`bash scripts/ci-local.sh --host` green on the bump commit (the suite on the
+host, once: the Ubuntu container leg, `--ubuntu`, runs only when the
+maintainer asks for it, CR-461), push the two tags (which carries the commit with
 them, `main` untouched), let the tag's run judge the light gates, and
 fast-forward `main` to the bump only once that run is green and the release is
 published. No user receives a version no run has judged, and the full suite
