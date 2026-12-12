@@ -324,9 +324,10 @@ build and sign content of their choosing. The `release` environment has no
 required reviewers, by choice: a release waits on the light gates of `ci.yml`,
 which the release workflow runs before it publishes anything, not on a person.
 A published release is therefore judged on GitHub by the light gates only. The
-full test suite verdict is the maintainer's local run of `scripts/ci-local.sh`,
-on the host and in an Ubuntu container, and no workflow can check that this run
-happened or that it was green. What remains is write access to this
+full test suite verdict is the maintainer's local run of
+`scripts/ci-local.sh --host`, on the host, with the Ubuntu container leg run
+on request only, and no workflow can check that this run happened or that it
+was green. What remains is write access to this
 repository and the ruleset that makes release tags immutable once pushed, both
 repository settings rather than anything a file in the repository can assert.
 Their state is visible to anyone:

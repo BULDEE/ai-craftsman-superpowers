@@ -36,7 +36,9 @@ printf 'ENV CI_LOCAL_COMMIT=%s\n' "${CI_LOCAL_COMMIT-unset}" >> "$CALL_LOG"
 [[ "$1" == build && "${!#}" == - ]] && cat > "$CODES/build-stdin"
 [[ "$1" == run ]] && printf '%s' "${!#}" > "$CODES/run-script"
 for arg in "$@"; do
-    [[ "$arg" == *:/bundle:ro ]] && printf 'MOUNT %s\n' "${arg%%:*}" >> "$CALL_LOG"
+    [[ "$arg" == *:/bundle:ro ]] || continue
+    printf 'MOUNT %s\n' "${arg%%:*}" >> "$CALL_LOG"
+    git bundle list-heads "${arg%%:*}/repo.bundle" > "$CODES/bundle-heads" 2>&1
 done
 exit "$(cat "$CODES/docker-$1.code" 2>/dev/null || echo 0)"
 SH
@@ -143,6 +145,23 @@ _ci_local --ubuntu
 [[ $CODE -eq 1 ]] && grep -qx 'ci-local: ubuntu leg failed (exit 1)' <<< "$OUT"
 _verdict "the container's red verdict is the ubuntu leg's exit code, named" $? "$(_detail)"
 
+# The bundle sits world-readable for the container's unprivileged user, so it
+# carries what the suite needs and nothing else (CR-461): a stash entry, a
+# local branch and a tag outside the release series are all present here.
+_in_scratch() { git -C "$REPO" -c user.name=t -c user.email=t@t "$@" >/dev/null 2>&1; }
+_in_scratch tag v0.1.0
+_in_scratch tag craftsman--v0.1.0
+_in_scratch branch side
+printf 'stashed\n' > "$REPO/tracked.txt"
+_in_scratch stash
+_codes 0 0 0
+_ci_local --ubuntu
+heads=$(cat "$CODES/bundle-heads" 2>/dev/null)
+stray=$(grep -vE ' (HEAD|refs/tags/v[^/]*)$' <<< "$heads")
+[[ $CODE -eq 0 && -z "$stray" ]] && grep -qx "$HEAD_COMMIT HEAD" <<< "$heads" \
+    && grep -q ' refs/tags/v0.1.0$' <<< "$heads"
+_verdict "the bundle carries HEAD and the v* tags only, never the stash or another branch" $? "heads=$(tr '\n' '|' <<< "$heads") $(_detail)"
+
 echo ""
 echo "=== The hermes leg builds on the pinned image and smokes the gate ==="
 
@@ -205,11 +224,23 @@ last_user=$(sed -n 's/^USER[[:space:]]\{1,\}\([^[:space:]]*\).*/\1/p' "$DOCKERFI
 _verdict "the suite image ends on an unprivileged USER, as the removed GitHub leg ran" $? "last USER: '$last_user'"
 
 # The hermes leg builds from the working tree, so the root .dockerignore is
-# what keeps untracked trees out of its image (CR-460).
-for ignored in .craftsman-factory '.audit-*'; do
+# what keeps untracked trees out of its image (CR-460), and the .env files
+# a checkout may hold (CR-461).
+for ignored in .craftsman-factory '.audit-*' .env '.env.*'; do
     grep -qxF "$ignored" "$ROOT_DIR/.dockerignore"
     _verdict ".dockerignore keeps $ignored out of the hermes build context" $? "$ROOT_DIR/.dockerignore"
 done
+
+# A release runs the full suite once, on the host: the no-flag run adds the
+# Ubuntu leg, a second full suite the maintainer asks for only (CR-461).
+BUMP="$WORK/bump"
+mkdir -p "$BUMP/scripts" "$BUMP/.claude-plugin"
+cp "$ROOT_DIR/scripts/bump-version.sh" "$BUMP/scripts/"
+printf '{"version": "9.9.9"}\n' > "$BUMP/.claude-plugin/plugin.json"
+steps=$(bash "$BUMP/scripts/bump-version.sh" 9.9.10 2>&1 | grep ci-local)
+grep -q 'bash scripts/ci-local.sh --host ' <<< "$steps" \
+    && ! grep -qE 'bash scripts/ci-local.sh( +#|$)' <<< "$steps"
+_verdict "the release steps bump-version.sh prints run ci-local.sh --host, never both legs" $? "steps: $steps"
 
 echo ""
 echo "=== A missing tool reads as not run, never as a pass ==="

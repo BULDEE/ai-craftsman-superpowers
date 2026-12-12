@@ -45,10 +45,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `SECURITY.md` now states that a published release is judged on GitHub by the
   light gates only, and that the full suite verdict is the maintainer's local
   run, which no workflow can check. The release order in `CLAUDE.md` and the
-  steps `scripts/bump-version.sh` prints run `bash scripts/ci-local.sh` green
-  on the bump commit before the tags. The PHP001 fixer test without `php` and
-  the real ESLint leg without `npm` now report a not-run line, counted as
-  skipped, instead of a plain echo that passed.
+  steps `scripts/bump-version.sh` prints run `bash scripts/ci-local.sh --host`
+  green on the bump commit before the tags (CR-461). The PHP001 fixer test
+  without `php` and the real ESLint leg without `npm` now report a not-run
+  line, counted as skipped, instead of a plain echo that passed.
+- A release runs the full suite once, on the host (CR-461, #311). The release
+  order in `CLAUDE.md`, the steps `scripts/bump-version.sh` prints and
+  `SECURITY.md` name `bash scripts/ci-local.sh --host` on the bump commit
+  before the tags, and the Ubuntu leg (`--ubuntu`) runs only when the
+  maintainer asks for it: the no-flag run is two full suites. The no-flag
+  default of `ci-local.sh` is unchanged (`--host`, then `--ubuntu`).
+  `tests/meta/test-ci-local.sh` fails when the printed steps ask for both legs.
+
+### Security
+- `scripts/ci-local.sh` bundles only what the Ubuntu container needs, the HEAD
+  commit and the `v*` tags, instead of `--all` (CR-461, #311). The bundle and
+  its folder are readable by every user, for the container's unprivileged
+  one, and with `--all` they carried the stash and every local branch, in
+  `/tmp` for the whole run on Linux with `TMPDIR` unset. The root
+  `.dockerignore` now excludes `.env` and `.env.*`, which the `--hermes` leg's
+  `COPY .` would otherwise put into the local `hermes-craftsman` image.
+  `tests/meta/test-ci-local.sh` fails when the bundle carries a ref other than
+  HEAD and the `v*` tags (a stash entry, a local branch and a
+  `craftsman--v*` tag are present when it is made), and when `.dockerignore`
+  drops either `.env` pattern.
 
 ### Fixed
 - Every top-level `.craft-config.yml` key a hook reads is now declared in

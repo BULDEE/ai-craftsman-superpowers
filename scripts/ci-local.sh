@@ -12,8 +12,10 @@
 #   ci-local.sh            --host, then --ubuntu
 #
 # Legs run in that order whatever the order of the flags, and the first red
-# leg stops the run. The ubuntu leg judges the HEAD commit, as an unprivileged
-# user like the removed GitHub leg. The hermes leg builds from the working
+# leg stops the run. A release runs --host alone, --ubuntu on request
+# (CR-461). The ubuntu leg judges the HEAD commit, as an unprivileged user
+# like the removed GitHub leg, from a bundle of HEAD and the v* tags only.
+# The hermes leg builds from the working
 # tree, filtered by the root .dockerignore, so an untracked file it does not
 # exclude enters that image. A modified tracked file refuses both.
 #
@@ -99,13 +101,15 @@ host_leg() {
 }
 
 # A bundle, not a mount of the checkout: a git worktree's .git points at a
-# host path the container does not have, and --all carries the tags the
-# release checks compare against.
+# host path the container does not have. It carries the HEAD commit and the
+# v* tags the release checks compare against, never the stash or another
+# local branch: the bundle is opened to every user for the container's
+# unprivileged one, so it holds nothing a release does not publish.
 ubuntu_leg() {
     local commit
     BUNDLE_DIR=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-ci-local.XXXXXX") || return 1
     commit=$(git -C "$PLUGIN_ROOT" rev-parse HEAD) || return 1
-    git -C "$PLUGIN_ROOT" bundle create "$BUNDLE_DIR/repo.bundle" --all >/dev/null 2>&1 || return 1
+    git -C "$PLUGIN_ROOT" bundle create "$BUNDLE_DIR/repo.bundle" HEAD --tags='v*' >/dev/null 2>&1 || return 1
     chmod a+rx "$BUNDLE_DIR" && chmod a+r "$BUNDLE_DIR/repo.bundle" || return 1
     docker build -t craftsman-suite-ubuntu - < "$PLUGIN_ROOT/scripts/ci-local.Dockerfile" || return
     CI_LOCAL_COMMIT="$commit" docker run --rm -v "$BUNDLE_DIR:/bundle:ro" \
