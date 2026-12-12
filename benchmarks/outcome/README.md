@@ -52,8 +52,10 @@ on these tasks. Recorded runs: [2026-12-08](runs/2026-12-08/README.md),
 [2026-12-09-paired](runs/2026-12-09-paired/README.md),
 [2026-12-10-p12-paired](runs/2026-12-10-p12-paired/README.md),
 [2026-12-10-p12-calibration](runs/2026-12-10-p12-calibration/README.md),
-[2026-12-10-p12-reworded-paired](runs/2026-12-10-p12-reworded-paired/README.md) and
-[2026-12-10-p12-ablation](runs/2026-12-10-p12-ablation/README.md).
+[2026-12-10-p12-reworded-paired](runs/2026-12-10-p12-reworded-paired/README.md),
+[2026-12-10-p12-ablation](runs/2026-12-10-p12-ablation/README.md),
+[2026-12-12-p12-three-arms](runs/2026-12-12-p12-three-arms/README.md) and
+[2026-12-12-legacy-calibration](runs/2026-12-12-legacy-calibration/README.md).
 
 `tests/meta/test-outcome-bench.sh` runs the whole harness with a stand-in for
 `claude` before any model is paid: every reference solution in
@@ -175,3 +177,20 @@ narrower question: does the ladder alone, written by the project in its own
 extra turn behind it. A pass says the plugin is not needed for that gain. A
 fail does not by itself say the plugin is: the missing part may be the rest
 of the session-start text.
+
+The three arms ran on `p12-vat-number`, 10 runs each, on one commit
+([2026-12-12-p12-three-arms](runs/2026-12-12-p12-three-arms/README.md)):
+`bare` passes 0 of 10, `claude-md` 10 of 10 and `craftsman` 9 of 10.
+`claude-md` against `craftsman` is no difference (Fisher's exact test, p = 1),
+and the `claude-md` arm costs what the bare arm costs. On this task the
+ladder alone, in a project `CLAUDE.md`, gives the gain: the plugin is not
+needed for it. Limits: one task, one language, 10 runs per arm, and the
+`CLAUDE.md` text is the plugin's own wording.
+
+The two `legacy-regression` tasks had their bare calibration the same day
+([2026-12-12-legacy-calibration](runs/2026-12-12-legacy-calibration/README.md)):
+`p14-free-shipping-threshold` and `t15-bulk-price-threshold` each pass 5 of
+5 bare runs. Under the keep rule both are dropped: the bare arm sits at the
+ceiling, so no paired run can show a gap on them. The benchmark still holds
+no legacy task that separates the arms. Limits: 5 runs per task, one task
+per language.
