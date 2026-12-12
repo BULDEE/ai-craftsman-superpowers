@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- A legacy zone has a next step and a progress view, read-only (CR-440, first
+  slice, #268). `/craftsman:legacy next <directory>` runs
+  `hooks/lib/legacy_zone.py`, which prints one file of the zone, the technique
+  (a characterization test first when no test the project can find matches
+  the file) and the mark expected afterwards. The file is picked by a rule the
+  output states: files with a gap to a declared threshold, by hotspot rank,
+  then complexity mark, then path, so one tree gives one step. `--progress`
+  prints, for the zone and per file, the marks when the zone was declared (the
+  baseline committed with the declaration, read from git), the marks now, and
+  the clean threshold the project declares: `debt_function_lines` for
+  `max_fn_lines`, zero for `ignores` and baselined rule findings, and `no
+  threshold declared` for `complexity`. Where git cannot answer, the line says
+  why. The zone is the rules engine's, which gains
+  `rules_zone_source_for_file`, the `.craft-rules.yml` that decided a file's
+  zone. The helper writes nothing and makes no model call
+  (`tests/core/test-legacy-zone.sh`). Naming the zone's local convention,
+  tightening its marks and proposing promotion to clean are later slices.
+
 ### Changed
 - The full test suite and the Hermes image smoke left GitHub (CR-460, #308).
   `ci.yml` loses its `run-tests` job (Ubuntu and macOS, 26 and 38 minutes per

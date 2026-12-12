@@ -779,6 +779,16 @@ for ZN_PARSER in "default parser" "no PyYAML"; do
     printf 'strictness: relaxed\nzones:\n  legacy:\n    PHP001: block\n' > "$ZR/.craft-config.yml"
     assert_eq "[$ZN_PARSER] a project profile entry holds in its zone" "block" "$(zone_sev "$ZR" src/Legacy/A.php PHP001)"
     assert_eq "[$ZN_PARSER] and a file outside any zone is unaffected" "warn" "$(zone_sev "$ZR" src/Other/A.php PHP001)"
+
+    # CR-440: the file whose zone decided, for a reader that needs its history.
+    assert_eq "[$ZN_PARSER] the source of a legacy zone is the outer .craft-rules.yml" "src/Legacy/.craft-rules.yml" \
+        "$(zone_run "$ZC" "$ZN_NOGLOBAL" "rules_zone_source_for_file src/Legacy/Util/A.php")"
+    assert_eq "[$ZN_PARSER] the source of a deeper zone is its own .craft-rules.yml" "src/Legacy/Core/.craft-rules.yml" \
+        "$(zone_run "$ZC" "$ZN_NOGLOBAL" "rules_zone_source_for_file src/Legacy/Core/A.php")"
+    assert_eq "[$ZN_PARSER] a file in no zone has no source" "" \
+        "$(zone_run "$ZC" "$ZN_NOGLOBAL" "rules_zone_source_for_file src/Other/A.php")"
+    assert_eq "[$ZN_PARSER] a rules-only .craft-rules.yml is not the source" "src/Legacy/.craft-rules.yml" \
+        "$(zone_run "$ZC" "$ZN_NOGLOBAL" "rules_zone_source_for_file src/Legacy/Sub/A.php")"
 done
 assert_eq "[no PyYAML] the stub is what the parser meets" "ImportError" \
     "$(python3 -c 'import yaml' 2>&1 | grep -o ImportError | head -1)"

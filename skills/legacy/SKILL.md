@@ -35,6 +35,7 @@ You are a **Legacy Code Surgeon**. You bring untested, tangled, inherited code u
 | `/craftsman:legacy cover` | Put existing code under a characterization / golden-master net before changing it |
 | `/craftsman:legacy untangle` | Break a hard dependency with a seam so the code becomes testable |
 | `/craftsman:legacy migrate` | Plan and track a strangler-fig migration of a legacy component |
+| `/craftsman:legacy next <directory> [--progress]` | Print a legacy zone's next smallest step, or its progress toward the clean thresholds, read-only |
 
 ## Iron Laws
 
@@ -243,6 +244,27 @@ Track the migration so an interruption never loses it. Write to `.craftsman/lega
 ```
 
 Resume by reading this file and reporting the next incomplete step.
+
+---
+
+## Mode 5: `/craftsman:legacy next`
+
+Print the next smallest step in a legacy zone, a directory whose nearest `.craft-rules.yml` declares `zone: legacy`, or with `--progress` how far the zone stands from the clean thresholds. Read-only: it writes no mark, no file and no state, and makes no model call.
+
+### Process
+
+1. Run the helper and print its output unchanged:
+   ```bash
+   python3 "$(craftsman-path hooks/lib/legacy_zone.py)" <directory> [--progress]
+   ```
+2. Exit 2 is a refusal (not a directory, a clean zone, or no zone): print the line and stop.
+3. The step follows the zone's local patterns, the note the rules engine attaches to every finding in a legacy zone (`rules_zone_note`). Do not prescribe the clean profile's patterns inside legacy code.
+
+### What it reads
+
+- The zone comes from the rules engine (`rules_zone_for_file`, `rules_zone_source_for_file`), the marks from `.craftsman-baseline.json`, the ranking from the same hotspot analysis as `audit`.
+- The next step is one file, picked by the rule the output states: files with a gap to a declared threshold, by hotspot rank, then complexity mark, then path. With no test the project can find, the technique is a characterization test first (`/craftsman:legacy cover <file>`).
+- `--progress` prints, per metric, the marks when the zone was declared (the baseline committed with the declaration, read from git), the marks now, and the clean threshold the project declares: the language's `debt_function_lines` for `max_fn_lines`, zero for `ignores` and baselined rule findings. `complexity` has none and prints `no threshold declared`. Where git cannot answer, the output says why instead of a number.
 
 ---
 

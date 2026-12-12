@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # =============================================================================
 # Tests for /craftsman:legacy command
-# Validates frontmatter, the 4 modes, iron laws, and knowledge references.
+# Validates frontmatter, the 5 modes, iron laws, and knowledge references.
 # =============================================================================
 set -uo pipefail
 
@@ -29,8 +29,8 @@ grep -q '^description:' "$LEGACY_CMD" && log_pass "has description" || log_fail 
 grep -q '^effort:' "$LEGACY_CMD" && log_pass "has effort" || log_fail "missing effort"
 grep -q '^effort: xhigh' "$LEGACY_CMD" && log_pass "effort is xhigh" || log_fail "effort should be xhigh"
 
-# --- The 4 modes ---
-for mode in audit cover untangle migrate; do
+# --- The 5 modes ---
+for mode in audit cover untangle migrate next; do
     if grep -q "craftsman:legacy ${mode}" "$LEGACY_CMD"; then
         log_pass "documents mode: ${mode}"
     else
