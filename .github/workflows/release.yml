@@ -32,9 +32,9 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # The whole CI suite, Ubuntu and macOS, is the release's gate: it runs here
-  # and nowhere else on its own (see ci.yml), and nothing is published until it
-  # is green.
+  # The light gates of ci.yml are the release's gate: they run here and nowhere
+  # else on their own (see ci.yml), and nothing is published until they are
+  # green. The full suite runs locally through scripts/ci-local.sh (CR-460).
   ci:
     name: CI
     uses: ./.github/workflows/ci.yml
