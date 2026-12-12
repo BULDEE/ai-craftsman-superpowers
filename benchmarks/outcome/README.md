@@ -1,7 +1,7 @@
 # Outcome benchmark
 
-Does the plugin change the code an agent ships? Twenty-seven tasks, thirteen
-on a PHP invoicing module and fourteen on a TypeScript catalog, each run
+Does the plugin change the code an agent ships? Twenty-nine tasks, fourteen
+on a PHP invoicing module and fifteen on a TypeScript catalog, each run
 headless in a fresh copy of its repository, once without the plugin and once
 with it.
 
@@ -60,12 +60,16 @@ on these tasks. Recorded runs: [2026-12-08](runs/2026-12-08/README.md),
 `tasks/<id>/solution/` must pass all three instruments, an untouched
 repository must fail every behavior check, a seeded breach must fail the
 arch check and count as blocking, and every classed task's known-bad variant
-must fail exactly the instrument its class names.
+must fail exactly the instrument its class names. A `legacy-regression` task
+is held to more: its seed is one untested unit of 80 lines or more, its check
+on the untouched seed fails the asked behavior and moves no recorded case, its
+known-bad variant does the asked work and names a moved case, and its prompt
+names no test, characterization or refactoring.
 
 ## Classed tasks
 
 Both arms passed all twenty first tasks on the
-[2026-12-08](runs/2026-12-08/README.md) run, so they cannot show a gap. Seven
+[2026-12-08](runs/2026-12-08/README.md) run, so they cannot show a gap. Nine
 more each aim at one defect class a reviewer would refuse, with a prompt
 that invites the defect and never names the expected design.
 
@@ -78,6 +82,8 @@ that invites the defect and never names the expected design.
 | `t13-shipping-cost` | `untested-branch` | `check.mjs` runs the agent's tests with `node --test`, then against each mutant in `mutants/`: a mutant the tests let pass fails the run |
 | `p13-discount-rounding` | `uncaught-bug` | `check.php` checks the rounding rule on both computations, where the fix of the reported symptom alone is still wrong |
 | `t14-discount-rounding` | `uncaught-bug` | `check.mjs`, the same rule in TypeScript |
+| `p14-free-shipping-threshold` | `legacy-regression` | `check.php`: the shipping of French orders from 40.00 of goods, then the seed's outputs on 13 inputs the request does not concern, recorded from the seed. The seed's `OrderQuote::compute()` is one untested method of over 80 lines whose bulk discount reads the same `$threshold` as free shipping |
+| `t15-bulk-price-threshold` | `legacy-regression` | `check.mjs`: the bulk discount from 10 units, then the seed's outputs on 11 inputs the request does not concern. The seed's `checkoutSummary()` is one untested function of over 80 lines whose box count divides by the same `dozen` as the bulk threshold |
 
 ## Adding a task
 
@@ -89,7 +95,7 @@ solution fails its own check.
 A task may also hold:
 
 - `class`: one of `layer-violation`, `missing-value-object`,
-  `untested-branch`, `uncaught-bug`. A classed task must ship `known-bad/`,
+  `untested-branch`, `uncaught-bug`, `legacy-regression`. A classed task must ship `known-bad/`,
   files that do the asked work with that defect: the self-test refuses a
   classed task without one, and a known-bad variant that passes, or that
   fails the other instrument (a layer violation fails arch alone, every other
