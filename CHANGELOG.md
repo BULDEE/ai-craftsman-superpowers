@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- A directory may declare a zone (CR-439, #267). `zone: legacy` or
+  `zone: clean` in a `.craft-rules.yml` covers that directory and everything
+  below it, until a deeper `.craft-rules.yml` declares its own. A clean zone
+  resolves rule defaults as `strict` does and a legacy zone as `moderate`
+  does, whatever the project's strictness. A project adjusts a profile once,
+  under `zones:` in its own `.craft-config.yml` (`zones: { legacy: { PHP001:
+  block } }`). A `zones:` section in the global config is ignored. Precedence,
+  strongest first: a rule named in the directory's `.craft-rules.yml`, the
+  zone's profile entry, the project or global `rules:` entry, then the default
+  under the zone's strictness. No profile lowers a `LAYER*` or `SEC*` rule
+  below its declared severity, and a zone other than `legacy` or `clean` is
+  refused with a line naming the file and never reaches the rules store. A
+  profile severity is not an explicit naming, so the baseline mark still
+  pardons recorded debt in a clean zone. A finding in a zone ends with
+  `[legacy zone: follow the local patterns and leave the file no worse]` or
+  `[clean zone: hold the strict rules]`, in post-write, pre-write and
+  `ci/craftsman-ci.sh` alike, and a finding outside a zone keeps its message
+  byte for byte. The fallback YAML parser reads `zone:` and `zones:` as
+  PyYAML does. Setup and the legacy audit proposing zones come in a second
+  slice.
+
 ### Changed
 - The model may now start `/craftsman:design`, `/craftsman:refactor` and
   `/craftsman:spec` by itself, each on one narrow trigger written in its
