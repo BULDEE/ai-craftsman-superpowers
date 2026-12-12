@@ -76,10 +76,12 @@ class Zone:
     files: dict
 
 
+# A committed file may hold any byte: decoding replaces what is not UTF-8
+# rather than raising, and a zone line or a JSON mark is ASCII either way.
 def _completed(command: list, stdin: str = "") -> subprocess.CompletedProcess | None:
     try:
         return subprocess.run(command, input=stdin, capture_output=True, text=True,
-                              check=False, timeout=TIMEOUT)
+                              encoding="utf-8", errors="replace", check=False, timeout=TIMEOUT)
     except (OSError, subprocess.SubprocessError):
         return None
 
@@ -229,7 +231,7 @@ def committed_copy(zone: Zone, revision: str, workdir: Path) -> Path | None:
     if text is None:
         return None
     handle, name = tempfile.mkstemp(dir=workdir)
-    with os.fdopen(handle, "w") as copy:
+    with os.fdopen(handle, "w", encoding="utf-8") as copy:
         copy.write(text)
     return Path(name)
 
@@ -278,10 +280,26 @@ def baseline_then(zone: Zone, declared: tuple, workdir: Path) -> tuple:
     relative = repository_path(zone, zone.anchor / BASELINE_NAME)
     copy = committed_copy(zone, f"{commit}:{relative}", workdir)
     if copy is not None:
-        return load_baseline(copy), None
+        return strict_baseline(copy, short)
     if absent_at(zone, commit, relative):
         return None, f"then: unknown (no {BASELINE_NAME} at {short}, the baseline came after the zone)"
     return None, f"then: unknown (could not read {BASELINE_NAME} at {short})"
+
+
+def strict_baseline(copy: Path, short: str) -> tuple:
+    """The committed baseline, or None and the line that says it cannot be read.
+
+    load_baseline reads a file that is not a JSON list as an empty mark, which
+    here would print "then: no mark" for every file of a baseline that exists.
+    """
+    try:
+        entries = json.loads(copy.read_text(encoding="utf-8"))
+        loaded = load_baseline(copy) if isinstance(entries, list) else None
+    except ValueError:
+        loaded = None
+    if loaded is None:
+        return None, f"then: unknown (could not read {BASELINE_NAME} at {short})"
+    return loaded, None
 
 
 def declaration_lines(zone: Zone, workdir: Path) -> tuple:
@@ -322,6 +340,15 @@ def summed(rows: list | None, measure) -> int | None:
     return None if rows is None else sum(measure(row) for row in rows)
 
 
+def coverage_lines(thens: dict) -> list:
+    """The line that says the then totals leave files out, when they do."""
+    excluded = sum(1 for _row, note in thens.values() if note)
+    if not excluded:
+        return []
+    return [(f"  then column: {len(thens) - excluded} of {len(thens)} files, "
+             "the others have no comparable mark at the declaration")]
+
+
 def totals_lines(zone: Zone, thens: dict) -> list:
     keys = sorted(zone.files)
     compared = [key for key in keys if thens[key][0] is not None]
@@ -330,11 +357,11 @@ def totals_lines(zone: Zone, thens: dict) -> list:
     judged = [key for key in keys if limit_of(key)]
     then_over = None if then_rows is None else sum(over_limit(key, thens[key][0]) for key in compared)
     unjudged = len(keys) - len(judged)
-    lines = ["zone totals",
-             metric_line("complexity", (summed(then_rows, lambda row: row.get("complexity", 0)),
-                                        summed(now_rows, lambda row: row.get("complexity", 0)), NO_THRESHOLD)),
-             metric_line("max_fn_lines files over the limit",
-                         (then_over, sum(over_limit(key, zone.files[key]) for key in judged), 0))]
+    lines = ["zone totals"] + coverage_lines(thens) + [
+        metric_line("complexity", (summed(then_rows, lambda row: row.get("complexity", 0)),
+                                   summed(now_rows, lambda row: row.get("complexity", 0)), NO_THRESHOLD)),
+        metric_line("max_fn_lines files over the limit",
+                    (then_over, sum(over_limit(key, zone.files[key]) for key in judged), 0))]
     if unjudged:
         lines.append(f"  max_fn_lines not judged: {unjudged} file{'' if unjudged == 1 else 's'}, "
                      "its language declares no debt_function_lines")

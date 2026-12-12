@@ -258,6 +258,53 @@ OUT=$(run_tool "$NO_BLOB" src/Legacy --progress)
 has_line "a baseline git cannot read is not a baseline that came later" "$OUT" \
     "then: unknown (could not read .craftsman-baseline.json at $DECLARED_SHA)"
 
+# --- Round 3 review: a committed baseline that is not JSON is unknown, not "no mark" ---
+BROKEN=$(copy_repo broken-baseline)
+cp "$BROKEN/.craftsman-baseline.json" "$WORK/valid-baseline.json"
+printf 'zone: clean\n' > "$BROKEN/src/Legacy/.craft-rules.yml"
+commit_all "$BROKEN" "back to clean"
+printf 'zone: legacy\n' > "$BROKEN/src/Legacy/.craft-rules.yml"
+printf 'not json {\n' > "$BROKEN/.craftsman-baseline.json"
+commit_all "$BROKEN" "declare again, with a baseline that is not JSON"
+BROKEN_SHA=$(short_head "$BROKEN")
+cp "$WORK/valid-baseline.json" "$BROKEN/.craftsman-baseline.json"
+commit_all "$BROKEN" "restore the baseline"
+OUT=$(run_tool "$BROKEN" src/Legacy --progress)
+has_line "a committed baseline that is not JSON is unknown" "$OUT" \
+    "then: unknown (could not read .craftsman-baseline.json at $BROKEN_SHA)"
+lacks_text "a committed baseline that is not JSON is not 'no mark'" "$OUT" "then: no mark"
+
+# --- Round 3 review: a historic version that is not UTF-8 is read, not a traceback ---
+LATIN=$(copy_repo latin-1)
+printf 'zone: legacy\n# caf\351\n' > "$LATIN/src/Legacy/.craft-rules.yml"
+commit_all "$LATIN" "a legacy version with a latin-1 byte"
+printf 'zone: legacy\n' > "$LATIN/src/Legacy/.craft-rules.yml"
+commit_all "$LATIN" "the newest legacy version"
+LATIN_ERR="$WORK/latin-1.err"
+OUT=$( cd "$LATIN" && python3 "$TOOL" src/Legacy --progress 2>"$LATIN_ERR"; echo "exit=$?" )
+has_line "a latin-1 byte in history exits 0" "$OUT" "exit=0"
+has_line "a latin-1 byte in history keeps the declaration commit" "$OUT" \
+    "declared at: $DECLARED_SHA $(git -C "$REPO" log -1 --format=%cd --date=short "$DECLARED_SHA")"
+lacks_text "a latin-1 byte in history prints no traceback" "$(cat "$LATIN_ERR")" "Traceback"
+
+# --- Round 3 review note: the then totals say which files they leave out ---
+ADDED=$(copy_repo added-after)
+python_source "$ADDED/src/Legacy/added.py" 3
+python3 - "$ADDED/.craftsman-baseline.json" <<'PY'
+import json, sys
+with open(sys.argv[1]) as handle:
+    rows = json.load(handle)
+cold = next(row for row in rows if row["path"] == "src/Legacy/cold.py")
+rows.append(dict(cold, path="src/Legacy/added.py"))
+with open(sys.argv[1], "w") as handle:
+    json.dump(rows, handle)
+PY
+OUT=$(run_tool "$ADDED" src/Legacy --progress)
+has_line "a file marked after the declaration has no then" "$OUT" "  then: no mark"
+has_line "the then totals name the files they leave out" "$OUT" \
+    "  then column: 3 of 4 files, the others have no comparable mark at the declaration"
+lacks_text "the totals say nothing when every file is compared" "$PROGRESS" "then column:"
+
 # --- Criterion 11: the baseline came after the zone ---
 LATE="$WORK/late"
 mkdir -p "$LATE/src/Legacy"
