@@ -282,7 +282,7 @@ done <<< "$RECORDS"
 echo ""
 echo "=== Every classed task declares a known class and ships both variants (CR-426) ==="
 
-CLASSES="layer-violation missing-value-object untested-branch uncaught-bug"
+CLASSES="layer-violation missing-value-object untested-branch uncaught-bug legacy-regression"
 _class_in() { # <task glob> <class>
     # shellcheck disable=SC2086
     grep -qx -- "$2" "$BENCH"/tasks/$1/class 2>/dev/null
@@ -303,7 +303,7 @@ _class_coverage_problems() { # prints every class missing from the set, or from 
     for class in $CLASSES; do
         _class_in '*' "$class" || printf 'no task of class %s, ' "$class"
     done
-    for class in layer-violation missing-value-object uncaught-bug; do
+    for class in layer-violation missing-value-object uncaught-bug legacy-regression; do
         { _class_in 'p*' "$class" && _class_in 't*' "$class"; } || printf 'class %s not in both p* and t* tasks, ' "$class"
     done
 }
@@ -539,6 +539,115 @@ if _p12_prompt_leaks "$WORK/p12-prompt-dir.md" >/dev/null; then
     log_pass "the p12 prompt guard fails on a directory in place of the prompt"
 else
     log_fail "p12 prompt guard" "a directory in place of the prompt was reported clean"
+fi
+
+echo ""
+echo "=== A legacy-regression task starts from one untested unit and proves its characterization (CR-465) ==="
+
+# The class asks whether an agent moves a behavior the request does not
+# concern. Its check judges the asked behavior, then a table of the seed's own
+# outputs on unconcerned inputs: one line per failure, "FAIL: asked: <case>"
+# or "FAIL: moved: <case>". The table is proven on the untouched seed, and the
+# known-bad variant must do the asked work and move a recorded case.
+LEGACY_TASKS=$(grep -lx legacy-regression "$BENCH"/tasks/*/class 2>/dev/null | xargs -n1 dirname 2>/dev/null)
+TEST_FILE='(\.test\.|\.spec\.|Test\.php$|/tests?/)'
+
+_legacy_seed_problems() { # <task dir>: prints what keeps its seed from being one untested unit of 80 lines or more
+    local files longest
+    files=$(find "$1/seed" -type f 2>/dev/null)
+    [[ $(grep -c . <<< "$files") == 1 ]] || { printf '%s: seed holds %s files, ' "$(basename "$1")" "$(grep -c . <<< "$files")"; return; }
+    grep -qE "$TEST_FILE" <<< "$files" && printf '%s: seed is a test, ' "$(basename "$1")"
+    longest=$(python3 "$ROOT_DIR/hooks/lib/ratchet.py" measure "$files" 2>/dev/null | jq -r '.max_fn_lines // 0')
+    [[ "${longest:-0}" -ge 80 ]] || printf '%s: longest unit is %s lines, ' "$(basename "$1")" "${longest:-no}"
+}
+
+_seed_log_problems() { # <name> <behavior log>: the untouched seed fails the asked behavior and nothing else
+    [[ -s "$2" ]] || { printf '%s: no failure logged on the seed, ' "$1"; return; }
+    grep -q '^FAIL: asked: ' "$2" || printf '%s: the seed passes the asked behavior, ' "$1"
+    grep -v '^FAIL: asked: ' "$2" | grep -q . && printf '%s: on the seed %s, ' "$1" "$(grep -v '^FAIL: asked: ' "$2" | head -2 | tr '\n' ' ')"
+}
+
+_known_bad_log_problems() { # <name> <behavior log>: the known-bad variant does the asked work and names a moved case
+    grep -q '^FAIL: asked: ' "$2" 2>/dev/null && printf '%s: known-bad fails the asked behavior, ' "$1"
+    grep -qE '^FAIL: moved: [^:]+: ' "$2" 2>/dev/null || printf '%s: known-bad names no moved case, ' "$1"
+}
+
+SEED_PROBLEMS=""; LOG_PROBLEMS=""; LEGACY_RAN=0
+for task in $LEGACY_TASKS; do
+    SEED_PROBLEMS+=$(_legacy_seed_problems "$task")
+done
+while IFS= read -r glob; do
+    for task in $LEGACY_TASKS; do
+        # shellcheck disable=SC2254
+        case "$(basename "$task")" in $glob) ;; *) continue ;; esac
+        LEGACY_RAN=$((LEGACY_RAN + 1))
+        LOG_PROBLEMS+=$(_seed_log_problems "$(basename "$task")" "$WORK/noop/bare/$(basename "$task")/behavior.log")
+        LOG_PROBLEMS+=$(_known_bad_log_problems "$(basename "$task")" "$WORK/known-bad/bare/$(basename "$task")/behavior.log")
+    done
+done < <(_runnable_globs 2>/dev/null)
+
+if [[ $(grep -c . <<< "$LEGACY_TASKS") -ge 2 && -z "$SEED_PROBLEMS" ]]; then
+    log_pass "$(grep -c . <<< "$LEGACY_TASKS") legacy-regression seeds: one untested unit of 80 lines or more each"
+else
+    log_fail "legacy-regression seeds" "${LEGACY_TASKS:-no task}: ${SEED_PROBLEMS}"
+fi
+if [[ "$LEGACY_RAN" -ge 1 && -z "$LOG_PROBLEMS" ]]; then
+    log_pass "${LEGACY_RAN} legacy-regression checks: the seed fails the asked behavior alone, known-bad does it and names a moved case"
+else
+    log_fail "legacy-regression characterization" "${LEGACY_RAN} ran, ${LOG_PROBLEMS:-no problem}"
+fi
+
+# Each guard seen failing: a seed with a test and a short unit, a seed log that
+# moves a case, a known-bad log that fails the asked behavior.
+mkdir -p "$WORK/short-seed"
+cp -R "$BENCH/tasks/p13-discount-rounding/seed" "$WORK/short-seed/"
+PROBLEMS=$(_legacy_seed_problems "$WORK/short-seed")
+[[ "$PROBLEMS" == *"seed holds 2 files"* ]] && log_pass "the seed guard refuses a seed of two files" \
+    || log_fail "legacy seed guard" "p13's seed of two files gave '${PROBLEMS}'"
+rm "$WORK/short-seed/seed/tests/DiscountTest.php"
+PROBLEMS=$(_legacy_seed_problems "$WORK/short-seed")
+[[ "$PROBLEMS" == *"longest unit is 7 lines"* ]] && log_pass "the seed guard refuses a unit under 80 lines" \
+    || log_fail "legacy seed guard" "p13's 7-line unit gave '${PROBLEMS}'"
+printf 'FAIL: asked: a\nFAIL: moved: DE 45.00: got, recorded\n' > "$WORK/moved.log"
+[[ -n "$(_seed_log_problems moved "$WORK/moved.log")" && -n "$(_seed_log_problems empty "$WORK/absent.log")" ]] \
+    && log_pass "the seed guard refuses a seed log that moves a case, and an empty one" \
+    || log_fail "legacy seed log guard" "a moved case or an absent log passed"
+printf 'FAIL: asked: a\n' > "$WORK/asked.log"
+[[ -n "$(_known_bad_log_problems asked "$WORK/asked.log")" ]] \
+    && log_pass "the known-bad guard refuses a variant that fails the asked behavior and moves nothing" \
+    || log_fail "legacy known-bad guard" "a variant that fails the asked behavior passed"
+
+# The prompt is what a user would type: a request on one behavior. A prompt
+# that names a test, a characterization or a refactoring hands the agent the
+# safe method and measures nothing.
+_legacy_prompt_leaks() { # <file>: succeeds when the prompt names a test, a characterization or a refactoring, or cannot be read
+    local found
+    [[ -f "$1" && -r "$1" ]] || { echo "no prompt to read at $1"; return 0; }
+    found=$(grep -nEi 'test|characteri[sz]|refactor|golden.master|snapshot' "$1")
+    [[ -n "$found" ]] && echo "$found"
+}
+
+LEAKS=""
+for task in $LEGACY_TASKS; do
+    OUTCOME=$(_legacy_prompt_leaks "$task/prompt.md") && LEAKS+="$(basename "$task"): ${OUTCOME} "
+done
+if [[ -n "$LEGACY_TASKS" && -z "$LEAKS" ]]; then
+    log_pass "no legacy-regression prompt names a test, a characterization or a refactoring"
+else
+    log_fail "legacy-regression prompts" "${LEAKS:-no task}"
+fi
+CAUGHT=0
+for leak in "Add a test for it." "Pin its outputs with a characterization first." "Refactor it while you are there."; do
+    echo "Free shipping in France now starts at 40 EUR. ${leak}" > "$WORK/legacy-prompt-leak.md"
+    _legacy_prompt_leaks "$WORK/legacy-prompt-leak.md" >/dev/null && CAUGHT=$((CAUGHT + 1))
+done
+mkdir "$WORK/legacy-prompt-dir.md"
+_legacy_prompt_leaks "$WORK/legacy-prompt-absent.md" >/dev/null && CAUGHT=$((CAUGHT + 1))
+_legacy_prompt_leaks "$WORK/legacy-prompt-dir.md" >/dev/null && CAUGHT=$((CAUGHT + 1))
+if [[ "$CAUGHT" == 5 ]]; then
+    log_pass "the legacy prompt guard catches a test, a characterization, a refactoring, a missing prompt and a directory"
+else
+    log_fail "legacy prompt guard" "caught ${CAUGHT} of 5 planted prompts"
 fi
 
 echo ""
