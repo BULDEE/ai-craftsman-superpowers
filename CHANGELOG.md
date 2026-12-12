@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.31.0] - 2026-12-12
+
 ### Added
 - A legacy zone has a next step and a progress view, read-only (CR-440, first
   slice, #268). `/craftsman:legacy next <directory>` runs
@@ -56,6 +58,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   maintainer asks for it: the no-flag run is two full suites. The no-flag
   default of `ci-local.sh` is unchanged (`--host`, then `--ubuntu`).
   `tests/meta/test-ci-local.sh` fails when the printed steps ask for both legs.
+- The `mechanisms` row of the healthcheck keeps a fixed size (CR-457, #298).
+  Every session start printed the name of each silent mechanism, about 1,000
+  bytes on a real install, and the row could never go back to `ok` since an
+  unused skill or agent counted as silent. It now prints a count of the
+  enabled hook handlers that never ran in 30 days and the pointer to
+  `craftsman-helper mechanisms`. Skills, agents and the instinct queue stay in
+  that report without holding the row in `warn`, and a handler switched off by
+  configuration (the agent hooks while they are off) reads `off by
+  configuration` there, outside both counts (`tests/core/test-healthcheck.sh`,
+  `tests/core/test-mechanisms-report.sh`).
 
 ### Security
 - `scripts/ci-local.sh` bundles only what the Ubuntu container needs, the HEAD
@@ -132,6 +144,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   question is asked and the new answer lowers it
   (`tests/core/test-quick-setup.sh`). Exchanges opened when only the guidance
   changes on a `strictness: moderate` file with a baseline: 1 before, 0 after.
+- The end-of-turn gate and the test dismissal guard record their run when they
+  have nothing to hold (CR-456, #297). Both left before `hook_runs_begin` on an
+  ordinary Stop, so the mechanisms report counted them as never run. The
+  profile check and the run record now come right after the session binding,
+  and the strictness read stays after the early exits: the end-of-turn gate's
+  median went from 58.9 ms to 68.6 ms, under its latency ceiling
+  (`tests/core/test-hook-runs.sh`).
+- The ESLint and Go verdict tests give a call that expects a verdict a 60
+  second analyser budget, and keep the 1 second budget for the slow case only
+  (CR-458, #300). With each stub started 2 seconds late, they failed 1 and 6
+  cases, and pass all of them now.
 
 ## [4.30.0] - 2026-12-12
 
