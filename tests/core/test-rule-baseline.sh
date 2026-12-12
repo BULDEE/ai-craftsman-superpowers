@@ -423,6 +423,26 @@ else
     log_pass "and without it the same file is pardoned again"
 fi
 
+# 5. A zone is not a naming (CR-439). `zone: clean` resolves PHP001 as strict
+#    does, and so does a clean profile entry, but neither is a human writing
+#    the rule id down for this directory: recorded debt stays pardoned.
+printf 'zone: clean\n' > "$REACH/.craft-rules.yml"
+zoned="$( cd "$REACH" && bash bin/craftsman-ci src 2>&1 )"
+if echo "$zoned" | grep -qE "^x [1-9]"; then
+    log_fail "a clean zone still pardons a recorded violation" "$(echo "$zoned" | grep -E '^x ')"
+else
+    log_pass "a clean zone still pardons a recorded violation"
+fi
+printf 'zones:\n  clean:\n    PHP001: block\n' > "$REACH/.craft-config.yml"
+profiled="$( cd "$REACH" && bash bin/craftsman-ci src 2>&1 )"
+if echo "$profiled" | grep -qE "^x [1-9]"; then
+    log_fail "and so does a clean profile entry naming the rule" "$(echo "$profiled" | grep -E '^x ')"
+else
+    log_pass "and so does a clean profile entry naming the rule"
+fi
+assert_contains "and the pardoned finding names its zone" "$profiled" "[clean zone: hold the strict rules]"
+rm -f "$REACH/.craft-rules.yml" "$REACH/.craft-config.yml"
+
 # --- A path is not a regex, and the suite has to be able to see that ----------
 #
 # The occurrence counter keyed a `grep -c` on the path itself, so `[` opened a

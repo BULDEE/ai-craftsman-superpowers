@@ -645,7 +645,15 @@ _add_violation() {
         severity="warn"
         message="${message} (already present at the baseline, not blocking)"
     fi
-    _ci_record_finding "$severity" "$file" "$line" "$rule" "$message"
+    _ci_record_finding "$severity" "$file" "$line" "$rule" "$message$(_ci_zone_suffix "$file")"
+}
+
+# The zone a finding lands in, after a space, or nothing outside one. Absolute
+# for the same reason as _severity_for: the walk must reach the project root.
+_ci_zone_suffix() {
+    local abs_file="$1"
+    [[ "$abs_file" != /* ]] && abs_file="$PWD/$1"
+    rules_zone_suffix "$abs_file"
 }
 
 # =============================================================================

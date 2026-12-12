@@ -294,7 +294,7 @@ _pre_emit() {
     [[ "$severity" == "block" ]] && _hold_blocking "$rule"
     # A patch names several files: the finding says which one.
     [[ "$MIRROR_FILE_COUNT" -gt 1 ]] && message="${message} [${MIRROR_REL#ws[0-9]*/}]"
-    VIOLATIONS="${VIOLATIONS}${rule}: ${message}${NL}"
+    VIOLATIONS="${VIOLATIONS}${rule}: ${message}$(rules_zone_suffix "$MIRROR_FILE")${NL}"
     ((VIOLATION_COUNT++)) || true
 }
 add_violation() { _pre_emit "$1" "$2"; }
