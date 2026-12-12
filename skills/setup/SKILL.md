@@ -134,20 +134,6 @@ It prints one JSON line:
 
 Read it as: `existing_project` becomes true past 20 commits, `legacy_signal` is true when an existing project has no tests or no CI. `commit_count` stops at 200: the command reads at most 200 commits, so a longer history reports 200. These are prefills, not decisions. The user still confirms.
 
-### Step A2: Measure the practices the code already follows
-
-Right after Step A, measure which rules the code already follows, with the source directories the project actually uses, the same ones Step D takes:
-
-```bash
-bash "$(craftsman-path bin/craftsman-helper)" conventions practices src
-```
-
-It runs the gate's own scan once and prints, for each rule a loaded pack owns, how many scanned files of each language follow it, the rule's current severity, and a verdict. A rule is proposed at `block` only when every language it is measured in follows it in 95% of its files, with at least 10 files in one of them. A proposal raises a rule or confirms it, never lowers one: lowering stays the strictness question of Step C.
-
-Show the user what it printed, measurement and proposal, as printed. Then say plainly that the proposal is not applied and that nothing was written: the command writes no file, not even the baseline mark. Ask no question about it and write nothing from it. When the command exits non-zero, relay the line it printed on stderr and continue to Step B.
-
-This step does not run in `--quick`, `--refresh` or `--global`, nor in the flow for a project file that already exists.
-
 ### Step B: Confirm (4 questions maximum)
 
 One `AskUserQuestion` call, every answer prefilled from the signals. Wording matters: these questions are read by people who have never heard of a ratchet, a baseline, or a doctrine. No jargon, no rule codes, no acronyms. Ask exactly these four and nothing else:
@@ -270,6 +256,25 @@ Pass the source directories the project actually uses (`src`, `app`, `lib`, `pac
 - **New project**: the baseline is empty, so the very first file is already held to the full standard. Zero tolerance costs nothing when there is nothing to fix.
 - **Existing project**: every violation already there is recorded. From then on it is reported as a warning and no longer blocks; a new one, or one more of the same rule in the same file, still blocks. A file that gets structurally worse than its photograph is reported, and improving one updates its entry. Legacy is never punished for debt it already had.
 - **Already taken**: the mark is taken once. When `.craftsman-baseline.json` exists the command refuses and exits 1; leave it as it is and tell the user. Re-taking it is their decision (`--re-baseline --reason "..."`), never a setup default.
+
+**In the default flow, the same scan also measures the practices the code already follows.** Run this block instead of the line above, in one Bash call. It is the same baseline command: `--report` keeps the JSON report of its scan in a private temporary directory, and the measurement folds that report instead of scanning the repository a second time. Pass the same source directories to `baseline`.
+
+```bash
+SETUP_SCAN=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-setup.XXXXXX") || exit 1
+bash "$(craftsman-path bin/craftsman-ci)" baseline src --report "$SETUP_SCAN/report.json" \
+    && bash "$(craftsman-path bin/craftsman-helper)" conventions practices --report "$SETUP_SCAN/report.json"
+SETUP_STATUS=$?
+rm -rf "$SETUP_SCAN"
+exit "$SETUP_STATUS"
+```
+
+The measurement prints, for each rule a loaded pack owns, how many scanned files of each language follow it, the rule's current severity, and a verdict. A rule is proposed at `block` only when every language it is measured in follows it in 95% of its files, with at least 10 files in one of them. A proposal raises a rule or confirms it, never lowers one: lowering stays the strictness question of Steps B and C. It counts the findings of the scan, taken before the mark was written, so inherited debt counts as broken.
+
+Show the user what it printed, measurement and proposal, as printed. Then say plainly that the proposal is not applied and that nothing was written from it: the mark is the only file this block writes. Ask no question about the proposal and write nothing from it. When the measurement exits non-zero, relay the line it printed on stderr and go on.
+
+When the mark is already taken, the baseline command refuses before it scans, so no report exists. In the default flow, measure with `bash "$(craftsman-path bin/craftsman-helper)" conventions practices src` alone: its own scan is then the only one.
+
+The measurement does not run in `--quick`, `--refresh` or `--global`, nor in the flow for a project file that already exists: there, Step D runs the line above alone.
 
 Then tell the user, explicitly:
 

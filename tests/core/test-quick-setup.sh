@@ -102,36 +102,49 @@ else
     log_fail "signals step" "missing command or invalid observation: $SIGNALS_OUTPUT"
 fi
 
-# --- The practices step runs as written (CR-438) ---
-# The line is read from the skill and run from a PHP repository, the way the
-# signals line above is: a command the skill names and the helper refuses
-# would pass a grep and fail every setup.
-PRACTICES_COMMAND=$(grep -F 'conventions practices' "$SETUP_CMD")
+# --- The practices measure reuses the scan of Step D (CR-438) ---
+# One scan, not two: in the default flow Step D takes the mark with --report
+# and the measurement folds that same report. The block is read from Step D
+# and run from a PHP repository, the way the signals line above is: a block
+# the skill names and the helper refuses would pass a grep and fail every
+# setup. The verdict is what it prints and the mark it leaves.
+STEP_D_SECTION=$(awk '/^### Step D:/{on=1;next} on && /^### /{exit} on' "$SETUP_CMD")
+PRACTICES_BLOCK=$(printf '%s\n' "$STEP_D_SECTION" | awk '/^```bash/{code=1;block="";next}
+    code && /^```/{code=0; if (block ~ /conventions practices/) {printf "%s", block; exit}; next}
+    code {block = block $0 "\n"}')
 PRACTICES_PROJECT=$(mktemp -d)
 PRACTICES_GLOBAL=$(mktemp -d)
 mkdir -p "$PRACTICES_PROJECT/src"
+(cd "$PRACTICES_PROJECT" && git init -q . && git commit -q --allow-empty -m init) >/dev/null 2>&1
 for practices_index in 1 2 3; do
     printf '<?php\n\ndeclare(strict_types=1);\n\nnamespace App;\n\nfinal class Sample%s\n{\n}\n' \
         "$practices_index" > "$PRACTICES_PROJECT/src/Sample${practices_index}.php"
 done
 PRACTICES_EXIT=0
 PRACTICES_OUTPUT=$(cd "$PRACTICES_PROJECT" && CRAFTSMAN_GLOBAL_CONFIG_DIR="$PRACTICES_GLOBAL" \
-    PATH="$ROOT_DIR/bin:$PATH" bash -c "$PRACTICES_COMMAND" 2>/dev/null) || PRACTICES_EXIT=$?
+    PATH="$ROOT_DIR/bin:$PATH" bash -c "$PRACTICES_BLOCK" 2>/dev/null) || PRACTICES_EXIT=$?
+PRACTICES_MARKED=false
+[[ -f "$PRACTICES_PROJECT/.craftsman-baseline.json" ]] && PRACTICES_MARKED=true
 rm -rf "$PRACTICES_PROJECT" "$PRACTICES_GLOBAL"
-if [[ -n "$PRACTICES_COMMAND" && "$PRACTICES_EXIT" -eq 0 ]] \
+if [[ -n "$PRACTICES_BLOCK" && "$PRACTICES_EXIT" -eq 0 && "$PRACTICES_MARKED" == true ]] \
     && printf '%s' "$PRACTICES_OUTPUT" | grep -q 'PHP002' \
     && printf '%s' "$PRACTICES_OUTPUT" | grep -q 'No rule proposed.'; then
-    log_pass "the documented practices command measures a real project"
+    log_pass "the documented Step D block takes the mark and measures from the same scan"
 else
-    log_fail "practices step" "missing command, exit $PRACTICES_EXIT, or no measurement: ${PRACTICES_OUTPUT:0:300}"
+    log_fail "practices block" "missing block, exit $PRACTICES_EXIT, marked $PRACTICES_MARKED, or no measurement: ${PRACTICES_OUTPUT:0:300}"
 fi
 
-PRACTICES_SECTION=$(awk '/^### Step A2: /{on=1} /^### Step B: /{on=0} on' "$SETUP_CMD")
-if printf '%s' "$PRACTICES_SECTION" | grep -q 'conventions practices' \
-    && printf '%s' "$PRACTICES_SECTION" | grep -q 'not applied'; then
-    log_pass "the practices step says its proposal is not applied"
+if [[ "$(printf '%s' "$PRACTICES_BLOCK" | grep -c -- '--report')" -eq 2 ]] \
+    && ! grep -q '^### Step A2' "$SETUP_CMD"; then
+    log_pass "the baseline keeps its report and the measure reads it: no second scan"
 else
-    log_fail "practices step" "the section between Step A2 and Step B does not say the proposal is not applied"
+    log_fail "practices block" "expected baseline --report and practices --report in one block, no Step A2: ${PRACTICES_BLOCK}"
+fi
+
+if printf '%s' "$STEP_D_SECTION" | grep -q 'not applied'; then
+    log_pass "Step D says the proposal is not applied"
+else
+    log_fail "practices step" "Step D does not say the proposal is not applied"
 fi
 
 grep -q -- "--global" "$SETUP_CMD" \
