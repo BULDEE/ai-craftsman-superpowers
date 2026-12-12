@@ -5,7 +5,9 @@ COMMAND="${1:-}"
 shift || true
 case "$COMMAND" in
     set-verified) exec python3 "$ROOT/hooks/lib/session_state.py" set-verified ;;
-    conventions) exec python3 "$ROOT/hooks/lib/conventions.py" "${1:-analyze}" "$PWD" "${@:2}" ;;
+    conventions)
+        [[ "${1:-}" == practices ]] && exec bash "$ROOT/hooks/lib/practices.sh" "${@:2}"
+        exec python3 "$ROOT/hooks/lib/conventions.py" "${1:-analyze}" "$PWD" "${@:2}" ;;
     codemap) exec python3 "$ROOT/hooks/lib/codemap.py" "$PWD" ;;
     knowledge) exec python3 "$ROOT/hooks/lib/knowledge_lookup.py" "$ROOT/knowledge" "$@" ;;
     setup-config) exec bash "$ROOT/hooks/lib/setup-config.sh" "$@" ;;

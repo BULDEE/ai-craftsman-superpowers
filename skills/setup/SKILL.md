@@ -134,6 +134,20 @@ It prints one JSON line:
 
 Read it as: `existing_project` becomes true past 20 commits, `legacy_signal` is true when an existing project has no tests or no CI. `commit_count` stops at 200: the command reads at most 200 commits, so a longer history reports 200. These are prefills, not decisions. The user still confirms.
 
+### Step A2: Measure the practices the code already follows
+
+Right after Step A, measure which rules the code already follows, with the source directories the project actually uses, the same ones Step D takes:
+
+```bash
+bash "$(craftsman-path bin/craftsman-helper)" conventions practices src
+```
+
+It runs the gate's own scan once and prints, for each rule a loaded pack owns, how many scanned files of each language follow it, the rule's current severity, and a verdict. A rule is proposed at `block` only when every language it is measured in follows it in 95% of its files, with at least 10 files in one of them. A proposal raises a rule or confirms it, never lowers one: lowering stays the strictness question of Step C.
+
+Show the user what it printed, measurement and proposal, as printed. Then say plainly that the proposal is not applied and that nothing was written: the command writes no file, not even the baseline mark. Ask no question about it and write nothing from it. When the command exits non-zero, relay the line it printed on stderr and continue to Step B.
+
+This step does not run in `--quick`, `--refresh` or `--global`, nor in the flow for a project file that already exists.
+
 ### Step B: Confirm (4 questions maximum)
 
 One `AskUserQuestion` call, every answer prefilled from the signals. Wording matters: these questions are read by people who have never heard of a ratchet, a baseline, or a doctrine. No jargon, no rule codes, no acronyms. Ask exactly these four and nothing else:

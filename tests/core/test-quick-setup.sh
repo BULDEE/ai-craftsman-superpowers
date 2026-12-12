@@ -102,6 +102,38 @@ else
     log_fail "signals step" "missing command or invalid observation: $SIGNALS_OUTPUT"
 fi
 
+# --- The practices step runs as written (CR-438) ---
+# The line is read from the skill and run from a PHP repository, the way the
+# signals line above is: a command the skill names and the helper refuses
+# would pass a grep and fail every setup.
+PRACTICES_COMMAND=$(grep -F 'conventions practices' "$SETUP_CMD")
+PRACTICES_PROJECT=$(mktemp -d)
+PRACTICES_GLOBAL=$(mktemp -d)
+mkdir -p "$PRACTICES_PROJECT/src"
+for practices_index in 1 2 3; do
+    printf '<?php\n\ndeclare(strict_types=1);\n\nnamespace App;\n\nfinal class Sample%s\n{\n}\n' \
+        "$practices_index" > "$PRACTICES_PROJECT/src/Sample${practices_index}.php"
+done
+PRACTICES_EXIT=0
+PRACTICES_OUTPUT=$(cd "$PRACTICES_PROJECT" && CRAFTSMAN_GLOBAL_CONFIG_DIR="$PRACTICES_GLOBAL" \
+    PATH="$ROOT_DIR/bin:$PATH" bash -c "$PRACTICES_COMMAND" 2>/dev/null) || PRACTICES_EXIT=$?
+rm -rf "$PRACTICES_PROJECT" "$PRACTICES_GLOBAL"
+if [[ -n "$PRACTICES_COMMAND" && "$PRACTICES_EXIT" -eq 0 ]] \
+    && printf '%s' "$PRACTICES_OUTPUT" | grep -q 'PHP002' \
+    && printf '%s' "$PRACTICES_OUTPUT" | grep -q 'No rule proposed.'; then
+    log_pass "the documented practices command measures a real project"
+else
+    log_fail "practices step" "missing command, exit $PRACTICES_EXIT, or no measurement: ${PRACTICES_OUTPUT:0:300}"
+fi
+
+PRACTICES_SECTION=$(awk '/^### Step A2: /{on=1} /^### Step B: /{on=0} on' "$SETUP_CMD")
+if printf '%s' "$PRACTICES_SECTION" | grep -q 'conventions practices' \
+    && printf '%s' "$PRACTICES_SECTION" | grep -q 'not applied'; then
+    log_pass "the practices step says its proposal is not applied"
+else
+    log_fail "practices step" "the section between Step A2 and Step B does not say the proposal is not applied"
+fi
+
 grep -q -- "--global" "$SETUP_CMD" \
     && log_pass "setup documents --global workshop profile" \
     || log_fail "--global" "missing"
