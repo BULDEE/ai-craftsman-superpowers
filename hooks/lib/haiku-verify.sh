@@ -22,15 +22,17 @@ HAIKU_VERIFY_MODEL="${CRAFTSMAN_VERIFY_MODEL:-claude-haiku-4-5-20251001}"
 # Which CLI answers a semantic review. The layer was `claude -p` and nothing
 # else, so on a machine without that CLI it vanished in silence (audit CR-117,
 # C8). The backend is a boundary: CRAFTSMAN_REVIEW_BACKEND, else
-# `review: backend:` in the global .craft-config.yml, else auto (claude-cli
-# when `claude` is on PATH, else codex-cli, else grok-cli, else none). A backend
+# `review: backend:` in the global .craft-config.yml, never a project one (a
+# repository may not choose which CLI receives the content under review,
+# CR-454), else auto (claude-cli when `claude` is on PATH, else codex-cli, else
+# grok-cli, else none). An unknown value behaves as auto. A backend
 # is a transport for one prompt and one reply; the prompts, the shape filter
 # on the reply and the telemetry are shared, and the verdict of the
 # deterministic gate never depends on any of this.
 semantic_backend() {
     local backend="${CRAFTSMAN_REVIEW_BACKEND:-}"
-    if [[ -z "$backend" ]] && type _config_resolve_nested >/dev/null 2>&1; then
-        backend=$(_config_resolve_nested "review" "backend" "auto")
+    if [[ -z "$backend" ]] && type config_review_backend >/dev/null 2>&1; then
+        backend=$(config_review_backend)
     fi
     case "${backend:-auto}" in
         claude-cli|codex-cli|grok-cli|none) printf '%s' "$backend" ;;

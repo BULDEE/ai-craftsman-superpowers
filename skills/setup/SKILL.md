@@ -329,9 +329,10 @@ file types), a `stack:` mapping leaves the resolver with no stack at all, and
 
 The machine-wide keys live in `~/.claude/.craft-config.yml` and only the
 machine owner sets them: `preferred_tools` (`--global`), `trust_project_tools`,
-`hooks`, `packs: external`, `sentry_org`. A project file cannot grant them: a
-`sentry_org` line in a project file has no effect, so tell the user to move it
-to the global file (or to set the `sentry_org` plugin option).
+`hooks`, `packs: external`, `sentry_org`, `review`. A project file cannot
+grant them: a `sentry_org` or a `review` line in a project file has no effect,
+so tell the user to move it to the global file (or to set the `sentry_org`
+plugin option, or `CRAFTSMAN_REVIEW_BACKEND`).
 
 The headless semantic review (`hooks: agent_hooks`) is opt-in: off by
 default, on only with `hooks: agent_hooks: true` in the global file, or with
@@ -357,7 +358,8 @@ reports the same problems as a config error.
 **Migrating a pre-v4 file.** A `.craft-config.yml` without `v: 4` was written
 for an older format. Keep what the resolver reads (`strictness`, rule-id
 overrides under `rules:`, `context_budget`, `guided`, and in
-the global file the machine-owner keys above, `packs: external` included),
+the global file the machine-owner keys above, `packs: external` and `review`
+included),
 replace a `stack:` mapping with the detected word, drop
 `version:`, the version numbers and the `packs:` switches, add `v: 4`, show
 the result, write it after confirmation, and validate it as above. When that

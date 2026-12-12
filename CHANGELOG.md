@@ -32,6 +32,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   skipped, instead of a plain echo that passed.
 
 ### Fixed
+- Every top-level `.craft-config.yml` key a hook reads is now declared in
+  `schemas/craft-config.schema.json` (CR-454, #289). `review: backend:`
+  (read by `hooks/lib/haiku-verify.sh`) and `zones:` (read by
+  `hooks/lib/yaml-parser.py` since 4.30.0) were read and not declared, so a
+  migration could drop them and nothing reported a typo. The schema declares
+  `review.backend` (`auto`, `claude-cli`, `codex-cli`, `grok-cli`, `none`,
+  default `auto`, global config only) and `zones` (`legacy` and `clean`, each
+  rule `block`, `warn` or `ignore`, project file only). `review: backend:` is
+  now read from `CRAFTSMAN_REVIEW_BACKEND`, then the global
+  `~/.claude/.craft-config.yml` only, like `sentry_org` (CR-453): a project
+  file that names a backend no longer changes it, since a repository may not
+  choose which CLI receives the content under review. Setup keeps `review`
+  when it migrates a pre-v4 global file, and tells the user to move a project
+  `review` line to the global file.
+  `tests/core/test-config-key-readers.sh` gains the reverse of
+  the CR-446 check: a key a file under `hooks/` reads, by a resolver call or
+  a line-anchored literal in the two config parsers, fails the suite when the
+  schema does not declare it. Undeclared keys read under `hooks/`: 2 before,
+  0 after.
 - `sentry_org` in the global `~/.claude/.craft-config.yml` now turns on the
   Sentry context hook, as the `sentry_org` plugin option does (CR-453, #288).
   The hook read the plugin option alone, so the global key had no effect, and
