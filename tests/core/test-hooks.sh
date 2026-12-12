@@ -671,11 +671,13 @@ else
     log_fail "Sentry context hook" "missing or invalid"
 fi
 
-# Test: Sentry context script has sentry_org gate
-if grep -q 'CLAUDE_PLUGIN_OPTION_sentry_org' "$ROOT_DIR/hooks/agent-sentry-context.sh" 2>/dev/null; then
-    log_pass "Sentry context script contains sentry_org gate"
+# Test: Sentry context script gates on config_sentry_org, never on the option
+# alone: the reader also answers from the global file (CR-453)
+if grep -q 'config_sentry_org' "$ROOT_DIR/hooks/agent-sentry-context.sh" 2>/dev/null \
+    && ! grep -qE 'CLAUDE_PLUGIN_OPTION_(SENTRY_ORG|sentry_org)' "$ROOT_DIR/hooks/agent-sentry-context.sh" 2>/dev/null; then
+    log_pass "Sentry context script gates on config_sentry_org"
 else
-    log_fail "Sentry context gate" "missing CLAUDE_PLUGIN_OPTION_sentry_org check"
+    log_fail "Sentry context gate" "expected config_sentry_org and no direct CLAUDE_PLUGIN_OPTION_*sentry_org read"
 fi
 
 # InstructionsLoaded is side-effects only: exit codes and JSON are ignored, so

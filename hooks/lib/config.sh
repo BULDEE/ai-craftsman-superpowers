@@ -248,8 +248,18 @@ config_guided() {
     [[ "$value" == "true" ]]
 }
 
+# The Sentry organisation, set when the Stop hook may ask Sentry about the
+# files this session wrote. A set plugin option decides alone. With none
+# (Codex and other hosts without plugin options), `sentry_org` in the global
+# file. Global only, like `hooks: agent_hooks` (CR-453): a repository may not
+# decide that the machine sends the names of its files to an external service.
 config_sentry_org() {
-    _config_resolve "sentry_org" ""
+    _config_option_env "sentry_org" && return 0
+    local file
+    file=$(config_global_file)
+    [[ -n "$file" && -f "$file" ]] || return 0
+    _config_parse_yml_value "sentry_org" "$file"
+    return 0
 }
 
 # Parse external pack paths from the USER'S OWN global config.

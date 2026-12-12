@@ -268,59 +268,64 @@ test_stack_resolution
 # =============================================================================
 # =============================================================================
 # =============================================================================
-# 7. Sentry config (config_sentry_org)
+# 7. Sentry config (config_sentry_org): the plugin option, else the GLOBAL
+#    file, never the project file (CR-453)
 # =============================================================================
+_sentry_reset() {
+    rm -f "$TEST_DIR/.craft-config.yml" "$HOME/.claude/.craft-config.yml"
+    unset CLAUDE_PLUGIN_OPTION_SENTRY_ORG CLAUDE_PLUGIN_OPTION_sentry_org CRAFTSMAN_GLOBAL_CONFIG_DIR 2>/dev/null || true
+}
+
+_sentry_expect() { # <expected> <case>: config_sentry_org prints <expected>
+    local result
+    result=$(config_sentry_org)
+    if [[ "$result" == "$1" ]]; then
+        log_pass "config_sentry_org, $2: '${1}'"
+    else
+        log_fail "config_sentry_org, $2" "expected '${1}', got '$result'"
+    fi
+}
+
 test_sentry_defaults() {
     echo ""
     echo "=== Sentry Config ==="
-
-    rm -f "$TEST_DIR/.craft-config.yml"
-    unset CLAUDE_PLUGIN_OPTION_sentry_org 2>/dev/null || true
-
-    # Default: empty (opt-in)
-    result=$(config_sentry_org)
-    if [[ -z "$result" ]]; then
-        log_pass "Default sentry_org is empty"
-    else
-        log_fail "Default sentry_org should be empty" "got '$result'"
-    fi
-
+    _sentry_reset
+    _sentry_expect "" "no option, no file"
 }
 
-test_sentry_env_values() {
-    # Enabled when both set via env vars
-    export CLAUDE_PLUGIN_OPTION_sentry_org="my-org"
-
-    result=$(config_sentry_org)
-    if [[ "$result" == "my-org" ]]; then
-        log_pass "config_sentry_org reads env var"
-    else
-        log_fail "config_sentry_org env var" "got '$result'"
-    fi
-
+test_sentry_option_spellings() {
+    _sentry_reset
+    export CLAUDE_PLUGIN_OPTION_SENTRY_ORG="my-org"
+    _sentry_expect "my-org" "exported (uppercase) option"
+    _sentry_reset
+    export CLAUDE_PLUGIN_OPTION_sentry_org="low-org"
+    _sentry_expect "low-org" "lowercase option alone"
+    _sentry_reset
 }
 
-test_sentry_yml_override() {
-    # .craft-config.yml overrides env var
-    cat > "$TEST_DIR/.craft-config.yml" <<'YAML'
-sentry_org: yml-org
-YAML
+test_sentry_project_file_ignored() {
+    _sentry_reset
+    printf 'sentry_org: yml-org\n' > "$TEST_DIR/.craft-config.yml"
+    _sentry_expect "" "a project .craft-config.yml turns nothing on"
+    _sentry_reset
+}
 
-    result=$(config_sentry_org)
-    if [[ "$result" == "yml-org" ]]; then
-        log_pass "config_sentry_org reads .craft-config.yml"
-    else
-        log_fail "config_sentry_org yml override" "got '$result'"
-    fi
-
-
-    rm -f "$TEST_DIR/.craft-config.yml"
-    unset CLAUDE_PLUGIN_OPTION_sentry_org 2>/dev/null || true
+test_sentry_global_file() {
+    _sentry_reset
+    printf 'sentry_org: global-org\n' > "$HOME/.claude/.craft-config.yml"
+    _sentry_expect "global-org" "global file, no option"
+    export CLAUDE_PLUGIN_OPTION_SENTRY_ORG="opt-org"
+    _sentry_expect "opt-org" "the option wins over the global file"
+    unset CLAUDE_PLUGIN_OPTION_SENTRY_ORG
+    export CRAFTSMAN_GLOBAL_CONFIG_DIR=""
+    _sentry_expect "" "global layer cleared (CRAFTSMAN_GLOBAL_CONFIG_DIR empty)"
+    _sentry_reset
 }
 
 test_sentry_defaults
-test_sentry_env_values
-test_sentry_yml_override
+test_sentry_option_spellings
+test_sentry_project_file_ignored
+test_sentry_global_file
 
 # =============================================================================
 # Cleanup
@@ -329,7 +334,7 @@ cd "$ORIGINAL_PWD"
 export HOME="$ORIGINAL_HOME"
 unset CLAUDE_PLUGIN_OPTION_strictness 2>/dev/null || true
 unset CLAUDE_PLUGIN_OPTION_stack 2>/dev/null || true
-unset CLAUDE_PLUGIN_OPTION_sentry_org 2>/dev/null || true
+unset CLAUDE_PLUGIN_OPTION_sentry_org CLAUDE_PLUGIN_OPTION_SENTRY_ORG 2>/dev/null || true
 # --- The one key that consents to running a cloned repository's code ---------
 #
 # `trust_project_tools` lets Level 2 run vendor/bin/phpstan and an eslint flat

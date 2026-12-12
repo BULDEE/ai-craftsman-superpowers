@@ -711,6 +711,62 @@ done
 rm -rf "$AH_DIR"
 
 echo ""
+echo "=== sentry_org reaches the Sentry context hook (CR-453) ==="
+# The hook gates on config_sentry_org: the plugin option, else the GLOBAL
+# file. A repository may not decide that the machine sends the names of the
+# files it wrote to an external service, so a project file turns nothing on.
+# The witness is the request on stdout: an exit 0 proves nothing.
+SO_DIR=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-sentry-org.XXXXXX")
+mkdir -p "$SO_DIR/home/.claude" "$SO_DIR/data" "$SO_DIR/proj/src"
+printf 'export const order: number = 1;\n' > "$SO_DIR/proj/src/Order.ts"
+( cd "$SO_DIR/proj" && git init -q . ) >/dev/null 2>&1
+SO_WRITES=$(CLAUDE_PLUGIN_DATA="$SO_DIR/data" bash -c "source '$ROOT_DIR/hooks/lib/session-files.sh'; session_file session-writes so453")
+SO_PAYLOAD=$(printf '{"session_id":"so453","hook_event_name":"Stop","cwd":"%s"}' "$SO_DIR/proj")
+SO_ENV=(-u CRAFTSMAN_GLOBAL_CONFIG_DIR -u CRAFTSMAN_HEADLESS_VERIFY
+        -u CLAUDE_PLUGIN_OPTION_SENTRY_ORG -u CLAUDE_PLUGIN_OPTION_sentry_org
+        -u CLAUDE_PLUGIN_OPTION_AGENT_HOOKS -u CLAUDE_PLUGIN_OPTION_agent_hooks
+        HOME="$SO_DIR/home" CLAUDE_PLUGIN_ROOT="$ROOT_DIR" CLAUDE_PLUGIN_DATA="$SO_DIR/data")
+_so_run() { # [env assignments]: the hook's stdout on a Stop for a session that wrote Order.ts
+    printf '%s\n' "$SO_DIR/proj/src/Order.ts" > "$SO_WRITES"
+    ( cd "$SO_DIR/proj" && env "${SO_ENV[@]}" "$@" bash "$ROOT_DIR/hooks/agent-sentry-context.sh" <<<"$SO_PAYLOAD" 2>/dev/null )
+}
+_so_files() { # <global file content, or -> <project file content, or ->
+    rm -f "$SO_DIR/home/.claude/.craft-config.yml" "$SO_DIR/proj/.craft-config.yml"
+    [[ "$1" == "-" ]] || printf '%s\n' "$1" > "$SO_DIR/home/.claude/.craft-config.yml"
+    [[ "$2" == "-" ]] || printf '%s\n' "$2" > "$SO_DIR/proj/.craft-config.yml"
+}
+_so_files 'sentry_org: acme' -
+SO_OUT=$(_so_run CLAUDE_PLUGIN_OPTION_AGENT_HOOKS=true)
+if printf '%s' "$SO_OUT" | jq -e '.systemMessage | contains("SENTRY CONTEXT REQUEST") and contains("Order.ts")' >/dev/null 2>&1; then
+    log_pass "sentry_org in the global file, no option: the hook asks Sentry about Order.ts"
+else
+    log_fail "sentry_org from the global file" "got '$SO_OUT'"
+fi
+_so_files 'strictness: strict' 'sentry_org: acme'
+SO_RC=0
+SO_OUT=$(_so_run CLAUDE_PLUGIN_OPTION_AGENT_HOOKS=true) || SO_RC=$?
+if [[ -z "$SO_OUT" && "$SO_RC" -eq 0 ]]; then
+    log_pass "sentry_org in a project .craft-config.yml only: the hook stays silent (exit 0)"
+else
+    log_fail "sentry_org from the project file" "rc=$SO_RC got '$SO_OUT'"
+fi
+_so_files - -
+SO_OUT=$(_so_run CLAUDE_PLUGIN_OPTION_AGENT_HOOKS=true CLAUDE_PLUGIN_OPTION_SENTRY_ORG=acme)
+if [[ "$SO_OUT" == *"SENTRY CONTEXT REQUEST"* ]]; then
+    log_pass "control: the option alone, no config file, produces the request"
+else
+    log_fail "sentry_org control" "the fixture produced nothing: '$SO_OUT'"
+fi
+_so_files 'sentry_org: acme' -
+SO_OUT=$(_so_run CLAUDE_PLUGIN_OPTION_AGENT_HOOKS=false)
+if [[ -z "$SO_OUT" ]]; then
+    log_pass "agent_hooks off decides first, whatever the global sentry_org"
+else
+    log_fail "agent_hooks gate before sentry_org" "got '$SO_OUT'"
+fi
+rm -rf "$SO_DIR"
+
+echo ""
 echo "=== the acceptance set the review must flag before agent_hooks defaults to true ==="
 # CR-432 turned the review off by default: it found something in 3 of 2,156
 # runs. It may default to on again only once it flags the known-bad variant of
