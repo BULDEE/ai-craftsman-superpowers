@@ -425,6 +425,23 @@ else
     log_fail "flag derivation" "no mapping for: $UNMAPPED"
 fi
 
+# --- A stage nobody asked about opens no exchange (CR-459) -------------------
+# The bullet mapped a `strictness: moderate` line to `--stage prototype` even
+# when question 2 was not asked. Once a baseline is taken, setup-config ranks
+# `moderate` below the derived `strict` and prints `lowers strictness:`, so a
+# re-run changing only the guidance asked to lower a line item 4 keeps as is.
+STAGE_SENTENCES=$(grep -F -- '- **Question 2 or 4**' <<< "$EXISTING_REGION" | sed 's/\. /.\n/g')
+PRODUCTION_SENTENCE=$(grep -F -- '--stage production' <<< "$STAGE_SENTENCES")
+LOWERS_SENTENCE=$(grep -F 'lowers strictness:' <<< "$STAGE_SENTENCES")
+if ! grep -qF -- '--stage prototype' <<< "$STAGE_SENTENCES" \
+    && grep -qF 'strictness: moderate' <<< "$PRODUCTION_SENTENCE" \
+    && grep -qF 'question 2 is not asked' <<< "$PRODUCTION_SENTENCE" \
+    && grep -qF 'question 2 is asked' <<< "$LOWERS_SENTENCE"; then
+    log_pass "a stage not asked is always production, and only question 2 opens the lowers strictness exchange"
+else
+    log_fail "stage not asked" "production: '${PRODUCTION_SENTENCE}' exchange: '${LOWERS_SENTENCE}'"
+fi
+
 LOG_LIMIT=$(sed -n 's/^LOG_LIMIT = \([0-9][0-9]*\).*/\1/p' "$ROOT_DIR/hooks/lib/conventions.py")
 STEP_A_REGION=$(awk '/^### Step A/ {on=1} /^### Step B/ {exit} on' "$SETUP_CMD")
 STEP_A_JSON=$(awk '/^```json/ {on=1; next} on && /^```/ {exit} on' <<< "$STEP_A_REGION")
