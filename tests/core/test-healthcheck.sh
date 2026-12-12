@@ -539,10 +539,14 @@ else
 fi
 rm -rf "$SW_WORK"
 
-# The mechanisms row (CR-443): warn naming what stayed silent in 30 days and
-# pointing at the report, ok once every declared mechanism ran, warn with no
-# database. Seeded through the real schema (metrics_init, instincts.py).
+# The mechanisms row (CR-443, CR-457): a count of the enabled handlers that
+# never ran in 30 days and the pointer to the report, never a name, ok once
+# every enabled handler ran, warn with no database. Skills, agents and the
+# queue stay in the report. Every read sets the agent hooks option: a plugin
+# option decides alone over the global file this suite does not isolate.
+# Seeded through the real schema (metrics_init, instincts.py).
 MECH_DATA=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-hc-mechanisms.XXXXXX")
+MECH_PATTERN='^warn\|[0-9]+ of [0-9]+ enabled handlers never ran in 30 days\. Report: craftsman-helper mechanisms$'
 _mech_sql() {
     python3 "$ROOT_DIR/hooks/lib/metrics-query.py" "$MECH_DATA/metrics.db" "$@" >/dev/null
 }
@@ -551,9 +555,11 @@ _mech_schema() {
     python3 -c 'import sqlite3, sys; sys.path.insert(0, sys.argv[2]); import instincts; sqlite3.connect(sys.argv[1]).executescript(instincts.SCHEMA)' \
         "$MECH_DATA/metrics.db" "$ROOT_DIR/hooks/lib"
 }
-_mech_row() {
-    CLAUDE_PLUGIN_DATA="$MECH_DATA" bash "$ROOT_DIR/bin/craftsman-healthcheck" --json 2>/dev/null \
-        | jq -r '.[] | select(.name == "mechanisms") | "\(.status)|\(.message)"'
+_mech_healthcheck() { # <agent hooks option> <flag>
+    CLAUDE_PLUGIN_DATA="$MECH_DATA" CLAUDE_PLUGIN_OPTION_AGENT_HOOKS="$1" bash "$ROOT_DIR/bin/craftsman-healthcheck" "$2" 2>/dev/null
+}
+_mech_row() { # <agent hooks option>
+    _mech_healthcheck "${1:-true}" --json | jq -r '.[] | select(.name == "mechanisms") | "\(.status)|\(.message)"'
 }
 
 ROW=$(_mech_row)
@@ -564,34 +570,53 @@ else
 fi
 
 _mech_schema
+REPORT_SILENT=$(CLAUDE_PLUGIN_DATA="$MECH_DATA" CLAUDE_PLUGIN_OPTION_AGENT_HOOKS=true bash "$ROOT_DIR/bin/craftsman-helper" mechanisms 2>/dev/null \
+    | sed -n 's/^Silent: \([0-9]*\) of .*/\1/p')
+if [[ "$REPORT_SILENT" =~ ^[0-9]+$ ]] && (( REPORT_SILENT >= 40 )); then
+    log_pass "mechanisms: a fresh database leaves $REPORT_SILENT mechanisms silent"
+else
+    log_fail "mechanisms seed" "expected at least 40 silent, got '$REPORT_SILENT'"
+fi
+ROW=$(_mech_row true)
+MESSAGE="${ROW#*|}"
+SUMMARY=$(_mech_healthcheck true --summary)
+if (( $(LC_ALL=C; printf '%s' "${#MESSAGE}") < 200 )) && [[ "$MESSAGE" != *"craftsman:"* && "$MESSAGE" != *"@"* && "$SUMMARY" == *"$MESSAGE"* ]]; then
+    log_pass "mechanisms: the message stays under 200 bytes, names nothing, and the summary carries it"
+else
+    log_fail "mechanisms message size" "$(LC_ALL=C; printf '%s' "${#MESSAGE}") bytes: '$MESSAGE'"
+fi
+
 _mech_sql "INSERT INTO hook_runs (project_hash, event, handler, runs, spoke) VALUES ('p1', 'UserPromptSubmit', 'bias-detector', 5, 2)"
 _mech_sql "INSERT INTO hook_runs (project_hash, event, handler, runs) VALUES ('p1', 'PreCompact', 'pre-compact-save', 4)"
-_mech_sql "INSERT INTO sessions (project_hash, skills_used, agents_spawned) VALUES ('p2', '[\"craftsman:debug\"]', '[]')"
-for rule in PHP001 PHP002 PHP003; do
-    _mech_sql "INSERT INTO instincts (project_hash, rule, status) VALUES ('p1', ?, 'candidate')" "$rule"
-done
-ROW=$(_mech_row)
-if [[ "$ROW" == "warn|"*" silent in 30 days: "* && "$ROW" == *"agent-sentry-context@Stop"* && "$ROW" == *"craftsman:ci"* \
-    && "$ROW" == *"instinct-queue"* && "$ROW" != *"pre-compact-save@PreCompact"* && "$ROW" == *"Report: craftsman-helper mechanisms" ]]; then
-    log_pass "mechanisms: warn naming the silent ones, pointing at craftsman-helper mechanisms"
+ROW=$(_mech_row true)
+if [[ "$ROW" =~ $MECH_PATTERN && "$ROW" != *"@"* && "$ROW" != *"craftsman:"* ]]; then
+    log_pass "mechanisms: warn counting the enabled handlers that never ran, pointing at craftsman-helper mechanisms"
 else
     log_fail "mechanisms with silent ones" "$ROW"
 fi
 
-jq -r '.hooks | to_entries[] | .key as $event | .value[].hooks[].command
-    | capture("/hooks/(?<stem>[A-Za-z0-9_-]+)[.]sh") | "\($event)\u001f\(.stem)"' "$ROOT_DIR/hooks/hooks.json" | sort -u \
-    | sed 's/^/p1\x1f/; s/$/\x1f1/' \
-    | python3 "$ROOT_DIR/hooks/lib/metrics-query.py" --batch "$MECH_DATA/metrics.db" \
-        "INSERT INTO hook_runs (project_hash, event, handler, runs) VALUES (?, ?, ?, ?)"
-SKILLS_ALL=$(find "$ROOT_DIR/skills" -mindepth 2 -maxdepth 2 -name SKILL.md | awk -F/ '{print "craftsman:" $(NF-1)}' | jq -R . | jq -sc .)
-AGENTS_ALL=$(find "$ROOT_DIR/agents" -maxdepth 1 -name '*.md' | sed 's|.*/||; s|[.]md$||' | jq -R . | jq -sc .)
-_mech_sql "INSERT INTO sessions (project_hash, skills_used, agents_spawned) VALUES ('p2', ?, ?)" "$SKILLS_ALL" "$AGENTS_ALL"
-_mech_sql "UPDATE instincts SET status = 'approved', reviewed_at = datetime('now') WHERE rule = 'PHP001'"
-ROW=$(_mech_row)
-if [[ "$ROW" == "ok|every mechanism ran in 30 days" ]]; then
-    log_pass "mechanisms: ok once every declared mechanism ran and the queue decided"
+rm -f "$MECH_DATA/metrics.db"
+_mech_schema
+GATED=0
+while IFS=$'\x1f' read -r event stem; do
+    if grep -q config_agent_hooks_enabled "$ROOT_DIR/hooks/$stem.sh" 2>/dev/null; then
+        GATED=$((GATED + 1))
+        continue
+    fi
+    _mech_sql "INSERT INTO hook_runs (project_hash, event, handler, runs) VALUES ('p1', ?, ?, 1)" "$event" "$stem"
+done < <(jq -r '.hooks | to_entries[] | .key as $event | .value[].hooks[].command
+    | capture("/hooks/(?<stem>[A-Za-z0-9_-]+)[.]sh") | "\($event)\u001f\(.stem)"' "$ROOT_DIR/hooks/hooks.json" | sort -u)
+ROW=$(_mech_row false)
+if [[ "$ROW" == "ok|every enabled handler ran in 30 days" ]]; then
+    log_pass "mechanisms: ok once every enabled handler ran, agent hooks off, no skill, agent or queue decision"
 else
-    log_fail "mechanisms all ran" "$ROW"
+    log_fail "mechanisms all enabled handlers ran" "$ROW"
+fi
+ROW=$(_mech_row true)
+if (( GATED > 0 )) && [[ "$ROW" =~ $MECH_PATTERN && "$ROW" == "warn|${GATED} of "* ]]; then
+    log_pass "mechanisms: agent hooks on, the $GATED gated handlers that never ran hold the row in warn"
+else
+    log_fail "mechanisms with agent hooks on" "expected $GATED gated, got '$ROW'"
 fi
 rm -rf "$MECH_DATA"
 

@@ -7,9 +7,16 @@ agent, and the instinct queue. A mechanism that never ran in the period is
 silent, and the queue is silent when no decision fell in it. The figures are
 machine-wide: every project the database holds. Read-only, no model call.
 
-Usage: mechanisms_report.py <metrics.db> <plugin root> <days> [--silent]
-  --silent  one line `<silent>\t<total>\t<names, comma-separated>`, for the
-            healthcheck
+A handler whose script reads `config_agent_hooks_enabled` is switched off by
+configuration while the agent hooks are off (CR-432): with no run in the
+period it reads `off by configuration`, never silent (CR-457).
+
+Usage: mechanisms_report.py <metrics.db> <plugin root> <days> [--silent] [--agent-hooks-off]
+  --silent           one line `<enabled handlers that never ran>\t<enabled
+                     handlers>`, for the healthcheck: no name, and no skill,
+                     agent or queue in either number
+  --agent-hooks-off  the agent hooks are off, so their handlers are switched
+                     off by configuration
 """
 from __future__ import annotations
 
@@ -34,6 +41,12 @@ def declared_handlers(root: Path) -> list[tuple[str, str]]:
         if found and (event, found.group(1)) not in handlers:
             handlers.append((event, found.group(1)))
     return handlers
+
+
+def agent_hook_gated(root: Path, stem: str) -> bool:
+    """The handler's script runs only when the agent hooks are on."""
+    script = root / 'hooks' / (stem + '.sh')
+    return script.is_file() and 'config_agent_hooks_enabled' in script.read_text()
 
 
 def declared_skills(root: Path) -> list[str]:
@@ -83,9 +96,9 @@ def agent_use(uses: dict, stem: str) -> tuple:
     return plain[0] + prefixed[0], max(plain[1], prefixed[1])
 
 
-def handler_row(name: str, figures: tuple | None) -> tuple:
+def handler_row(name: str, figures: tuple | None, switched_off: bool) -> tuple:
     if not figures:
-        return (name, 'handler', '0', '0', '0', 'never', 'never ran')
+        return (name, 'handler', '0', '0', '0', 'never', 'off by configuration' if switched_off else 'never ran')
     runs, spoke, blocked, last = figures
     state = 'spoke' if spoke or blocked else 'ran, silent'
     return (name, 'handler', str(runs), str(spoke), str(blocked), last, state)
@@ -107,9 +120,10 @@ def queue_row(conn: sqlite3.Connection, window: str) -> tuple:
     return ('instinct-queue', 'queue', summary, decided_count and 'active' or 'silent')
 
 
-def mechanism_rows(conn: sqlite3.Connection, root: Path, window: str) -> list[tuple]:
+def mechanism_rows(conn: sqlite3.Connection, root: Path, window: str, agent_hooks_off: bool) -> list[tuple]:
     figures = handler_figures(conn, window)
-    rows = [handler_row(stem + '@' + event, figures.get((event, stem))) for event, stem in declared_handlers(root)]
+    rows = [handler_row(stem + '@' + event, figures.get((event, stem)), agent_hooks_off and agent_hook_gated(root, stem))
+            for event, stem in declared_handlers(root)]
     skills = session_uses(conn, window, 'skills_used')
     rows += [use_row('craftsman:' + name, 'skill', skills.get('craftsman:' + name, (0, ''))) for name in declared_skills(root)]
     agents = session_uses(conn, window, 'agents_spawned')
@@ -119,6 +133,12 @@ def mechanism_rows(conn: sqlite3.Connection, root: Path, window: str) -> list[tu
 
 def silent_names(rows: list[tuple]) -> list[str]:
     return [row[0] for row in rows if row[-1] in ('never ran', 'silent')]
+
+
+def silent_handlers(rows: list[tuple]) -> str:
+    """`<enabled handlers that never ran>\t<enabled handlers>`."""
+    enabled = [row for row in rows if row[1] == 'handler' and row[-1] != 'off by configuration']
+    return '%d\t%d' % (sum(1 for row in enabled if row[-1] == 'never ran'), len(enabled))
 
 
 def recording_since(conn: sqlite3.Connection) -> str:
@@ -152,10 +172,9 @@ def main(arguments: list[str]) -> int:
         print('no metrics database at %s' % db_path)
         return 0
     conn = open_read_only(db_path)
-    rows = mechanism_rows(conn, root, '-%d days' % days)
+    rows = mechanism_rows(conn, root, '-%d days' % days, '--agent-hooks-off' in arguments[3:])
     if '--silent' in arguments[3:]:
-        silent = silent_names(rows)
-        print('%d\t%d\t%s' % (len(silent), len(rows), ', '.join(silent)))
+        print(silent_handlers(rows))
         return 0
     print(render_table(rows, days, recording_since(conn)))
     return 0
@@ -163,6 +182,6 @@ def main(arguments: list[str]) -> int:
 
 if __name__ == '__main__':
     if len(sys.argv) < 4:
-        print('usage: mechanisms_report.py <metrics.db> <plugin root> <days> [--silent]', file=sys.stderr)
+        print('usage: mechanisms_report.py <metrics.db> <plugin root> <days> [--silent] [--agent-hooks-off]', file=sys.stderr)
         sys.exit(2)
     sys.exit(main(sys.argv[1:]))

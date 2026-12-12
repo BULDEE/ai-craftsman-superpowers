@@ -38,8 +38,10 @@ seed_session() { # <skills json> <agents json>
     seed_sql "INSERT INTO sessions (timestamp, project_hash, skills_used, agents_spawned) VALUES (datetime('now', '-1 days'), 'p2', ?, ?)" "$1" "$2"
 }
 
+# The agent hooks are off unless something says `true` (CR-432), and a plugin
+# option decides alone over the global file this suite does not isolate.
 run_mechanisms() { # [args...]
-    "$HELPER" mechanisms "$@" 2>&1
+    CLAUDE_PLUGIN_OPTION_AGENT_HOOKS="${AGENT_HOOKS:-true}" "$HELPER" mechanisms "$@" 2>&1
 }
 
 row_of() { # <report> <mechanism name>
@@ -137,6 +139,29 @@ if grep -q "handler runs recorded since $(date -u -v-1d +%Y-%m-%d 2>/dev/null ||
     log_pass "the report states when handler recording starts"
 else
     log_fail "recording start" "got '$(grep -i 'recorded' <<< "$OUT")'"
+fi
+
+echo ""
+echo "=== a handler switched off by configuration (CR-457) ==="
+
+OFF=$(AGENT_HOOKS=false run_mechanisms)
+row=$(row_of "$OFF" "agent-sentry-context@Stop")
+if [[ "$row" == *"  off by configuration" ]] && ! grep -A200 '^Silent: ' <<< "$OFF" | grep -qx '  agent-sentry-context@Stop'; then
+    log_pass "agent hooks off: agent-sentry-context@Stop reads 'off by configuration', not under Silent"
+else
+    log_fail "agent hooks off" "row '$row', silent '$(grep -A200 '^Silent: ' <<< "$OFF")'"
+fi
+if grep -qE "^Silent: [0-9]+ of ${total} mechanisms" <<< "$OFF"; then
+    log_pass "agent hooks off: every declared mechanism keeps its row"
+else
+    log_fail "agent hooks off denominator" "expected of $total, got '$(grep '^Silent' <<< "$OFF")'"
+fi
+
+SILENT=$(python3 "$ROOT_DIR/hooks/lib/mechanisms_report.py" "$DB" "$ROOT_DIR" 30 --silent)
+if [[ "$SILENT" =~ ^[0-9]+$'\t'[0-9]+$ ]]; then
+    log_pass "--silent prints two tab-separated integers"
+else
+    log_fail "--silent output" "got '$SILENT'"
 fi
 
 echo ""
