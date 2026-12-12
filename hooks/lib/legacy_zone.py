@@ -101,7 +101,7 @@ def zones_of(root: Path, probes: list) -> list:
     if not probes:
         return []
     result = _completed(["bash", "-c", ENGINE_SCRIPT, "legacy-zone", str(ENGINE), str(root)],
-                  "".join(f"{probe}\n" for probe in probes))
+                        "".join(f"{probe}\n" for probe in probes))
     answers = result.stdout.splitlines() if result and result.returncode == 0 else []
     if len(answers) != len(probes):
         raise Refusal("refused: the rules engine gave no zone verdict")
@@ -219,56 +219,80 @@ def next_step_report(zone: Zone) -> list:
                     f"expected: {metric} below {mark_of(row, metric)}"]
 
 
-def committed_path(zone: Zone, commit: str, path: Path) -> str:
-    """The `<commit>:<path>` git reads a committed version of a file from."""
-    return f"{commit}:{path.resolve().relative_to(zone.repository).as_posix()}"
+def repository_path(zone: Zone, path: Path) -> str:
+    return path.resolve().relative_to(zone.repository).as_posix()
 
 
 def committed_copy(zone: Zone, revision: str, workdir: Path) -> Path | None:
-    """The file as committed, copied into the temporary directory."""
+    """The file as committed at `<commit>:<path>`, copied into the temporary directory."""
     text = _git_stdout(zone.repository, "show", revision)
     if text is None:
         return None
-    copy = workdir / f"{len(list(workdir.iterdir()))}.copy"
-    copy.write_text(text)
-    return copy
+    handle, name = tempfile.mkstemp(dir=workdir)
+    with os.fdopen(handle, "w") as copy:
+        copy.write(text)
+    return Path(name)
 
 
-def zone_at(zone: Zone, commit: str, workdir: Path) -> str:
-    copy = committed_copy(zone, committed_path(zone, commit, zone.source), workdir)
-    parsed = _completed([sys.executable, str(YAML_PARSER), str(copy), "rules"]) if copy else None
+def absent_at(zone: Zone, commit: str, path: str) -> bool:
+    """True only when git answers that the commit's tree holds no such file."""
+    return _git_stdout(zone.repository, "ls-tree", commit, "--", path) == ""
+
+
+def zone_at(zone: Zone, commit: str, workdir: Path) -> str | None:
+    """The zone a committed version declares, "" for none, None when it cannot be read."""
+    relative = repository_path(zone, zone.source)
+    copy = committed_copy(zone, f"{commit}:{relative}", workdir)
+    if copy is None:
+        return "" if absent_at(zone, commit, relative) else None
+    parsed = _completed([sys.executable, str(YAML_PARSER), str(copy), "rules"])
+    if parsed is None or parsed.returncode != 0:
+        return None
     try:
-        declared = json.loads(parsed.stdout) if parsed and parsed.returncode == 0 else {}
+        declared = json.loads(parsed.stdout)
     except json.JSONDecodeError:
-        return ""
-    return declared.get("zone", "") if isinstance(declared, dict) else ""
+        return None
+    return declared.get("zone", "") if isinstance(declared, dict) else None
 
 
-def declaration_commit(zone: Zone, workdir: Path) -> str | None:
-    relative = zone.source.resolve().relative_to(zone.repository).as_posix()
-    history = (_git_stdout(zone.repository, "log", "--format=%H", "--", relative) or "").split()
+def declaration_commit(zone: Zone, workdir: Path) -> tuple:
+    """(commit, short sha, date) of the declaration and None, or None and why it is unknown."""
+    relative = repository_path(zone, zone.source)
+    history = _git_stdout(zone.repository, "log", "--format=%H %h %cd", "--date=short", "--", relative)
+    if history is None:
+        return None, f"could not read the history of {relative}"
     declared = None
-    for commit in history:
-        if zone_at(zone, commit, workdir) != "legacy":
+    for commit, short, date in (entry.split() for entry in history.splitlines() if entry):
+        declared_zone = zone_at(zone, commit, workdir)
+        if declared_zone is None:
+            return None, f"could not read {relative} at {short}"
+        if declared_zone != "legacy":
             break
-        declared = commit
-    return declared
+        declared = (commit, short, date)
+    return (declared, None) if declared else (None, "the zone declaration is not committed")
+
+
+def baseline_then(zone: Zone, declared: tuple, workdir: Path) -> tuple:
+    """The baseline committed with the declaration, or None and the line that says why."""
+    commit, short, _date = declared
+    relative = repository_path(zone, zone.anchor / BASELINE_NAME)
+    copy = committed_copy(zone, f"{commit}:{relative}", workdir)
+    if copy is not None:
+        return load_baseline(copy), None
+    if absent_at(zone, commit, relative):
+        return None, f"then: unknown (no {BASELINE_NAME} at {short}, the baseline came after the zone)"
+    return None, f"then: unknown (could not read {BASELINE_NAME} at {short})"
 
 
 def declaration_lines(zone: Zone, workdir: Path) -> tuple:
     """The header lines on the declaration, and the baseline committed with it."""
     if zone.repository is None:
         return ["declared at: unknown (not a git repository)"], None
-    commit = declaration_commit(zone, workdir)
-    if commit is None:
-        return ["declared at: unknown (the zone declaration is not committed)"], None
-    short, date = _git_stdout(zone.repository, "log", "-1", "--format=%h %cd", "--date=short", commit).split()
-    lines = [f"declared at: {short} {date}"]
-    copy = committed_copy(zone, committed_path(zone, commit, zone.anchor / BASELINE_NAME), workdir)
-    if copy is None:
-        lines.append(f"then: unknown (no {BASELINE_NAME} at {short}, the baseline came after the zone)")
-        return lines, None
-    return lines, load_baseline(copy)
+    declared, reason = declaration_commit(zone, workdir)
+    if declared is None:
+        return [f"declared at: unknown ({reason})"], None
+    then_baseline, unknown = baseline_then(zone, declared, workdir)
+    return [f"declared at: {declared[1]} {declared[2]}"] + ([unknown] if unknown else []), then_baseline
 
 
 def then_row(then_baseline: dict | None, key: str, row: dict) -> tuple:

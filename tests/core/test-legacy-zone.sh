@@ -235,6 +235,29 @@ has_line "the zone totals count files over their limit" "$PROGRESS" \
 has_line "a file with no limit is counted apart" "$PROGRESS" \
     "  max_fn_lines not judged: 1 file, its language declares no debt_function_lines"
 
+# --- Round 2 review: a version git cannot read is unknown, never a break ---
+drop_blob() { # <repository> <commit>:<path>: git can no longer read that version
+    local object
+    object=$(git -C "$1" rev-parse "$2")
+    rm -f "$1/.git/objects/${object:0:2}/${object:2}"
+}
+UNREADABLE=$(copy_repo unreadable-rules)
+printf 'zone: legacy\nrules:\n  PHP001: warn\n' > "$UNREADABLE/src/Legacy/.craft-rules.yml"
+commit_all "$UNREADABLE" "a legacy version git will not read"
+UNREADABLE_SHA=$(short_head "$UNREADABLE")
+printf 'zone: legacy\n' > "$UNREADABLE/src/Legacy/.craft-rules.yml"
+commit_all "$UNREADABLE" "the newest legacy version"
+drop_blob "$UNREADABLE" "$UNREADABLE_SHA:src/Legacy/.craft-rules.yml"
+OUT=$(run_tool "$UNREADABLE" src/Legacy --progress)
+has_line "an unreadable historic version makes the declaration unknown" "$OUT" \
+    "declared at: unknown (could not read src/Legacy/.craft-rules.yml at $UNREADABLE_SHA)"
+has_line "an unreadable historic version is not a traceback" "$OUT" "exit=0"
+NO_BLOB=$(copy_repo unreadable-baseline)
+drop_blob "$NO_BLOB" "$DECLARED_SHA:.craftsman-baseline.json"
+OUT=$(run_tool "$NO_BLOB" src/Legacy --progress)
+has_line "a baseline git cannot read is not a baseline that came later" "$OUT" \
+    "then: unknown (could not read .craftsman-baseline.json at $DECLARED_SHA)"
+
 # --- Criterion 11: the baseline came after the zone ---
 LATE="$WORK/late"
 mkdir -p "$LATE/src/Legacy"
