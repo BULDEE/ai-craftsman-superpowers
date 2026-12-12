@@ -595,5 +595,65 @@ else
 fi
 rm -rf "$MECH_DATA"
 
+# The superpowers row (CR-449): the installed plugin keeps its manifest at
+# .claude-plugin/plugin.json, the root plugin.json is the fallback, and a
+# version that cannot be read is said as such, never printed as vunknown.
+SP_HOME=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-hc-superpowers.XXXXXX")
+SP_DIR="$SP_HOME/.claude/plugins/cache/claude-plugins-official/superpowers/7.0.2"
+_sp_row() {
+    ( HOME="$SP_HOME"; _HC_NAMES=(); _HC_STATUSES=(); _HC_MESSAGES=(); _HC_PASS=0; _HC_TOTAL=0
+      hc_check_superpowers; printf '%s|%s' "${_HC_STATUSES[0]}" "${_HC_MESSAGES[0]}" )
+}
+
+ROW=$(_sp_row)
+if [[ "$ROW" == "ok|not installed (optional)" ]]; then
+    log_pass "superpowers: not installed (optional) with no install directory"
+else
+    log_fail "superpowers with no install directory" "$ROW"
+fi
+
+mkdir -p "$SP_DIR/.claude-plugin"
+printf '{"name":"superpowers","version":"7.0.2"}\n' > "$SP_DIR/.claude-plugin/plugin.json"
+ROW=$(_sp_row)
+if [[ "$ROW" == "ok|v7.0.2 - synergy active" ]]; then
+    log_pass "superpowers: reads the version from .claude-plugin/plugin.json"
+else
+    log_fail "superpowers with .claude-plugin/plugin.json" "$ROW"
+fi
+
+printf '{"name":"superpowers","version":"6.1.0"}\n' > "$SP_DIR/plugin.json"
+ROW=$(_sp_row)
+if [[ "$ROW" == "ok|v7.0.2 - synergy active" ]]; then
+    log_pass "superpowers: .claude-plugin/plugin.json wins over the root plugin.json"
+else
+    log_fail "superpowers with both manifests" "$ROW"
+fi
+
+rm -rf "$SP_DIR/.claude-plugin"
+ROW=$(_sp_row)
+if [[ "$ROW" == "ok|v6.1.0 - synergy active" ]]; then
+    log_pass "superpowers: falls back to the root plugin.json"
+else
+    log_fail "superpowers with the root plugin.json only" "$ROW"
+fi
+
+rm -f "$SP_DIR/plugin.json"
+ROW=$(_sp_row)
+if [[ "$ROW" == "ok|version not readable at $SP_DIR/.claude-plugin/plugin.json - synergy active" && "$ROW" != *vunknown* ]]; then
+    log_pass "superpowers: says the version is not readable, naming the path, with no manifest"
+else
+    log_fail "superpowers with no manifest" "$ROW"
+fi
+
+mkdir -p "$SP_DIR/.claude-plugin"
+printf '{"name":"superpowers"}\n' > "$SP_DIR/.claude-plugin/plugin.json"
+ROW=$(_sp_row)
+if [[ "$ROW" == "ok|version not readable at $SP_DIR/.claude-plugin/plugin.json - synergy active" ]]; then
+    log_pass "superpowers: a manifest without a version is not readable either"
+else
+    log_fail "superpowers with a manifest holding no version" "$ROW"
+fi
+rm -rf "$SP_HOME"
+
 echo "Results:${TESTS_PASSED} passed, ${TESTS_FAILED} failed"
 [[ $TESTS_FAILED -eq 0 ]] && exit 0 || exit 1

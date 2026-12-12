@@ -148,21 +148,28 @@ hc_check_mechanisms() {
     _hc_record "mechanisms" "warn" "${silent} silent in 30 days: ${answer##*$'\t'}. Report: craftsman-helper mechanisms"
 }
 
+# The installed plugin keeps its manifest at .claude-plugin/plugin.json, the
+# root plugin.json is the fallback (CR-449). A version neither yields is said
+# as such, naming the manifest the plugin ships, never printed as vunknown.
 hc_check_superpowers() {
-    local sp_dir=""
+    local sp_dir="" d manifest version=""
     for d in "${HOME}/.claude/plugins/cache/claude-plugins-official/superpowers"/* "${HOME}/.claude/plugins/superpowers"; do
         [[ -d "$d" ]] && sp_dir="$d" && break
     done
-
-    if [[ -n "$sp_dir" ]]; then
-        local version="unknown"
-        if [[ -f "${sp_dir}/plugin.json" ]]; then
-            version=$(jq -r '.version // "?"' "${sp_dir}/plugin.json" 2>/dev/null || echo "?")
-        fi
-        _hc_record "superpowers" "ok" "v${version} - synergy active"
-    else
+    if [[ -z "$sp_dir" ]]; then
         _hc_record "superpowers" "ok" "not installed (optional)"
+        return
     fi
+    for manifest in "${sp_dir}/.claude-plugin/plugin.json" "${sp_dir}/plugin.json"; do
+        [[ -f "$manifest" ]] || continue
+        version=$(jq -r '.version // empty' "$manifest" 2>/dev/null) || version=""
+        [[ -n "$version" ]] && break
+    done
+    if [[ -z "$version" ]]; then
+        _hc_record "superpowers" "ok" "version not readable at ${sp_dir}/.claude-plugin/plugin.json - synergy active"
+        return
+    fi
+    _hc_record "superpowers" "ok" "v${version} - synergy active"
 }
 
 # /craftsman:team's native mode depends on an experimental env flag; without it
