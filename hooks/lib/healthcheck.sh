@@ -127,25 +127,34 @@ hc_check_metrics_db() {
     fi
 }
 
-# The mechanisms that stayed silent in 30 days (CR-443): a hook handler, a
-# skill or an agent that never ran, an instinct queue nobody decided on. The
+# The enabled hook handlers that never ran in 30 days (CR-443, CR-457): a
+# count and the pointer to the report, never a name, so the summary every
+# session start prints keeps a fixed size. A handler switched off by
+# configuration (the agent hooks while they are off), a skill, an agent and
+# the instinct queue never hold the row in warn: the report lists them. The
 # database is resolved as hc_check_metrics_db resolves it.
 hc_check_mechanisms() {
-    local db_path="" answer silent
+    local db_path="" answer silent enabled off=""
     [[ -n "${_CRAFTSMAN_SESSION_DATA_DIR:-}" ]] && db_path="${_CRAFTSMAN_SESSION_DATA_DIR}/metrics.db"
     [[ -n "$db_path" ]] || db_path=$(python3 "${_HC_LIB_DIR}/runtime_paths.py" metrics 2>/dev/null) || db_path=""
     if [[ -z "$db_path" || ! -f "$db_path" ]]; then
         _hc_record "mechanisms" "warn" "no metrics database"
         return
     fi
-    answer=$(python3 "${_HC_LIB_DIR}/mechanisms_report.py" "$db_path" "${_HC_LIB_DIR%/*/*}" 30 --silent 2>/dev/null) || answer=""
+    declare -F config_agent_hooks_enabled >/dev/null || source "${_HC_LIB_DIR}/config.sh"
+    config_agent_hooks_enabled || off="--agent-hooks-off"
+    answer=$(python3 "${_HC_LIB_DIR}/mechanisms_report.py" "$db_path" "${_HC_LIB_DIR%/*/*}" 30 --silent ${off:+"$off"} 2>/dev/null) || answer=""
     silent="${answer%%$'\t'*}"
-    if [[ "$silent" == 0 ]]; then
-        _hc_record "mechanisms" "ok" "every mechanism ran in 30 days"
+    enabled="${answer#*$'\t'}"
+    if [[ ! "$silent" =~ ^[0-9]+$ || ! "$enabled" =~ ^[0-9]+$ ]]; then
+        _hc_record "mechanisms" "warn" "the mechanisms report could not run"
         return
     fi
-    [[ "$silent" =~ ^[0-9]+$ ]] || { _hc_record "mechanisms" "warn" "the mechanisms report could not run"; return; }
-    _hc_record "mechanisms" "warn" "${silent} silent in 30 days: ${answer##*$'\t'}. Report: craftsman-helper mechanisms"
+    if [[ "$silent" == 0 ]]; then
+        _hc_record "mechanisms" "ok" "every enabled handler ran in 30 days"
+        return
+    fi
+    _hc_record "mechanisms" "warn" "${silent} of ${enabled} enabled handlers never ran in 30 days. Report: craftsman-helper mechanisms"
 }
 
 # The installed plugin keeps its manifest at .claude-plugin/plugin.json, the
