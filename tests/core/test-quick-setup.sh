@@ -363,6 +363,23 @@ else
     log_fail "existing project file step" "missing: $MISSING"
 fi
 
+NOTHING_BULLET=$(grep -F -- '- **Nothing**' <<< "$EXISTING_REGION")
+if grep -qi 'no project file is written' <<< "$NOTHING_BULLET" && grep -qF 'only write' <<< "$NOTHING_BULLET"; then
+    log_pass "the nothing answer writes no project file and names the baseline as its only write"
+else
+    log_fail "nothing answer" "the bullet does not scope 'nothing is written' against the baseline: $NOTHING_BULLET"
+fi
+
+UNMAPPED=""
+for value in 'strictness: strict' 'strictness: relaxed' 'no `guided` line'; do
+    [[ "$EXISTING_REGION" == *"$value"* ]] || UNMAPPED+="[$value] "
+done
+if [[ -z "$UNMAPPED" ]]; then
+    log_pass "every strictness and guided value of the current file maps to a flag"
+else
+    log_fail "flag derivation" "no mapping for: $UNMAPPED"
+fi
+
 LOG_LIMIT=$(sed -n 's/^LOG_LIMIT = \([0-9][0-9]*\).*/\1/p' "$ROOT_DIR/hooks/lib/conventions.py")
 STEP_A_REGION=$(awk '/^### Step A/ {on=1} /^### Step B/ {exit} on' "$SETUP_CMD")
 STEP_A_JSON=$(awk '/^```json/ {on=1; next} on && /^```/ {exit} on' <<< "$STEP_A_REGION")
