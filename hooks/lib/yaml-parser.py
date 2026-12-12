@@ -4,8 +4,8 @@ YAML parser for AI Craftsman Superpowers rules engine.
 
 Replaces the 250+ line bash YAML parser with a robust Python implementation.
 Supports two modes:
-  - "config": Full .craft-config.yml parsing (strictness + rules)
-  - "rules":  Directory .craft-rules.yml parsing (rules section only)
+  - "config": Full .craft-config.yml parsing (strictness + rules + zones)
+  - "rules":  Directory .craft-rules.yml parsing (rules section + zone)
 
 Outputs JSON to stdout. Graceful degradation: works without PyYAML.
 """
@@ -116,6 +116,37 @@ def _content_lines(file_path: str):
                 yield stripped, len(line) - len(stripped)
 
 
+def _parse_zone_line(
+    stripped: str, indent: int, profile: str | None, zones: dict,
+) -> str | None:
+    """One line inside `zones:`: a profile at indent 2, a short-form entry below it."""
+    if indent == 2:
+        opened = re.match(r'^([^:\s]+):\s*$', stripped)
+        if not opened:
+            return None
+        name = _unquote(opened.group(1))
+        zones.setdefault(name, {})
+        return name
+    entry = re.match(r'^([^:\s]+):\s+(\S+)\s*$', stripped)
+    if profile and indent >= 4 and entry:
+        zones[profile][_unquote(entry.group(1))] = _unquote(entry.group(2))
+    return profile
+
+
+def parse_zones_line_by_line(file_path: str) -> dict:
+    """The `zones:` section, read in its own pass so the `rules:` reader is untouched."""
+    zones: dict = {}
+    in_zones = False
+    profile: str | None = None
+    for stripped, indent in _content_lines(file_path):
+        if indent == 0:
+            in_zones = stripped.rstrip() == "zones:"
+            profile = None
+        elif in_zones:
+            profile = _parse_zone_line(stripped, indent, profile, zones)
+    return zones
+
+
 def parse_line_by_line(file_path: str) -> dict:
     """Fallback line-by-line parser when PyYAML is not available."""
     result: dict = {}
@@ -133,6 +164,9 @@ def parse_line_by_line(file_path: str) -> dict:
     _flush_rule(rules, current_rule, current_rule_props)
     if rules:
         result["rules"] = rules
+    zones = parse_zones_line_by_line(file_path)
+    if zones:
+        result["zones"] = zones
     return result
 
 
@@ -198,7 +232,26 @@ def format_config(raw: dict) -> dict:
     if formatted_rules:
         output["rules"] = formatted_rules
 
+    zones = _format_zones(raw.get("zones"))
+    if zones:
+        output["zones"] = zones
+
     return output
+
+
+def _format_zones(zones: object) -> dict:
+    """Profile name to short-form entries. The engine validates every name and value."""
+    if not isinstance(zones, dict):
+        return {}
+    formatted: dict = {}
+    for profile, entries in zones.items():
+        if isinstance(entries, dict):
+            formatted[str(profile)] = {
+                str(rule_id): severity
+                for rule_id, severity in entries.items()
+                if isinstance(severity, str)
+            }
+    return formatted
 
 
 def format_rules(raw: dict) -> dict:
@@ -212,7 +265,12 @@ def format_rules(raw: dict) -> dict:
         elif isinstance(value, dict) and "severity" in value:
             formatted[rule_id] = value["severity"]
 
-    return {"rules": formatted} if formatted else {}
+    output: dict = {"rules": formatted} if formatted else {}
+    # Passed through as text, whatever YAML typed it: `zone: 1` must reach the
+    # engine to be refused aloud, and the engine is the one validator.
+    if raw.get("zone") is not None:
+        output["zone"] = str(raw["zone"])
+    return output
 
 
 def parse_yaml(file_path: str) -> dict:
