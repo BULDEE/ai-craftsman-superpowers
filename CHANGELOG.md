@@ -7,7 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.30.0] - 2026-12-12
+
 ### Added
+- Setup measures the practices the code already follows (CR-438, #266, first
+  slice). `craftsman-helper conventions practices [--json] [--report FILE |
+  paths...]` folds the gate's own scan report against the rule registry and
+  prints, for each rule a loaded pack owns, how many scanned files of each
+  language follow it, the rule's current severity and a verdict. A rule is
+  proposed at `block` only when every language it is measured in follows it in
+  95% of its files, with at least 10 files in one of them. A proposal raises
+  or confirms, never lowers, and nothing is applied or written.
+  `craftsman-ci baseline --report FILE` keeps the JSON report of the baseline
+  scan, so the default setup flow takes the mark and measures from one scan
+  in one call at Step D. The JSON report gains `summary.files_by_language`
+  and a `language` on every finding, additions only. Core rules and
+  `no_outcome` rules are not measured, and `ERRCHECK001` now declares
+  `no_outcome: true`, as `CLIPPY001` does. The practices questions and the
+  writing of proposed rules come in a later slice.
 - A directory may declare a zone (CR-439, #267). `zone: legacy` or
   `zone: clean` in a `.craft-rules.yml` covers that directory and everything
   below it, until a deeper `.craft-rules.yml` declares its own. A clean zone
@@ -51,6 +68,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   holding ": " or " #" on every machine, and parses each frontmatter of
   `skills/` and `adapters/hermes/skills/` with PyYAML where it is installed
   (required on the release run's ubuntu leg).
+- Setup under `bypassPermissions` hands a refused config write to the user
+  (CR-448, #278). `config-protection.sh` refuses a session's Write or Edit of
+  `.craft-config.yml` there, and its message now points to the new "When a
+  config write is refused" section of `/craftsman:setup`: name the file, give
+  one `setup-config` command for a first write or the exact content for an
+  existing or global file, wait for the user, then run `config_validate` on
+  the file and read it back before saying the setup is done. No retry through
+  a shell redirection, no other session, no summary before the read-back.
+- Re-running setup on a configured project changes only what the user changes
+  (CR-450, #280). The default flow starts from an existing `v: 4`
+  `.craft-config.yml`: it validates and reads it back, asks one question about
+  what changes, replaces only the lines of the changed keys, and keeps
+  `rules:` and every other key. A file without `v: 4` goes to the migration.
+  The answers map to flags as written (`guided: true` to `--guidance explain`,
+  `strictness: moderate` to `--stage prototype`, absent, `strict` or
+  `relaxed` to `--stage production`). The Step A example shows
+  `"commit_count": 200`, the most commits the command reads.
+
+### Fixed
+- The healthcheck reads the Superpowers version from
+  `.claude-plugin/plugin.json`, then from a root `plugin.json`, and says
+  `version not readable at <path>` when neither holds one, instead of
+  `vunknown` (CR-449, #279). The row stays `ok`.
 
 ## [4.29.0] - 2026-12-11
 
