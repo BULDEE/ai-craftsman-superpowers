@@ -187,7 +187,7 @@
 {"complexity":3,"ignores":0,"instrument":3,"max_fn_lines":23,"path":"hooks/lib/lang_registry_read.py"},
 {"complexity":10,"ignores":0,"instrument":3,"max_fn_lines":24,"path":"hooks/lib/legacy_zone.py"},
 {"complexity":5,"ignores":0,"instrument":3,"max_fn_lines":20,"path":"hooks/lib/literal_blanker.py","reason":"CR-411: the engine's one literal blanker, marked when the repaired gate first judged it (#218)"},
-{"complexity":5,"ignores":0,"instrument":3,"max_fn_lines":15,"path":"hooks/lib/mechanisms_report.py"},
+{"complexity":5,"ignores":0,"instrument":3,"max_fn_lines":14,"path":"hooks/lib/mechanisms_report.py"},
 {"complexity":8,"ignores":1,"instrument":3,"max_fn_lines":30,"path":"hooks/lib/metrics-db.sh","reason":"CR-173: semantic runs carry their exact file_path and the fix witness is read by exact path, never by the directory bucket"},
 {"complexity":9,"ignores":0,"instrument":3,"max_fn_lines":18,"path":"hooks/lib/metrics-query.py"},
 {"complexity":7,"ignores":0,"instrument":3,"max_fn_lines":24,"path":"hooks/lib/pack-loader.sh","reason":"CR-257: sources secret-patterns.sh, the one list of credential shapes every pack reads"},

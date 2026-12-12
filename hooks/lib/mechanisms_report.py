@@ -29,23 +29,22 @@ import sys
 SCRIPT_STEM = re.compile(r'/hooks/([A-Za-z0-9_-]+)\.sh')
 
 
-def declared_handlers(root: Path) -> list[tuple[str, str]]:
-    """(event, script stem) once each, in the order hooks.json declares them."""
+def declared_handlers(root: Path) -> dict[tuple[str, str], Path]:
+    """(event, script stem) -> the script its command names, once each, in the order hooks.json declares them."""
     declared = json.loads((root / 'hooks' / 'hooks.json').read_text())
     pairs = [(event, str(hook.get('command', '')))
              for event, groups in declared.get('hooks', {}).items()
              for group in groups for hook in group.get('hooks', [])]
-    handlers: list[tuple[str, str]] = []
+    handlers: dict[tuple[str, str], Path] = {}
     for event, command in pairs:
         found = SCRIPT_STEM.search(command)
-        if found and (event, found.group(1)) not in handlers:
-            handlers.append((event, found.group(1)))
+        if found:
+            handlers.setdefault((event, found.group(1)), root / found.group(0).lstrip('/'))
     return handlers
 
 
-def agent_hook_gated(root: Path, stem: str) -> bool:
+def agent_hook_gated(script: Path) -> bool:
     """The handler's script runs only when the agent hooks are on."""
-    script = root / 'hooks' / (stem + '.sh')
     return script.is_file() and 'config_agent_hooks_enabled' in script.read_text()
 
 
@@ -122,8 +121,8 @@ def queue_row(conn: sqlite3.Connection, window: str) -> tuple:
 
 def mechanism_rows(conn: sqlite3.Connection, root: Path, window: str, agent_hooks_off: bool) -> list[tuple]:
     figures = handler_figures(conn, window)
-    rows = [handler_row(stem + '@' + event, figures.get((event, stem)), agent_hooks_off and agent_hook_gated(root, stem))
-            for event, stem in declared_handlers(root)]
+    rows = [handler_row(stem + '@' + event, figures.get((event, stem)), agent_hooks_off and agent_hook_gated(script))
+            for (event, stem), script in declared_handlers(root).items()]
     skills = session_uses(conn, window, 'skills_used')
     rows += [use_row('craftsman:' + name, 'skill', skills.get('craftsman:' + name, (0, ''))) for name in declared_skills(root)]
     agents = session_uses(conn, window, 'agents_spawned')
