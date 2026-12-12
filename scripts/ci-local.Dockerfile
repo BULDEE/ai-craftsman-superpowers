@@ -20,3 +20,10 @@ RUN apt-get update \
 
 # Ubuntu 24.04 marks its Python as externally managed (PEP 668).
 RUN python3 -m pip install --no-cache-dir --break-system-packages 'PyYAML==6.0.3' 'ruff==0.16.4'
+
+# The removed GitHub leg ran as an unprivileged user. Under root, a test that
+# expects a permission denial fails (tests/core/test-tmpdir-leftovers.sh, an
+# unwritable cache), and scripts/ci-local.sh refuses uid 0.
+RUN useradd --create-home craftsman
+USER craftsman
+WORKDIR /home/craftsman

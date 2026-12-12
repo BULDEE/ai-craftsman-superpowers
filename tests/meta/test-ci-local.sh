@@ -34,6 +34,7 @@ _stand_in_docker() { # appends its argv, its stdin for build -, and CI_LOCAL_COM
 printf 'CALL docker %s\n' "$*" >> "$CALL_LOG"
 printf 'ENV CI_LOCAL_COMMIT=%s\n' "${CI_LOCAL_COMMIT-unset}" >> "$CALL_LOG"
 [[ "$1" == build && "${!#}" == - ]] && cat > "$CODES/build-stdin"
+[[ "$1" == run ]] && printf '%s' "${!#}" > "$CODES/run-script"
 for arg in "$@"; do
     [[ "$arg" == *:/bundle:ro ]] && printf 'MOUNT %s\n' "${arg%%:*}" >> "$CALL_LOG"
 done
@@ -121,6 +122,22 @@ _verdict "the bundle directory is mounted read-only and removed on exit" $? "mou
 grep -qx 'ci-local: host ubuntu green' <<< "$OUT"
 _verdict "a green run names each leg it ran" $? "$(_detail)"
 
+_container_script() { # <uid>: CODE and OUT of the ubuntu run script under a stand-in id
+    local fake="$WORK/as-uid-$1"
+    mkdir -p "$fake"
+    printf '#!/usr/bin/env bash\necho %s\n' "$1" > "$fake/id"
+    printf '#!/usr/bin/env bash\necho "git $*" >> "%s"\nexit 1\n' "$fake/git.log" > "$fake/git"
+    chmod +x "$fake/id" "$fake/git"
+    CODE=0
+    OUT=$( cd "$WORK" && PATH="$fake:$PATH" HOME="$fake" bash -c "$(cat "$CODES/run-script")" 2>&1 ) || CODE=$?
+}
+_container_script 0
+[[ $CODE -ne 0 && "$OUT" == *root* && ! -e "$WORK/as-uid-0/git.log" ]]
+_verdict "the suite refuses to run as root in the container, before it clones" $? "$(_detail)"
+_container_script 1000
+grep -q '^git clone' "$WORK/as-uid-1000/git.log" 2>/dev/null
+_verdict "an unprivileged user gets past the root check to the clone" $? "$(_detail)"
+
 _codes 0 0 1
 _ci_local --ubuntu
 [[ $CODE -eq 1 ]] && grep -qx 'ci-local: ubuntu leg failed (exit 1)' <<< "$OUT"
@@ -183,6 +200,16 @@ DOCKERFILE="$ROOT_DIR/scripts/ci-local.Dockerfile"
 head -n 40 "$DOCKERFILE" 2>/dev/null | grep -qE '^FROM ubuntu:24\.04@sha256:[0-9a-f]{64}$' \
     && grep -q 'PyYAML==6.0.3' "$DOCKERFILE" && grep -q 'ruff==0.16.4' "$DOCKERFILE"
 _verdict "the container starts from ubuntu:24.04 pinned by digest, PyYAML and ruff pinned" $? "$DOCKERFILE"
+last_user=$(sed -n 's/^USER[[:space:]]\{1,\}\([^[:space:]]*\).*/\1/p' "$DOCKERFILE" | tail -1)
+[[ -n "$last_user" && "$last_user" != root && "${last_user%%:*}" != 0 ]]
+_verdict "the suite image ends on an unprivileged USER, as the removed GitHub leg ran" $? "last USER: '$last_user'"
+
+# The hermes leg builds from the working tree, so the root .dockerignore is
+# what keeps untracked trees out of its image (CR-460).
+for ignored in .craftsman-factory '.audit-*'; do
+    grep -qxF "$ignored" "$ROOT_DIR/.dockerignore"
+    _verdict ".dockerignore keeps $ignored out of the hermes build context" $? "$ROOT_DIR/.dockerignore"
+done
 
 echo ""
 echo "=== A missing tool reads as not run, never as a pass ==="
