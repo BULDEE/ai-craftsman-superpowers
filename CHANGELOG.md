@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- `sentry_org` in the global `~/.claude/.craft-config.yml` now turns on the
+  Sentry context hook, as the `sentry_org` plugin option does (CR-453, #288).
+  The hook read the plugin option alone, so the global key had no effect, and
+  a host without plugin options had no way to set it. The plugin option comes
+  first, then the global file. A `sentry_org` line in a project
+  `.craft-config.yml` still has no effect: a repository may not decide that
+  the machine sends the names of its files to an external service. Setup no
+  longer keeps `sentry_org` when it migrates a project file, and tells the
+  user to move it to the global file.
+
 ## [4.30.0] - 2026-12-12
 
 ### Added
