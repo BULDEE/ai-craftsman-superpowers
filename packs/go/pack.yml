@@ -121,6 +121,7 @@ rules:
       group: Go
       text: "errcheck reports an unchecked error"
       default_severity: warn
+      no_outcome: true
       decision: "advisory, like the GO006 it supersedes - installing a tool must not make the gate stricter than the regex it replaces"
     - id: WARN-GO001
       group: Advisory

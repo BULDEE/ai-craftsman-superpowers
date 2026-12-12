@@ -219,6 +219,32 @@ else
     log_fail "JSON violation missing fields" "${output:0:200}"
 fi
 
+# The scan's own denominator per language (CR-438): the practices measure
+# divides by it, so it has to be the walk's count, not a second walk.
+result=$(run_ci --format json "$FIXTURES_DIR/invalid-no-strict.php" "$FIXTURES_DIR/valid-entity.php")
+output="${result#*|}"
+if echo "$output" | python3 -c "
+import json, sys
+s = json.load(sys.stdin)['summary']
+assert s['files_by_language'] == {'php': s['files_scanned']}, s
+assert s['files_scanned'] == 2, s
+" 2>/dev/null; then
+    log_pass "JSON summary.files_by_language counts the scanned files per language"
+else
+    log_fail "JSON summary.files_by_language should equal files_scanned for one language" "${output:0:300}"
+fi
+
+if echo "$output" | python3 -c "
+import json, sys
+d = json.load(sys.stdin)
+assert len(d['violations']) > 0
+assert all(v.get('language') == 'php' for v in d['violations']), d['violations']
+" 2>/dev/null; then
+    log_pass "JSON violation carries the language of its file"
+else
+    log_fail "JSON violation should carry language" "${output:0:300}"
+fi
+
 # JSON violations count matches exit code 2
 result=$(run_ci --format json "$FIXTURES_DIR/invalid-no-strict.php")
 exit_code="${result%%|*}"

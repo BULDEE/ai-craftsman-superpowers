@@ -188,9 +188,15 @@ if [[ "${1:-}" == "baseline" ]]; then
     BASELINE_PATHS=()
     BASELINE_REMARK=false
     BASELINE_REASON=""
+    BASELINE_KEEP_REPORT=""
     while [[ $# -gt 0 ]]; do
         case "$1" in
             --re-baseline) BASELINE_REMARK=true; shift ;;
+            # Where to keep the scan's JSON report: setup measures the
+            # practices from it rather than scanning a second time (CR-438).
+            --report)
+                [[ $# -ge 2 ]] || { echo "craftsman-ci: --report needs a file." >&2; exit 2; }
+                BASELINE_KEEP_REPORT="$2"; shift 2 ;;
             --reason) BASELINE_REASON="${2:-}"; shift 2 ;;
             *) BASELINE_PATHS+=("$1"); shift ;;
         esac
@@ -250,6 +256,12 @@ if [[ "${1:-}" == "baseline" ]]; then
 
     if [[ ! -s "$BASELINE_REPORT" ]]; then
         echo "craftsman-ci: the scan produced no report, refusing to write an empty baseline" >&2
+        exit 1
+    fi
+    # Kept before the mark is taken, so a report that cannot be kept leaves
+    # the repository as it was.
+    if [[ -n "$BASELINE_KEEP_REPORT" ]] && ! cp "$BASELINE_REPORT" "$BASELINE_KEEP_REPORT"; then
+        echo "craftsman-ci: could not keep the report at $BASELINE_KEEP_REPORT, no baseline was written" >&2
         exit 1
     fi
 
@@ -376,7 +388,7 @@ Usage:
   craftsman-ci [--format json|text] [--config FILE] [--changed-only [--base REF]] [paths...]
   craftsman-ci ci [--provider github|gitlab|bitbucket|jenkins|generic] [--config FILE] [--changed-only [--base REF]] [paths...]
   craftsman-ci init [--provider github|gitlab|bitbucket|jenkins]
-  craftsman-ci baseline [paths...]
+  craftsman-ci baseline [--report FILE] [paths...]
   craftsman-ci export [--target agents-md|cursor|copilot|all]
   craftsman-ci install-hooks [--force]
 
@@ -564,6 +576,14 @@ W_RULES=()
 W_MESSAGES=()
 W_SEVERITIES=()
 
+# The language each finding's file resolved to, parallel to the arrays above,
+# and the language of every scanned file: the practices measure (CR-438)
+# divides by the scan's own count, never by a second walk that would drift.
+V_LANGUAGES=()
+W_LANGUAGES=()
+SCANNED_LANGUAGES=()
+_CI_CURRENT_LANGUAGE=""
+
 FILES_SCANNED=0
 FILES_DISCOVERED=0
 FIND_PREDICATE=()
@@ -619,8 +639,10 @@ _ci_held_by_baseline() { # <file> <rule> <severity>
 _ci_record_finding() { # <severity> <file> <line> <rule> <message>
     if [[ "$1" == "block" ]]; then
         V_FILES+=("$2"); V_LINES+=("$3"); V_RULES+=("$4"); V_MESSAGES+=("$5"); V_SEVERITIES+=("error")
+        V_LANGUAGES+=("$_CI_CURRENT_LANGUAGE")
     else
         W_FILES+=("$2"); W_LINES+=("$3"); W_RULES+=("$4"); W_MESSAGES+=("$5"); W_SEVERITIES+=("warning")
+        W_LANGUAGES+=("$_CI_CURRENT_LANGUAGE")
     fi
 }
 
@@ -810,6 +832,8 @@ _ci_reset_per_file() {
     return 0
 }
 
+# Every finding of a file is recorded before scan_file returns, the flushed
+# precedence ones included, so _CI_CURRENT_LANGUAGE is that file's language.
 scan_file() {
     local file="$1" language=""
     language=$(lang_for_file "$file")
@@ -817,6 +841,7 @@ scan_file() {
 
     # Set globals for pack validator compatibility
     _CI_CURRENT_FILE="$file"
+    _CI_CURRENT_LANGUAGE="$language"
     FILE_PATH="$file"
     FILE_PATTERN="$file"
 
@@ -837,6 +862,7 @@ scan_file() {
     precedence_flush
 
     FILES_SCANNED=$((FILES_SCANNED + 1))
+    SCANNED_LANGUAGES+=("$language")
 }
 
 # Build find's -name predicate from the loaded packs' declared extensions.
@@ -1256,12 +1282,13 @@ _json_escape() {
 
 # One entry of the violations array, led by a comma after the first.
 _JSON_FIRST=true
-_json_entry() { # <rule> <file> <line> <message> <severity>
-    local file msg
+_json_entry() { # <rule> <file> <line> <message> <severity> <language>
+    local file msg language
     file=$(_json_escape "$2")
     msg=$(_json_escape "$4")
+    language=$(_json_escape "$6")
     [[ "$_JSON_FIRST" != "true" ]] && printf ','
-    printf '\n    {"rule":"%s","file":"%s","line":%s,"message":"%s","severity":"%s"}' "$1" "$file" "$3" "$msg" "$5"
+    printf '\n    {"rule":"%s","file":"%s","line":%s,"message":"%s","severity":"%s","language":"%s"}' "$1" "$file" "$3" "$msg" "$5" "$language"
     _JSON_FIRST=false
 }
 
@@ -1269,10 +1296,10 @@ _json_entries() {
     local i
     _JSON_FIRST=true
     for i in "${!V_FILES[@]}"; do
-        _json_entry "${V_RULES[$i]}" "${V_FILES[$i]}" "${V_LINES[$i]}" "${V_MESSAGES[$i]}" "critical"
+        _json_entry "${V_RULES[$i]}" "${V_FILES[$i]}" "${V_LINES[$i]}" "${V_MESSAGES[$i]}" "critical" "${V_LANGUAGES[$i]}"
     done
     for i in "${!W_FILES[@]}"; do
-        _json_entry "${W_RULES[$i]}" "${W_FILES[$i]}" "${W_LINES[$i]}" "${W_MESSAGES[$i]}" "warning"
+        _json_entry "${W_RULES[$i]}" "${W_FILES[$i]}" "${W_LINES[$i]}" "${W_MESSAGES[$i]}" "warning" "${W_LANGUAGES[$i]}"
     done
 }
 
@@ -1286,10 +1313,25 @@ _json_scope() {
 EOF
 }
 
+# {"<language>": <files scanned>, ...}. Bash 3.2 has no associative array,
+# so the scanned languages are counted at render time.
+_json_files_by_language() {
+    local count language first=true
+    printf '{'
+    while read -r count language; do
+        [[ -z "$language" ]] && continue
+        [[ "$first" == true ]] || printf ', '
+        printf '"%s": %s' "$(_json_escape "$language")" "$count"
+        first=false
+    done < <(printf '%s\n' "${SCANNED_LANGUAGES[@]+"${SCANNED_LANGUAGES[@]}"}" | sort | uniq -c)
+    printf '}'
+}
+
 _json_summary() { # <violations> <warnings>
     cat <<EOF
   "summary": {
     "files_scanned": ${FILES_SCANNED},
+    "files_by_language": $(_json_files_by_language),
     "violations": ${1},
     "warnings": ${2},
     "debt": {"markers": ${DEBT_MARKERS}, "no_trigger": ${DEBT_NO_TRIGGER}, "overdue": ${DEBT_OVERDUE}}
