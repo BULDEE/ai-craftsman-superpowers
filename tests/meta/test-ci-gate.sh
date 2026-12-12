@@ -118,11 +118,11 @@ else
     log_fail "generic check goes red on a hand-written result list" "fixture passed"
 fi
 
-# --- The suite runs on the release tag, and the release waits for it ---------
+# --- The light gates run on the release tag, and the release waits for them ---
 # A run on every push to main and every pull request spent the whole CI
-# allowance (about thirty minutes a run, macOS billed ten times Linux). The
-# suite is called by release.yml, whose publishing job needs it: a release
-# never goes out unjudged, and nothing else starts the suite on its own.
+# allowance. The light gates are called by release.yml, whose publishing job
+# needs them: a release never goes out without them, and nothing else starts
+# them on its own. The full suite left GitHub (CR-460), see below.
 
 trigger_facts() { # <ci.yml> <release.yml>: prints "<ci events> <release gate>"
     python3 - "$1" "$2" <<'PY'
@@ -139,14 +139,14 @@ PY
 check_triggers() { # <label> <facts>
     local events="${2% *}" gate="${2#* }"
     if [[ "$events" == "workflow_call,workflow_dispatch" ]]; then
-        log_pass "$1: the suite starts from a release or by hand, never on a push"
+        log_pass "$1: the light gates start from a release or by hand, never on a push"
     else
-        log_fail "$1: the suite starts from a release or by hand, never on a push" "events: $events"
+        log_fail "$1: the light gates start from a release or by hand, never on a push" "events: $events"
     fi
     if [[ "$gate" == "gated" ]]; then
-        log_pass "$1: publishing needs the suite"
+        log_pass "$1: publishing needs the light gates"
     else
-        log_fail "$1: publishing needs the suite" "release.yml publishes without it"
+        log_fail "$1: publishing needs the light gates" "release.yml publishes without them"
     fi
 }
 
@@ -178,9 +178,6 @@ RELEASE_ONLY=(
     "validate-skills/Validate SKILL.md files|frontmatter, description, name and model of every skill"
     "validate-knowledge-base/Check knowledge base structure|core knowledge files, anti-patterns and pack canonical examples exist"
     "check-agents/Check agent files|frontmatter, name and tools field of every agent"
-    "hermes-adapter-image/Detect adapter changes|not a check: decides whether the image is built"
-    "hermes-adapter-image/Build craftsman layer on the pinned Hermes image|needs Docker and the pinned multi-gigabyte Hermes image"
-    "hermes-adapter-image/Smoke the pre_verify gate inside the image|needs the image the step before builds"
 )
 
 # A step is not a blocking inline check when it belongs to the summary, has
@@ -300,6 +297,71 @@ if [[ -z "$UNREASONED" ]]; then
     log_pass "every release-only entry carries a reason"
 else
     log_fail "every release-only entry carries a reason" "no reason: $UNREASONED"
+fi
+
+# --- The full suite and macOS runners stay off GitHub (CR-460) ----------------
+# The suite took 26 minutes on Ubuntu and 38 on macOS for every release, about
+# all the Actions minutes this repository spent. It runs on the maintainer's
+# machine through scripts/ci-local.sh. A workflow that runs tests/run-tests.sh
+# or names a macos- runner brings the bill back, so it fails here. Comment
+# lines and trailing comments do not count.
+
+heavy_runs() { # <workflow>...: one "<file>:<line>: <offence>" per heavy line
+    python3 - "$@" <<'PY'
+import re, sys
+SUITE = re.compile(r"(?:^|run:|[;&|(]|\bbash(?:\s+-\S+)*|\bsh|\bexec)\s*(?:\./)?tests/run-tests\.sh")
+MACOS = re.compile(r"\bmacos-")
+for path in sys.argv[1:]:
+    for number, raw in enumerate(open(path), 1):
+        code = re.split(r"(?:^|\s)#", raw.strip(), maxsplit=1)[0]
+        if SUITE.search(code):
+            print(f"{path}:{number}: runs tests/run-tests.sh")
+        if MACOS.search(code):
+            print(f"{path}:{number}: names a macos- runner")
+PY
+}
+
+cat > "$WORK/heavy.yml" <<'YAML'
+jobs:
+  run-tests:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - name: Run test suite
+        run: |
+          chmod +x tests/run-tests.sh
+          ./tests/run-tests.sh
+YAML
+HEAVY=$(heavy_runs "$WORK/heavy.yml")
+if [[ "$HEAVY" == "$WORK/heavy.yml:6: names a macos- runner"$'\n'"$WORK/heavy.yml:11: runs tests/run-tests.sh" ]]; then
+    log_pass "the guard goes red on the removed run-tests job, and names each line"
+else
+    log_fail "the guard goes red on the removed run-tests job, and names each line" "got: $(tr '\n' ',' <<< "$HEAVY")"
+fi
+
+cat > "$WORK/commented.yml" <<'YAML'
+# The suite (bash tests/run-tests.sh) left the macos-latest runner.
+jobs:
+  gates:
+    runs-on: ubuntu-24.04 # not macos-latest
+    steps:
+      # ./tests/run-tests.sh runs locally now
+      - run: bash scripts/ci-gates.sh exec-bits
+YAML
+COMMENTED=$(heavy_runs "$WORK/commented.yml")
+if [[ -z "$COMMENTED" ]]; then
+    log_pass "the guard ignores tests/run-tests.sh and macos- in comment lines"
+else
+    log_fail "the guard ignores tests/run-tests.sh and macos- in comment lines" "got: $(tr '\n' ',' <<< "$COMMENTED")"
+fi
+
+HEAVY_REPO=$(heavy_runs "$ROOT_DIR"/.github/workflows/*.yml)
+if [[ -z "$HEAVY_REPO" ]]; then
+    log_pass "no workflow runs tests/run-tests.sh or names a macos- runner"
+else
+    log_fail "no workflow runs tests/run-tests.sh or names a macos- runner" "$(tr '\n' ',' <<< "${HEAVY_REPO//$ROOT_DIR\//}")"
 fi
 
 test_summary
