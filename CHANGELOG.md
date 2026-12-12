@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- The model may now start `/craftsman:design`, `/craftsman:refactor` and
+  `/craftsman:spec` by itself, each on one narrow trigger written in its
+  description (CR-437, #265, ADR-0034): a design decision with two or more
+  designs on the table (a domain type, or a design pattern weighed against
+  "no pattern"), a named smell refactored with tests before and after, and
+  tests first when the user asks for them. `plan`, `workflow`, `legacy`, `git`
+  and the diagnostics stay user-typed. `design` loses its `paths:` key and
+  decides a pattern inside its four phases. With Superpowers present, the
+  SessionStart line reads "SYNERGY: Superpowers runs the process. Craftsman
+  gates every write, its skills above still start on their triggers. Run
+  /craftsman:challenge after." The skill listing the plugin loads into every
+  session measures 1,843 characters, up from 1,122, and
+  `tests/core/test-skill-listing-cost.sh` fails above 2,000.
+- Every `SKILL.md` frontmatter must parse as YAML (CR-437, #265). The three new
+  descriptions hold ": " and are now double-quoted, and the Hermes export
+  writes every description as a double-quoted string, decoded from a quoted
+  source, so its "When to Use" section still shows the plain text.
+  `tests/core/test-skill-frontmatter-yaml.sh` refuses an unquoted value
+  holding ": " or " #" on every machine, and parses each frontmatter of
+  `skills/` and `adapters/hermes/skills/` with PyYAML where it is installed
+  (required on the release run's ubuntu leg).
+
 ## [4.29.0] - 2026-12-11
 
 ### Added

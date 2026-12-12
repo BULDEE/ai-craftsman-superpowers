@@ -217,9 +217,9 @@ surface is qualified yet, so it has no badge.
 
 ## Commands
 
-Fifteen commands start only when you type them. Seven (`challenge`, `debug`,
-`test`, `team`, `rag`, `mlops`, `agent-design`) may be started by the model
-when the context matches. Every command has a worked example with its expected
+Twelve commands start only when you type them. Ten (`challenge`, `debug`,
+`design`, `refactor`, `spec`, `test`, `team`, `rag`, `mlops`, `agent-design`)
+may be started by the model when the context matches. Every command has a worked example with its expected
 output: [COMMANDS-QUICK-REF.md](COMMANDS-QUICK-REF.md).
 
 ## Any language, any framework

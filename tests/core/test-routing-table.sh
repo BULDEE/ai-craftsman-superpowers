@@ -62,9 +62,8 @@ fi
 
 # Test: the table says which of its commands the model can call (#48).
 #
-# Fifteen of the twenty-two skills are locked with disable-model-invocation,
-# and a flat list of commands "to suggest" read as a dispatch table for the
-# model. Two tables now, partitioned from the frontmatter itself: every route
+# A skill locked with disable-model-invocation is one the model cannot call,
+# and a flat list of commands "to suggest" read as a dispatch table for it. Two tables now, partitioned from the frontmatter itself: every route
 # is checked against the SKILL.md it names, so a skill that changes policy
 # cannot end up in the wrong table.
 skill_locked() {
@@ -110,11 +109,24 @@ if [[ -n "$TYPED_NAMES" && -z "${MISPLACED// /}" ]]; then
 else
     log_fail "no model-invocable skill is hidden in the user-typed line" "invocable but listed:${MISPLACED}"
 fi
-if echo "$INVOCABLE_SECTION" | grep -q "/craftsman:debug" && printf '%s\n' "$TYPED_NAMES" | grep -qx "refactor"; then
-    log_pass "debug is invocable and refactor is user-typed, as their frontmatter says"
+if echo "$INVOCABLE_SECTION" | grep -q "/craftsman:debug" && printf '%s\n' "$TYPED_NAMES" | grep -qx "legacy"; then
+    log_pass "debug is invocable and legacy is user-typed, as their frontmatter says"
 else
-    log_fail "debug is invocable and refactor is user-typed, as their frontmatter says"
+    log_fail "debug is invocable and legacy is user-typed, as their frontmatter says"
 fi
+# CR-437: design, spec and refactor start on narrow triggers (ADR-0034).
+for route in \
+    "Design decision with alternatives: domain type or design pattern → /craftsman:design" \
+    "Tests first for a stated behaviour, TDD asked → /craftsman:spec (TDD)" \
+    "Refactor a named smell, behaviour unchanged → /craftsman:refactor"; do
+    name=$(printf '%s' "${route##*/craftsman:}" | cut -d' ' -f1)
+    if printf '%s\n' "$INVOCABLE_SECTION" | grep -qxF -- "- ${route}" \
+        && ! printf '%s\n' "$TYPED_NAMES" | grep -qx "$name"; then
+        log_pass "${name} is invoked on its narrow trigger, not suggested"
+    else
+        log_fail "${name} is invoked on its narrow trigger, not suggested" "typed: $(printf '%s' "$TYPED_LINE" | cut -c1-200)"
+    fi
+done
 AFTER_TYPED="$(echo "$output" | awk '/^Suggest to the user/{f=1;next} f && /^- /')"
 if [[ ${#TYPED_LINE} -le 350 && -z "$AFTER_TYPED" && -z "$(printf '%s\n' "$TYPED_NAMES" | sort | uniq -d)" ]]; then
     log_pass "the user-typed commands are one line, each command once (${#TYPED_LINE} chars)"
@@ -128,15 +140,19 @@ else
 fi
 SP_HOME=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-sp.XXXXXX"); mkdir -p "$SP_HOME/with/.claude/plugins/superpowers" "$SP_HOME/without"
 SYNERGY=$(HOME="$SP_HOME/with" routing_table | grep '^SYNERGY')
-if [[ "$(printf '%s\n' "$SYNERGY" | wc -l | tr -d ' ')" == "1" && ${#SYNERGY} -le 150 && "$SYNERGY" == *"/craftsman:challenge"* \
+SYNERGY_TEXT="SYNERGY: Superpowers runs the process. Craftsman gates every write, its skills above still start on their triggers. Run /craftsman:challenge after."
+if [[ "$(printf '%s\n' "$SYNERGY" | wc -l | tr -d ' ')" == "1" && ${#SYNERGY} -le 150 && "$SYNERGY" == "$SYNERGY_TEXT" \
+    && "$SYNERGY" != *"runs the workflow"* \
     && -z "$(HOME="$SP_HOME/without" routing_table | grep '^SYNERGY')" ]]; then
     log_pass "synergy is one line under 150 chars, and absent without Superpowers (${#SYNERGY} chars)"
 else
     log_fail "synergy line" "${#SYNERGY} chars: ${SYNERGY}"
 fi
 MENU=$(HOME="$SP_HOME/without" routing_table)
-if [[ ${#MENU} -le 900 ]]; then
-    log_pass "the menu fits in 900 chars (${#MENU}, was 1,605)"
+# 900 before CR-437 moved three routes into the invocable table, where each
+# keeps its trigger line: 978 measured after, so the ceiling is 1,000.
+if [[ ${#MENU} -le 1000 ]]; then
+    log_pass "the menu fits in 1,000 chars (${#MENU}, was 1,605)"
 else
     log_fail "menu size" "${#MENU} chars"
 fi
@@ -162,7 +178,7 @@ else
     log_fail "every command the table routes to is a shipped skill" "unknown: $ROUTED_UNKNOWN"
 fi
 GROK_TYPED="$(printf '%s\n' "$GROK_OUT" | grep '^Suggest to the user, who types it')"
-if [[ "$GROK_TYPED" == *"/refactor"* && "$GROK_TYPED" != *"/craftsman:refactor"* && "$GROK_TYPED" == *"/craftsman:plan"* ]]; then
+if [[ "$GROK_TYPED" == *"/legacy"* && "$GROK_TYPED" != *"/craftsman:legacy"* && "$GROK_TYPED" == *"/craftsman:plan"* ]]; then
     log_pass "on Grok, the user-typed line shows /name, plan stays qualified"
 else
     log_fail "Grok user-typed line" "${GROK_TYPED}"

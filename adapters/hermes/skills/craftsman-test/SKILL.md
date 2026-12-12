@@ -1,6 +1,6 @@
 ---
 name: craftsman-test
-description: Pragmatic testing following Fowler/Martin principles. Use when writing or reviewing tests, deciding what to test, or improving test coverage strategically.
+description: "Pragmatic testing following Fowler/Martin principles. Use when writing or reviewing tests, deciding what to test, or improving test coverage strategically."
 version: 1.0.0
 platforms: [macos, linux]
 metadata:

@@ -640,11 +640,11 @@ hc_check_lsp() {
     fi
 }
 
-# How many skills a model can actually start (#48). Fifteen of twenty-two are
-# locked with `disable-model-invocation: true` and start only when the user
-# types them; a healthcheck that counted "22 skills" hid that the model can
-# reach seven. Read from the frontmatter, the same authority the routing table
-# reads, so the two numbers cannot disagree.
+# How many skills a model can actually start (#48). A skill locked with
+# `disable-model-invocation: true` starts only when the user types it, and a
+# healthcheck that counted every skill hid how few the model could reach. Read
+# from the frontmatter, the same authority the routing table reads, so the two
+# numbers cannot disagree.
 hc_check_skills() {
     local skill locked=0 skills=()
     plugin_dirs_resolve

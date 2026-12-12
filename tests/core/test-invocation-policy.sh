@@ -223,6 +223,45 @@ else
 fi
 
 echo ""
+echo "=== design, refactor and spec start on their narrow triggers (ADR-0034) ==="
+
+for craft in design refactor spec; do
+    craft_fm="$(frontmatter "$(skill_file "craftsman:$craft")")"
+    if skill_is_locked "craftsman:$craft"; then
+        log_fail "craftsman:$craft is locked" "ADR-0034 lets the model start it on its trigger"
+    else
+        log_pass "craftsman:$craft is model-invocable"
+    fi
+    # A fork carries neither the conversation nor the user's attachments (ADR-0028).
+    if printf '%s\n' "$craft_fm" | grep -qE '^(disable-model-invocation|context|agent):'; then
+        log_fail "craftsman:$craft declares a lock, a context or an agent" \
+            "$(printf '%s\n' "$craft_fm" | grep -E '^(disable-model-invocation|context|agent):' | tr '\n' ' ')"
+    else
+        log_pass "craftsman:$craft runs in the main session, no lock key"
+    fi
+done
+
+DESIGN_MD="$(skill_file craftsman:design)"
+if frontmatter "$DESIGN_MD" | grep -q '^paths:'; then
+    log_fail "design is confined by paths:" "a pattern decision is not limited to domain files"
+else
+    log_pass "design carries no paths: key"
+fi
+if grep -q '^\*\*Type:\*\*.*Pattern: <name>' "$DESIGN_MD" && grep -q 'knowledge/patterns.md' "$DESIGN_MD" \
+    && grep -qi 'no pattern' "$DESIGN_MD"; then
+    log_pass "design decides a pattern: Pattern: in Phase 3, knowledge/patterns.md, no pattern as an alternative"
+else
+    log_fail "design decides a pattern" "Phase 3 Pattern:, knowledge/patterns.md or the no-pattern alternative is missing"
+fi
+
+LEGACY_LINE="$(grep '/craftsman:legacy cover' "$(skill_file craftsman:refactor)")"
+if [[ -n "$LEGACY_LINE" && "$LEGACY_LINE" == *'**Hands off to:**'* && "$LEGACY_LINE" != *[Rr]oute\ to* ]]; then
+    log_pass "refactor hands off to /craftsman:legacy cover, never routes the model to it"
+else
+    log_fail "refactor Step 0 routes the model to a locked skill" "${LEGACY_LINE:-no line names /craftsman:legacy cover}"
+fi
+
+echo ""
 echo "=== native teams gate on the flag, never on a removed tool ==="
 
 # TeamCreate and TeamDelete were removed from Claude Code in v2.1.178. Claude

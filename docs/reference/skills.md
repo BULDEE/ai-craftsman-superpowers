@@ -316,14 +316,17 @@ reasoning and the four ways to override it.
 
 ### Who can start a skill
 
-Most skills carry `disable-model-invocation: true`: they start only when **you**
+A skill that carries `disable-model-invocation: true` starts only when **you**
 type the slash command as the first thing in a prompt. Written mid-sentence
-("then run /craftsman:design") it stays plain text, and Claude cannot start it
+("then run /craftsman:plan") it stays plain text, and Claude cannot start it
 on your behalf. That is deliberate for anything that commits you to a direction.
 
 Claude can start these itself, so it may offer and run them inside a longer
 piece of work: `challenge`, `test`, `debug`, `team`, `rag`, `mlops`,
-`agent-design`.
+`agent-design`, `design`, `refactor`, `spec`. The last three start on narrow
+triggers only: `design` when two or more designs are on the table, `refactor`
+when a smell or a refactoring is named for existing code, and `spec` when you
+ask for tests first ([ADR-0034](../adr/0034-craft-skills-model-invocable.md)).
 
 Everything else in the table below is yours to launch. `/craftsman:workflow`
 holds its two gates in place, and names a typed-only command rather than

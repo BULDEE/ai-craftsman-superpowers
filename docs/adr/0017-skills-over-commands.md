@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted - Supersedes [ADR-0007](0007-commands-over-skills.md)
+Accepted - Supersedes [ADR-0007](0007-commands-over-skills.md). Partially superseded by [ADR-0034](0034-craft-skills-model-invocable.md) for the "Deliberate workflow" row: `design`, `refactor` and `spec` leave it.
 
 ## Date
 
@@ -107,3 +107,11 @@ ship `commands/*.md` (`packs/ai-ml/commands/` does, for `rag`, `mlops` and
 load time; the routing table reads the pack file directly before that sync
 (`_route_skill_file`). The `context: fork` and `allowed-tools:` rows of the
 migration table describe no file in the tree today; ADR-0028 records why.
+
+## Amendment (2026-12-11): design, refactor and spec leave the "Deliberate workflow" row
+
+[ADR-0034](0034-craft-skills-model-invocable.md) lets the model start
+`design`, `refactor` and `spec`, each on one narrow trigger written in its
+description. They no longer carry `disable-model-invocation: true`. `plan`,
+`workflow`, `legacy` and `git` stay in the row, and the diagnostics row is
+unchanged.

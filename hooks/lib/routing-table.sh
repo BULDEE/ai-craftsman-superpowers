@@ -18,11 +18,11 @@ _register_core_routes() {
     echo "
 - Bug, error, crash, test failure, unexpected behavior → /craftsman:debug
 - 2+ independent tasks, multi-agent work, backend+frontend feature → /craftsman:team
-- New entity, value object, aggregate, domain modeling → /craftsman:design
-- Before coding a feature, new component → /craftsman:spec (TDD)
+- Design decision with alternatives: domain type or design pattern → /craftsman:design
+- Tests first for a stated behaviour, TDD asked → /craftsman:spec (TDD)
 - Multi-step feature, migration, large refactoring → /craftsman:plan
 - Code review, PR review, architecture audit → /craftsman:challenge
-- Improving existing code, tech debt, code smells → /craftsman:refactor
+- Refactor a named smell, behaviour unchanged → /craftsman:refactor
 - Inherit/tame legacy, untested code, characterization tests, strangler migration → /craftsman:legacy
 - Git commit, branch, merge, workflow → /craftsman:git
 - Check plugin health, diagnose issues → /craftsman:healthcheck
@@ -86,18 +86,17 @@ _detect_superpowers_synergy() {
         local review="/craftsman:challenge"
         [[ "${CRAFTSMAN_SESSION_HOST:-}" == "grok" ]] && review="/challenge"
         echo "
-SYNERGY: Superpowers detected. It runs the workflow, Craftsman gates every write. Run ${review} after implementation."
+SYNERGY: Superpowers runs the process. Craftsman gates every write, its skills above still start on their triggers. Run ${review} after."
     fi
 }
 
 # Which table a route belongs to (#48).
 #
 # A skill with `disable-model-invocation: true` starts only when the user types
-# `/craftsman:<name>` first in a prompt; the Skill tool refuses it. Fifteen of
-# the twenty-two skills are locked that way, and the table used to print all of
-# them as one flat list "to suggest", as though it were a dispatch table: a
-# model reading fifteen commands it cannot call either tries and fails or learns
-# to ignore the block. The frontmatter is the authority, read here rather than
+# `/craftsman:<name>` first in a prompt; the Skill tool refuses it. The table
+# used to print every route as one flat list "to suggest", as though it were a
+# dispatch table: a model reading commands it cannot call either tries and fails
+# or learns to ignore the block. The frontmatter is the authority, read here rather than
 # copied, so a skill that changes its policy moves table on its own. The model
 # invokes one table and only names the other to the user, so the locked
 # commands are one line, each command once (CR-353): thirteen trigger lines

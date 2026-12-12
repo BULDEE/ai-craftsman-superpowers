@@ -10,10 +10,20 @@ own directory. Deterministic: the same source gives the same bytes.
 """
 from __future__ import annotations
 
+import json
 import re
 import shutil
 import sys
 from pathlib import Path
+
+
+def decoded_scalar(value: str) -> str:
+    """The text of a one-line YAML scalar, escapes decoded: double-quoted, single-quoted or plain."""
+    if len(value) > 1 and value[0] == value[-1] == '"':
+        return json.loads(value)
+    if len(value) > 1 and value[0] == value[-1] == "'":
+        return value[1:-1].replace("''", "'")
+    return value
 
 
 def split_skill(text: str) -> tuple[str, str, str]:
@@ -21,7 +31,7 @@ def split_skill(text: str) -> tuple[str, str, str]:
     match = re.match(r"^---\n(.*?)\n---\n(.*)$", text, re.S)
     front, body = match.group(1), match.group(2)
     description = re.search(r"^description:\s*(.+)$", front, re.M).group(1).strip()
-    return front, body, description
+    return front, body, decoded_scalar(description)
 
 
 def references_in(body: str) -> tuple[list, list]:
@@ -74,7 +84,7 @@ def header_for(name: str, description: str) -> str:
     return (
         "---\n"
         f"name: craftsman-{name}\n"
-        f"description: {description}\n"
+        f"description: {json.dumps(description)}\n"
         "version: 1.0.0\n"
         "platforms: [macos, linux]\n"
         "metadata:\n"

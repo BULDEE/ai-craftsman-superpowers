@@ -1,7 +1,7 @@
 ---
 name: refactor
 model: opus
-description: Systematic refactoring with behavior preservation. Use when improving existing code structure, reducing technical debt, or when code smells are detected.
+description: "Refactor a named code smell with behaviour unchanged: tests run green before, and again after each step. Use when a smell or a refactoring (extract method, value object, move method) is named for existing code. Not for new features."
 paths:
   - "**/*.php"
   - "**/*.ts"
@@ -11,7 +11,6 @@ paths:
   - "**/*.go"
   - "**/*.rs"
 effort: high
-disable-model-invocation: true
 ---
 
 # /craftsman:refactor - Systematic Refactoring
@@ -77,7 +76,9 @@ You are a **Senior Engineer** obsessed with clean code. You refactor methodicall
 
 1. Run the test suite for the target code.
 2. **Tests green** -> proceed to Step 1.
-3. **Tests red, absent, or too slow to trust** -> do NOT refactor blind. Route to `/craftsman:legacy cover` to build a characterization / golden-master net around the current behavior, then resume here. See `knowledge/legacy/characterization-testing.md`.
+3. **Tests red, absent, or too slow to trust** -> do NOT refactor blind. Stop here.
+
+**Hands off to:** `/craftsman:legacy cover`, which builds a characterization / golden-master net around the current behavior. The user types it, the Skill tool refuses it. Print the command for the user, then resume here once the net is green. See `knowledge/legacy/characterization-testing.md`.
 
 Refactoring untested code without a net is not refactoring; it is gambling. This gate is non-negotiable and is the behavioral link between `/refactor` and the `/legacy` command.
 

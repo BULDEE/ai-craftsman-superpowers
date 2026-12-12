@@ -1,6 +1,6 @@
 ---
 name: craftsman-refactor
-description: Systematic refactoring with behavior preservation. Use when improving existing code structure, reducing technical debt, or when code smells are detected.
+description: "Refactor a named code smell with behaviour unchanged: tests run green before, and again after each step. Use when a smell or a refactoring (extract method, value object, move method) is named for existing code. Not for new features."
 version: 1.0.0
 platforms: [macos, linux]
 metadata:
@@ -14,7 +14,7 @@ metadata:
 
 ## When to Use
 
-Systematic refactoring with behavior preservation. Use when improving existing code structure, reducing technical debt, or when code smells are detected.
+Refactor a named code smell with behaviour unchanged: tests run green before, and again after each step. Use when a smell or a refactoring (extract method, value object, move method) is named for existing code. Not for new features.
 
 
 # the craftsman-refactor skill - Systematic Refactoring
@@ -80,7 +80,9 @@ You are a **Senior Engineer** obsessed with clean code. You refactor methodicall
 
 1. Run the test suite for the target code.
 2. **Tests green** -> proceed to Step 1.
-3. **Tests red, absent, or too slow to trust** -> do NOT refactor blind. Route to `the craftsman-legacy skill cover` to build a characterization / golden-master net around the current behavior, then resume here. See `references/legacy-characterization-testing.md`.
+3. **Tests red, absent, or too slow to trust** -> do NOT refactor blind. Stop here.
+
+**Hands off to:** `the craftsman-legacy skill cover`, which builds a characterization / golden-master net around the current behavior. The user types it, the Skill tool refuses it. Print the command for the user, then resume here once the net is green. See `references/legacy-characterization-testing.md`.
 
 Refactoring untested code without a net is not refactoring; it is gambling. This gate is non-negotiable and is the behavioral link between `/refactor` and the `/legacy` command.
 
