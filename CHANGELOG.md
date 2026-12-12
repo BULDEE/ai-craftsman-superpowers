@@ -122,6 +122,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `adapters/hermes/skills/craftsman-legacy/SKILL.md` carries Mode 5, so Hermes
   users install the skill with `/craftsman:legacy next`
   (`tests/adapters/test-hermes-plugin.sh`).
+- Re-running `/craftsman:setup` to change only the guidance no longer asks to
+  lower a strictness it keeps (CR-459, #303). When the strictness question is
+  not asked, the skill passes `--stage production` whatever `strictness` line
+  the project file carries: a `strictness: moderate` line used to give
+  `--stage prototype`, which `setup-config` ranks below the derived `strict`
+  once a baseline is taken, so it printed `lowers strictness:` about a line
+  the rewrite keeps as it is. The exchange still opens when the strictness
+  question is asked and the new answer lowers it
+  (`tests/core/test-quick-setup.sh`). Exchanges opened when only the guidance
+  changes on a `strictness: moderate` file with a baseline: 1 before, 0 after.
 
 ## [4.30.0] - 2026-12-12
 
