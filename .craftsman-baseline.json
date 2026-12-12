@@ -536,6 +536,6 @@
 {"complexity":1,"ignores":0,"instrument":3,"max_fn_lines":7,"path":"tests/perf/latency-verdict.sh"},
 {"complexity":2,"ignores":0,"instrument":3,"max_fn_lines":22,"path":"tests/perf/test-hook-latency.sh","reason":"CR-179: Darwin ceilings set from thirty macOS runner readings, guarded against masking a 50 percent regression"},
 {"complexity":3,"ignores":0,"instrument":3,"max_fn_lines":13,"path":"tests/perf/test-latency-verdict.sh"},
-{"complexity":57,"ignores":1,"instrument":3,"max_fn_lines":127,"path":"tests/run-tests.sh","reason":"CR-443: two suites registered, test-hook-runs.sh and test-mechanisms-report.sh. one branch per registered suite: the base already measured 54 unrecorded, CR-409 registers the PyYAML dependents suite, CR-419 the directory tree suite"},
+{"complexity":58,"ignores":1,"instrument":3,"max_fn_lines":127,"path":"tests/run-tests.sh","reason":"CR-460: test-ci-local.sh registered. one branch per registered suite: CR-443 test-hook-runs.sh and test-mechanisms-report.sh, CR-409 the PyYAML dependents suite, CR-419 the directory tree suite"},
 {"complexity":0,"ignores":0,"instrument":3,"max_fn_lines":5,"path":"tests/templates/test-templates.sh"}
 ]
