@@ -188,9 +188,15 @@ if [[ "${1:-}" == "baseline" ]]; then
     BASELINE_PATHS=()
     BASELINE_REMARK=false
     BASELINE_REASON=""
+    BASELINE_KEEP_REPORT=""
     while [[ $# -gt 0 ]]; do
         case "$1" in
             --re-baseline) BASELINE_REMARK=true; shift ;;
+            # Where to keep the scan's JSON report: setup measures the
+            # practices from it rather than scanning a second time (CR-438).
+            --report)
+                [[ $# -ge 2 ]] || { echo "craftsman-ci: --report needs a file." >&2; exit 2; }
+                BASELINE_KEEP_REPORT="$2"; shift 2 ;;
             --reason) BASELINE_REASON="${2:-}"; shift 2 ;;
             *) BASELINE_PATHS+=("$1"); shift ;;
         esac
@@ -250,6 +256,12 @@ if [[ "${1:-}" == "baseline" ]]; then
 
     if [[ ! -s "$BASELINE_REPORT" ]]; then
         echo "craftsman-ci: the scan produced no report, refusing to write an empty baseline" >&2
+        exit 1
+    fi
+    # Kept before the mark is taken, so a report that cannot be kept leaves
+    # the repository as it was.
+    if [[ -n "$BASELINE_KEEP_REPORT" ]] && ! cp "$BASELINE_REPORT" "$BASELINE_KEEP_REPORT"; then
+        echo "craftsman-ci: could not keep the report at $BASELINE_KEEP_REPORT, no baseline was written" >&2
         exit 1
     fi
 
@@ -376,7 +388,7 @@ Usage:
   craftsman-ci [--format json|text] [--config FILE] [--changed-only [--base REF]] [paths...]
   craftsman-ci ci [--provider github|gitlab|bitbucket|jenkins|generic] [--config FILE] [--changed-only [--base REF]] [paths...]
   craftsman-ci init [--provider github|gitlab|bitbucket|jenkins]
-  craftsman-ci baseline [paths...]
+  craftsman-ci baseline [--report FILE] [paths...]
   craftsman-ci export [--target agents-md|cursor|copilot|all]
   craftsman-ci install-hooks [--force]
 

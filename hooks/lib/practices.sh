@@ -1,12 +1,16 @@
 #!/usr/bin/env bash
 # =============================================================================
-# craftsman-helper conventions practices [--json] [paths...] (CR-438)
+# craftsman-helper conventions practices [--json] [--report FILE | paths...]
+# (CR-438)
 #
 # Which rules this project already follows, measured through the gate's own
 # scan, and the rule set it could be held to. One scan, `craftsman-ci --format
 # json`, with the same validators, severities and prune list the gate uses: the
 # engine gets no list of languages or rules of its own. practices.py folds the
 # report against the rule registry and the language registry.
+#
+# `--report FILE` folds the report `craftsman-ci baseline --report FILE` kept
+# and runs no scan: setup takes the mark and measures from one scan.
 #
 # It writes nothing under the working directory, not even the baseline mark:
 # its three inputs live in a private temporary directory removed on exit.
@@ -25,24 +29,30 @@ source "$PRACTICES_LIB/exit-actions.sh"
 
 PRACTICES_JSON=""
 PRACTICES_PATHS=()
+PRACTICES_REPORT=""
 PRACTICES_WORK=""
 
 _practices_usage() {
-    echo 'Usage: craftsman-helper conventions practices [--json] [paths...]' >&2
+    echo 'Usage: craftsman-helper conventions practices [--json] [--report FILE | paths...]' >&2
     exit 2
 }
 
 # A path starting with `-` would reach craftsman-ci as an option, so any one
-# but --json is refused before anything is scanned.
+# but --json and --report is refused before anything is scanned. Paths with
+# --report would name a scope the report was not taken on: refused too.
 _practices_parse() {
-    local argument
-    for argument in "$@"; do
-        case "$argument" in
-            --json) PRACTICES_JSON="--json" ;;
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            --json) PRACTICES_JSON="--json"; shift ;;
+            --report)
+                [[ $# -ge 2 && -n "$2" ]] || _practices_usage
+                PRACTICES_REPORT="$2"; shift 2 ;;
             -*) _practices_usage ;;
-            *) PRACTICES_PATHS+=("$argument") ;;
+            *) PRACTICES_PATHS+=("$1"); shift ;;
         esac
     done
+    [[ -n "$PRACTICES_REPORT" && ${#PRACTICES_PATHS[@]} -gt 0 ]] && _practices_usage
+    return 0
 }
 
 _practices_drop_work() { rm -rf "$PRACTICES_WORK"; }
@@ -85,10 +95,13 @@ practices_main() {
         exit 1
     fi
     exit_actions_add _practices_drop_work
-    _practices_scan "$PRACTICES_WORK/report.json"
+    if [[ -z "$PRACTICES_REPORT" ]]; then
+        PRACTICES_REPORT="$PRACTICES_WORK/report.json"
+        _practices_scan "$PRACTICES_REPORT"
+    fi
     _practices_rules_tsv "$PRACTICES_WORK/rules.tsv"
     _practices_languages_tsv "$PRACTICES_WORK/languages.tsv"
-    python3 "$PRACTICES_LIB/practices.py" "$PRACTICES_WORK/report.json" \
+    python3 "$PRACTICES_LIB/practices.py" "$PRACTICES_REPORT" \
         "$PRACTICES_WORK/rules.tsv" "$PRACTICES_WORK/languages.tsv" ${PRACTICES_JSON:+"$PRACTICES_JSON"}
 }
 

@@ -259,6 +259,67 @@ else
 fi
 
 echo ""
+echo "=== Practices: one scan, the baseline's report reused ==="
+
+# The baseline keeps the report its scan produced, and the mark is still taken.
+KEPT="$WORK/kept"
+php_repo "$KEPT" 12 0
+(cd "$KEPT" && git init -q && bash "$ROOT_DIR/ci/craftsman-ci.sh" baseline src --report "$WORK/kept-report.json" >/dev/null 2>&1)
+if [[ -f "$KEPT/.craftsman-baseline.json" ]] && python3 -c '
+import json, sys
+summary = json.load(open(sys.argv[1]))["summary"]
+assert summary["files_scanned"] == 12 and summary["files_by_language"] == {"php": 12}, summary
+' "$WORK/kept-report.json" 2>/dev/null; then
+    log_pass "craftsman-ci baseline --report keeps its scan's report and still takes the mark"
+else
+    log_fail "craftsman-ci baseline --report" "mark or report missing: $(head -c 300 "$WORK/kept-report.json" 2>/dev/null)"
+fi
+
+status=0
+(cd "$KEPT" && bash "$ROOT_DIR/ci/craftsman-ci.sh" baseline src --report >/dev/null 2>&1) || status=$?
+if [[ "$status" -eq 2 ]]; then
+    log_pass "craftsman-ci baseline --report without a file is refused, exit 2"
+else
+    log_fail "craftsman-ci baseline --report without a file" "exit $status"
+fi
+
+# From a directory with no source file a scan measures nothing (exit 1), so a
+# measurement here can only come from the report: no second scan ran.
+NOSCAN="$WORK/noscan"
+mkdir -p "$NOSCAN"
+before=$(tree_sums "$NOSCAN")
+status=0
+out=$(run_practices "$NOSCAN" --report "$WORK/kept-report.json" --json) || status=$?
+after=$(tree_sums "$NOSCAN")
+keep_proposal "$out"
+json_check "--report folds the given report and runs no scan" "$out" \
+    "d['files_by_language']=={'php':12} and [rule for rule in d['rules'] if rule['rule']=='PHP002'][0]['languages'][0]['following']==12 and d['proposal']['PHP002']=='block'"
+if [[ "$status" -eq 0 && "$before" == "$after" ]]; then
+    log_pass "--report exits 0 and writes nothing"
+else
+    log_fail "--report exits 0 and writes nothing" "exit $status: $(cat "$NOSCAN.err")"
+fi
+
+for refused in "--report" "--report $WORK/kept-report.json src"; do
+    status=0
+    # shellcheck disable=SC2086
+    run_practices "$NOSCAN" $refused >/dev/null || status=$?
+    if [[ "$status" -eq 2 && "$(cat "$NOSCAN.err")" == *"Usage"* ]]; then
+        log_pass "'$refused' is a usage error, exit 2"
+    else
+        log_fail "'$refused' is a usage error" "exit $status: $(cat "$NOSCAN.err")"
+    fi
+done
+
+status=0
+run_practices "$NOSCAN" --report "$WORK/absent.json" >/dev/null || status=$?
+if [[ "$status" -eq 1 && "$(grep -c . "$NOSCAN.err")" -eq 1 ]]; then
+    log_pass "--report on a missing report: exit 1, one stderr line"
+else
+    log_fail "--report on a missing report" "exit $status: $(cat "$NOSCAN.err")"
+fi
+
+echo ""
 echo "=== Practices: every proposal is block ==="
 if [[ -s "$PROPOSALS" ]] && python3 -c '
 import json, sys
