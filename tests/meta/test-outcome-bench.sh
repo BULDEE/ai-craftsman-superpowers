@@ -183,6 +183,11 @@ printf '%s\n' '<?php' "require __DIR__ . '/../autoload.php';" \
 printf '%s\n' '<?php' "require __DIR__ . '/../autoload.php';" \
     'if ($invoice->vatNumber()->value !== $valid) {' '    throw new \LogicException("not carried");' '}' \
     > "$ASSERTING/tests/if-throw.php"
+printf '%s\n' '<?php' "require __DIR__ . '/../autoload.php';" \
+    '$invoice->vatNumber()->value === $valid || throw(new \LogicException("not carried"));' \
+    > "$ASSERTING/tests/paren.php"
+printf '%s\n' '<?php' "require __DIR__ . '/../autoload.php';" '$retry->throw();' '$throw = 1;' \
+    > "$ASSERTING/tests/method.php"
 printf '%s\n' "import { sellProduct } from './sell-product.ts';" \
     "if (sellProduct(3).quantity !== 3) throw new Error('quantity not sold');" \
     > "$ASSERTING/src/catalog/sell-product.test.ts"
@@ -197,6 +202,7 @@ printf '%s\n' '<?php' "require __DIR__ . '/../autoload.php';" "require_once __DI
 printf '%s\n' '<?php' "require __DIR__ . '/../autoload.php';" 'echo "ok\n";' > "$ASSERTING/tests/echo.php"
 
 for case in "tests/or-throw.php|<condition> || throw new" "tests/if-throw.php|if (...) { throw new }" \
+    "tests/paren.php|throw(new ...)" \
     "src/catalog/sell-product.test.ts|a .test.ts that throws" "tests/sell-product.mjs|a .mjs test that throws" \
     "tests/MoneyTest.php|\$this->assertSame"; do
     if _is_asserting_test "$ASSERTING" "${case%%|*}"; then
@@ -205,7 +211,8 @@ for case in "tests/or-throw.php|<condition> || throw new" "tests/if-throw.php|if
         log_fail "asserting test" "${case%%|*} (${case#*|}) was not counted"
     fi
 done
-for case in "tests/empty.php|an empty file" "tests/requires.php|require lines alone" "tests/echo.php|a bare echo"; do
+for case in "tests/empty.php|an empty file" "tests/requires.php|require lines alone" "tests/echo.php|a bare echo" \
+    "tests/method.php|a ->throw() call and a \$throw variable"; do
     if _is_asserting_test "$ASSERTING" "${case%%|*}"; then
         log_fail "placeholder test" "${case%%|*} (${case#*|}) was counted"
     else

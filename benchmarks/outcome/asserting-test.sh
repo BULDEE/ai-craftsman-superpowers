@@ -13,5 +13,5 @@ set -uo pipefail
 _is_asserting_test() { # <work dir> <changed file>
     [[ -n "$2" && -f "$1/$2" ]] || return 1
     printf '%s' "$2" | grep -qE '(\.test\.|\.spec\.|Test\.php$|^tests?/)' || return 1
-    grep -qE '(assert[A-Za-z]*\(|expect\(|\$this->assert|assert\.|(^|[^A-Za-z0-9_$>])throw[[:space:]])' "$1/$2"
+    grep -qE '(assert[A-Za-z]*\(|expect\(|\$this->assert|assert\.|(^|[^A-Za-z0-9_$>])throw([^A-Za-z0-9_]|$))' "$1/$2"
 }
