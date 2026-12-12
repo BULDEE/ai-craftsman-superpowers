@@ -2,7 +2,8 @@
 # =============================================================================
 # The gate of the checks that need PyYAML: the manifest reader parity
 # (hooks/lib/lang_registry.py), the rule registry reader parity
-# (hooks/lib/rule_registry.py) and the plugin.yaml validation. Sourced after
+# (hooks/lib/rule_registry.py), the plugin.yaml validation and the SKILL.md
+# frontmatter parse (tests/core/test-skill-frontmatter-yaml.sh). Sourced after
 # test-helpers.sh, defines functions only.
 #
 # Each of them needs PyYAML. Where it is absent the check cannot run, and that
