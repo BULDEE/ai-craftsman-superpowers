@@ -215,6 +215,95 @@ else
 fi
 
 echo ""
+echo "=== a Stop gate with nothing to hold records its run (CR-456) ==="
+
+# run_stop_gate <handler> <payload> [VAR=value ...]: runs the real handler from
+# $WORK (no repository), with an empty global config dir so the machine's own
+# .craft-config.yml cannot disable it. Leaves stdout in $WORK/out, the status
+# in $WORK/rc, and the session's run line in $WORK/data/hook-runs-s1.
+run_stop_gate() {
+    printf '%s' "$2" | (cd "$WORK" && env -u CRAFTSMAN_HOOK_PROFILE -u CRAFTSMAN_DISABLED_HOOKS \
+        -u CLAUDE_CODE_SESSION_ID -u CRAFTSMAN_SESSION_ID CLAUDE_PLUGIN_DATA="$WORK/data" \
+        CRAFTSMAN_GLOBAL_CONFIG_DIR="$WORK/global" CLAUDE_PLUGIN_OPTION_strictness=strict "${@:3}" \
+        bash "$ROOT_DIR/hooks/$1.sh") > "$WORK/out" 2>/dev/null
+    printf '%s' "$?" > "$WORK/rc"
+}
+
+# stop_state <json>: the session state of s1, or none with an empty argument.
+stop_state() {
+    fresh_data
+    rm -rf "$WORK/global"
+    mkdir -p "$WORK/global"
+    [[ -z "$1" ]] || printf '%s\n' "$1" > "$WORK/data/session-state-s1.json"
+}
+
+# assert_silent_run <label> <handler>: empty stdout, status 0, the one line.
+assert_silent_run() {
+    local line
+    if [[ ! -s "$WORK/out" ]]; then log_pass "$1: stdout is empty"; else log_fail "$1: stdout" "'$(cat "$WORK/out")'"; fi
+    if [[ "$(cat "$WORK/rc")" == 0 ]]; then log_pass "$1: exit 0"; else log_fail "$1: exit" "$(cat "$WORK/rc")"; fi
+    line=$(cat "$WORK/data/hook-runs-s1" 2>/dev/null)
+    if [[ "$line" == "Stop${TAB}$2${TAB}silent" ]]; then log_pass "$1: hook-runs-s1 is Stop<TAB>$2<TAB>silent"; else log_fail "$1: hook-runs-s1" "'$line'"; fi
+}
+
+# assert_no_run <label>: empty stdout, status 0, no hook-runs file at all.
+assert_no_run() {
+    local runs
+    runs=$(find "$WORK/data" -name 'hook-runs*' | tr '\n' ' ')
+    if [[ ! -s "$WORK/out" && "$(cat "$WORK/rc")" == 0 && -z "$runs" ]]; then log_pass "$1: silent, exit 0, no hook-runs file"
+    else log_fail "$1" "rc $(cat "$WORK/rc"), stdout '$(cat "$WORK/out")', files: $runs"; fi
+}
+
+GATE_STOP='{"session_id":"s1","hook_event_name":"Stop","stop_hook_active":false}'
+GUARD_STOP='{"session_id":"s1","hook_event_name":"Stop","stop_hook_active":false,"last_assistant_message":"done"}'
+GONE_FILE_STATE="{\"landed_violations\":{\"$WORK/gone/Order.php\":[\"PHP002\"]}}"
+RED_RUN_STATE='{"failed_test_runs":[{"command":"bash tests/run-tests.sh"}]}'
+
+stop_state ""
+run_stop_gate end-of-turn-gate "$GATE_STOP"
+assert_silent_run "end-of-turn-gate, no session state" end-of-turn-gate
+
+stop_state '{"verified":false,"blocked_violations":{}}'
+run_stop_gate end-of-turn-gate "$GATE_STOP"
+assert_silent_run "end-of-turn-gate, no landed_violations" end-of-turn-gate
+
+stop_state "$GONE_FILE_STATE"
+run_stop_gate end-of-turn-gate "$GATE_STOP"
+assert_silent_run "end-of-turn-gate, the landed file is gone" end-of-turn-gate
+
+stop_state ""
+run_stop_gate test-dismissal-guard "$GUARD_STOP"
+assert_silent_run "test-dismissal-guard, no session state" test-dismissal-guard
+
+stop_state '{}'
+run_stop_gate test-dismissal-guard "$GUARD_STOP"
+assert_silent_run "test-dismissal-guard, no failed_test_runs" test-dismissal-guard
+
+stop_state "$RED_RUN_STATE"
+run_stop_gate test-dismissal-guard "$GATE_STOP"
+assert_silent_run "test-dismissal-guard, no last_assistant_message" test-dismissal-guard
+
+# Disabled: the states above reach the new record, so a handler that ignored
+# its profile would leave a line.
+for handler in end-of-turn-gate test-dismissal-guard; do
+    state="$GONE_FILE_STATE"
+    [[ "$handler" == test-dismissal-guard ]] && state="$RED_RUN_STATE"
+
+    stop_state "$state"
+    run_stop_gate "$handler" "$GATE_STOP" CRAFTSMAN_HOOK_PROFILE=minimal
+    assert_no_run "$handler, CRAFTSMAN_HOOK_PROFILE=minimal"
+
+    stop_state "$state"
+    run_stop_gate "$handler" "$GATE_STOP" CRAFTSMAN_DISABLED_HOOKS="$handler"
+    assert_no_run "$handler, CRAFTSMAN_DISABLED_HOOKS=$handler"
+
+    stop_state "$state"
+    printf 'hooks:\n  disabled: [%s]\n' "$handler" > "$WORK/global/.craft-config.yml"
+    run_stop_gate "$handler" "$GATE_STOP"
+    assert_no_run "$handler, hooks.disabled in the global config"
+done
+
+echo ""
 echo "=== every handler hooks.json declares records its run ==="
 
 # check_wiring <hooks dir>: prints the declared scripts that lack the call.

@@ -51,11 +51,17 @@ _open_findings() { # <state> <cwd>
         | select(.value | length > 0) | "\(.key)\t\(.value | join(", "))\t\($agents[.key] // "")"' "$1" 2>/dev/null)"
 }
 
-# Every turn ends here, so the common case, nothing open, exits on the session
-# state before the config is read.
+# Every turn ends here. The profile gate and the run record come first, so
+# the common case, nothing open, is recorded as a silent run (CR-456). The
+# strictness read still comes after the "nothing open" exits.
 INPUT=$(cat)
 source "${SCRIPT_DIR}/lib/session-files.sh"
 session_files_bind "$INPUT"
+source "${SCRIPT_DIR}/lib/config.sh"
+source "${SCRIPT_DIR}/lib/hook-profile.sh"
+hook_profile_should_run "end-of-turn-gate" "standard" || exit 0
+source "${SCRIPT_DIR}/lib/hook-runs.sh"
+hook_runs_begin "$INPUT"
 SESSION_STATE=$(session_file session-state.json)
 [[ -n "$SESSION_STATE" && -f "$SESSION_STATE" ]] || exit 0
 grep -q '"landed_violations"' "$SESSION_STATE" 2>/dev/null || exit 0
@@ -64,11 +70,6 @@ CWD=$(cd "${CWD:-$PWD}" 2>/dev/null && pwd -P) || CWD="$PWD"
 OPEN=$(_open_findings "$SESSION_STATE" "$CWD")
 [[ -z "$OPEN" ]] && exit 0
 
-source "${SCRIPT_DIR}/lib/config.sh"
-source "${SCRIPT_DIR}/lib/hook-profile.sh"
-hook_profile_should_run "end-of-turn-gate" "standard" || exit 0
-source "${SCRIPT_DIR}/lib/hook-runs.sh"
-hook_runs_begin "$INPUT"
 STRICTNESS=$(config_strictness)
 [[ "$STRICTNESS" == "relaxed" ]] && exit 0
 
