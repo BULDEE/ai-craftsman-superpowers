@@ -14,15 +14,23 @@
 #       severity: block
 #       languages: [php]
 #
-# Directory override (.craft-rules.yml - rules section only):
+# Directory override (.craft-rules.yml - a zone, a rules section, or both):
+#   zone: legacy|clean        # this directory and below, until a deeper zone
 #   rules:
 #     PHP002: ignore
+#
+# Zone profiles (project .craft-config.yml only, short form only):
+#   zones:
+#     legacy:
+#       PHP001: block
 #
 # Usage:
 #   source "hooks/lib/rules-engine.sh"
 #   rules_init "$project_dir" ["$global_dir"]
 #   rules_severity "PHP001"                            # block|warn|ignore
 #   rules_severity_for_file "src/Infra/Repo.php" "PHP001"
+#   rules_zone_for_file "src/Legacy/Old.php"           # legacy|clean|nothing
+#   rules_zone_note "src/Legacy/Old.php"               # the text a finding carries
 #   rules_custom_list "php"                            # CUSTOM001\nCUSTOM002
 #   rules_pattern "CUSTOM001"                          # regex pattern
 #   rules_message "CUSTOM001"                          # human message
@@ -127,15 +135,12 @@ _rules_drop_store() {
 }
 
 _rules_reset_dir_cache() {
-    local dir
-    dir="$(_rules_store_dir "dir_cache")"
-    if [[ -d "$dir" ]]; then
-        rm -rf "$dir"
-    fi
-    dir="$(_rules_store_dir "dir_parsed")"
-    if [[ -d "$dir" ]]; then
-        rm -rf "$dir"
-    fi
+    local namespace dir
+    for namespace in dir_cache dir_parsed dir_zone; do
+        dir="$(_rules_store_dir "$namespace")"
+        [[ -d "$dir" ]] && rm -rf "$dir"
+    done
+    return 0
 }
 
 # A hook runs wherever its host puts it, and /tmp is not always writable
@@ -180,7 +185,10 @@ _rules_yaml_parser_path() {
 # whether `languages` is an array, and the array joined with commas. A rule
 # that is not a mapping yields empty fields, as the per-field reads did.
 _RULES_CONFIG_JQ='def s: if . == null or . == false then "" elif type == "string" then . else tojson end;
+def zone_entries: (.zones // {}) | if type == "object" then [to_entries[] | .key as $p
+  | (.value | if type == "object" then to_entries[] else empty end) | [$p, .key, (.value | s)]] else [] end;
 (.strictness | s), "\u0000",
+(zone_entries | (length | tostring), "\u0000", (.[][] | (., "\u0000"))),
 ((.rules // {}) as $r | ($r | if type == "object" then keys[] else empty end) as $k | $r[$k] as $v
  | ($v | type == "object") as $o
  | $k, "\u0000",
@@ -205,6 +213,7 @@ _rules_apply_parsed_config() {
     {
         IFS= read -r -d '' val || return 0
         _rules_apply_strictness "$val" "$source_label"
+        _rules_read_zone_entries "$source_label"
         while _rules_read_record; do
             _rules_id_is_safe "$rule_id" || continue
             # Where a severity came from is stored beside it: a global line is
@@ -221,6 +230,44 @@ _rules_apply_parsed_config() {
         done
     } < <(printf '%s' "$json_output" | jq -j "$_RULES_CONFIG_JQ" 2>/dev/null)
     return 0
+}
+
+# A zone profile belongs to the repository: a global `zones:` section is read
+# past, never stored, since a machine may not decide what a project's legacy is.
+_rules_read_zone_entries() { # <source label>, reading the count then its triples
+    local count profile rule_id severity
+    IFS= read -r -d '' count || return 1
+    [[ "$count" =~ ^[0-9]+$ ]] || return 1
+    while (( count-- > 0 )); do
+        IFS= read -r -d '' profile && IFS= read -r -d '' rule_id && IFS= read -r -d '' severity || return 1
+        [[ "$1" == "project" ]] && _rules_apply_zone_entry "$profile" "$rule_id" "$severity"
+    done
+    return 0
+}
+
+# Every name and value comes from the repository: each passes an allow-list
+# before it becomes a store key, and none is ever used to lower a boundary or
+# a security rule below what its owner declared.
+_rules_apply_zone_entry() { # <profile> <rule> <severity>
+    local refused="craftsman: .craft-config.yml zones: ${1//[[:cntrl:]]/?} ${2//[[:cntrl:]]/?}: ${3//[[:cntrl:]]/?}"
+    _rules_zone_is_valid "$1" || { echo "$refused refused, the profile is neither legacy nor clean" >&2; return 0; }
+    _rules_id_is_safe "$2" || { echo "$refused refused, the rule id is not an identifier" >&2; return 0; }
+    [[ "$3" =~ ^(block|warn|ignore)$ ]] || { echo "$refused refused, the severity is not block, warn or ignore" >&2; return 0; }
+    _rules_zone_lowers_floor "$2" "$3" && { echo "$refused refused, a profile cannot lower a LAYER or SEC rule below its declared severity" >&2; return 0; }
+    _rules_set "zone_rule" "$1:$2" "$3"
+}
+
+_rules_zone_is_valid() {
+    [[ "$1" =~ ^(legacy|clean)$ ]]
+}
+
+_rules_severity_rank() {
+    case "$1" in block) echo 2 ;; warn) echo 1 ;; *) echo 0 ;; esac
+}
+
+_rules_zone_lowers_floor() { # <rule> <severity>
+    case "$1" in LAYER*|SEC*) ;; *) return 1 ;; esac
+    [[ $(_rules_severity_rank "$2") -lt $(_rules_severity_rank "$(_rules_declared_severity "$1")") ]]
 }
 
 _rules_apply_strictness() {
@@ -307,14 +354,29 @@ _rules_parse_dir_config() {
         json_output="{}"
     }
 
-    if [[ -z "$json_output" ]] || [[ "$json_output" == "{}" ]]; then
+    [[ -z "$json_output" || "$json_output" == "{}" ]] && return 0
+
+    # The zone as JSON on the first line, so no value can pass for a rule id.
+    local listing rule_ids=""
+    listing=$(printf '%s' "$json_output" | jq -r '(.zone | tojson), (.rules // {} | keys[])' 2>/dev/null)
+    [[ "$listing" == *$'\n'* ]] && rule_ids=${listing#*$'\n'}
+
+    _rules_cache_dir_zone "$file" "$dir_key" "${listing%%$'\n'*}"
+    _rules_cache_dir_rules "$json_output" "$dir_key" "$rule_ids"
+}
+
+# A zone outside the allow-list is never a key nor a value in the store: the
+# directory resolves as if it declared none, and the user is told which file.
+_rules_cache_dir_zone() { # <file> <dir key> <zone as JSON>
+    local zone_json="$3" zone
+    [[ -z "$zone_json" || "$zone_json" == "null" ]] && return 0
+    zone=${zone_json#\"}
+    zone=${zone%\"}
+    if [[ "$zone_json" == "\"$zone\"" ]] && _rules_zone_is_valid "$zone"; then
+        _rules_set "dir_zone" "$2" "$zone"
         return 0
     fi
-
-    local rule_ids
-    rule_ids=$(printf '%s' "$json_output" | jq -r '.rules // {} | keys[]' 2>/dev/null)
-
-    _rules_cache_dir_rules "$json_output" "$dir_key" "$rule_ids"
+    echo "craftsman: $1 declares zone ${zone_json//[[:cntrl:]]/?}, which is neither legacy nor clean: the directory has no zone" >&2
 }
 
 _rules_cache_dir_rules() {
@@ -570,10 +632,7 @@ _rules_check_directory_override() {
     local rule_id="$3"
 
     if [[ -f "$current_directory/.craft-rules.yml" ]]; then
-        if ! _rules_has "dir_parsed" "$directory_key"; then
-            _rules_parse_dir_config "$current_directory/.craft-rules.yml" "$directory_key"
-            _rules_set "dir_parsed" "$directory_key" "1"
-        fi
+        _rules_ensure_dir_parsed "$current_directory" "$directory_key"
         local cached_severity
         cached_severity=$(_rules_get "dir_cache" "${directory_key}:${rule_id}")
         if [[ -n "$cached_severity" ]]; then
@@ -582,6 +641,97 @@ _rules_check_directory_override() {
         fi
     fi
     return 1
+}
+
+# Each .craft-rules.yml is parsed once per store, its zone and rules together.
+_rules_ensure_dir_parsed() { # <directory> <directory key>
+    _rules_has "dir_parsed" "$2" && return 0
+    _rules_parse_dir_config "$1/.craft-rules.yml" "$2"
+    _rules_set "dir_parsed" "$2" "1"
+}
+
+# dirname without a process, into _RULES_DIRNAME. The zone walk runs for every
+# finding, and a fork per directory level made a finding cost a sixth of a
+# second more (tests/perf/test-hook-latency.sh, 3 violations: 8.1x to 10.6x).
+_rules_dirname() {
+    case "$1" in
+        */*) _RULES_DIRNAME=${1%/*}; _RULES_DIRNAME=${_RULES_DIRNAME:-/} ;;
+        *)   _RULES_DIRNAME="." ;;
+    esac
+}
+
+# The zone this one directory declares, read into _RULES_ZONE, or a failure
+# when it declares none.
+_rules_zone_in_dir() {
+    [[ -f "$1/.craft-rules.yml" ]] || return 1
+    local directory_key="${1//\//__}"
+    _rules_ensure_dir_parsed "$1" "$directory_key"
+    [[ -f "$_RULES_STORE/dir_zone/$directory_key" ]] || return 1
+    IFS= read -r _RULES_ZONE < "$_RULES_STORE/dir_zone/$directory_key" || [[ -n "$_RULES_ZONE" ]]
+}
+
+# The file's zone into _RULES_ZONE, empty outside one. The nearest
+# .craft-rules.yml that declares a valid zone decides, and one without a zone,
+# or with an invalid one, lets the walk go on. It stops where
+# _rules_next_dir_up stops: the project root, "/", or a dirname that no
+# longer moves (a relative path).
+_rules_zone_of() {
+    local directory
+    _RULES_ZONE=""
+    _rules_dirname "$1"
+    directory=$_RULES_DIRNAME
+    while ! _rules_zone_in_dir "$directory"; do
+        [[ "$directory" == "$_RULES_PROJECT_DIR" || "$directory" == "/" ]] && return 0
+        _rules_dirname "$directory"
+        [[ "$_RULES_DIRNAME" == "$directory" ]] && return 0
+        directory=$_RULES_DIRNAME
+    done
+    return 0
+}
+
+# rules_zone_for_file <file>: legacy, clean, or nothing.
+rules_zone_for_file() {
+    _rules_zone_of "$1"
+    [[ -n "$_RULES_ZONE" ]] && printf '%s\n' "$_RULES_ZONE"
+    return 0
+}
+
+# What a finding in a zone tells the agent about the code around it.
+rules_zone_note() {
+    _rules_zone_of "$1"
+    case "$_RULES_ZONE" in
+        legacy) printf '%s' "[legacy zone: follow the local patterns and leave the file no worse]" ;;
+        clean)  printf '%s' "[clean zone: hold the strict rules]" ;;
+    esac
+}
+
+# The note after a space, for a front-end to append to a finding's message:
+# nothing at all outside a zone, so that message stays byte for byte.
+rules_zone_suffix() {
+    local note
+    note=$(rules_zone_note "$1")
+    printf '%s' "${note:+ $note}"
+}
+
+# The strictness a zone's defaults resolve under, whatever the project's.
+_rules_zone_strictness() {
+    case "$1" in clean) echo "strict" ;; legacy) echo "moderate" ;; esac
+}
+
+# Steps 2 to 4 of the resolution, below a directory's own rule entry: the
+# zone's profile entry, then the project or global entry, then the default
+# under the zone's strictness. Outside a zone, exactly rules_severity.
+_rules_inherited_severity() { # <file> <rule>
+    local zone severity
+    _rules_zone_of "$1"
+    zone=$_RULES_ZONE
+    [[ -z "$zone" ]] && { rules_severity "$2"; return 0; }
+    severity=$(_rules_get "zone_rule" "$zone:$2")
+    [[ -z "$severity" ]] && severity=$(_rules_get "severity" "$2")
+    [[ -n "$severity" ]] && { echo "$severity"; return 0; }
+    local _RULES_STRICTNESS
+    _RULES_STRICTNESS=$(_rules_zone_strictness "$zone")
+    _rules_default_severity "$2"
 }
 
 # The severity this one directory declares for the rule, cache first.
@@ -762,7 +912,7 @@ rules_severity_for_file() {
     }
 
     local severity
-    severity=$(rules_severity "$rule_id")
+    severity=$(_rules_inherited_severity "$file_path" "$rule_id")
     if [[ "$severity" == "block" ]] \
         && _rules_is_test_path "$file_path" \
         && _rules_relaxed_in_tests "$rule_id"; then

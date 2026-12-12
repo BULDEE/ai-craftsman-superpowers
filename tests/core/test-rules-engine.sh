@@ -711,4 +711,187 @@ printf 'v: 4\nstrictness: strict\nrules:\n  PHP001: block\n' > "$CC_DIR/proj/.cr
 assert_eq "an edited config is read again, not served stale" "block" "$(cc_severity)"
 rm -rf "$CC_DIR"
 
+# =============================================================================
+# 15. Zones: a directory declares legacy or clean (CR-439)
+# =============================================================================
+echo ""
+echo "=== 15. Zones ==="
+
+ZN_DIR=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-zones.XXXXXX")
+ZN_NOGLOBAL="$ZN_DIR/no-global"
+
+# One engine per call, as a hook is: rules_init, then the snippet. Stdout is
+# the answer, stderr lands in $ZN_DIR/err for the refusal assertions.
+zone_run() { # <project> <global> <snippet>
+    ( cd "$1" && bash -c "source '$ROOT_DIR/hooks/lib/rules-engine.sh'; rules_init '$1' '$2'; $3" 2>"$ZN_DIR/err" )
+}
+
+zone_sev() { # <project> <file> <rule>: the severity, no global config
+    zone_run "$1" "$ZN_NOGLOBAL" "rules_severity_for_file $2 $3"
+}
+
+# The tree every zone case reads, built once and copied per case.
+ZN_TEMPLATE="$ZN_DIR/template"
+mkdir -p "$ZN_TEMPLATE/src/Legacy/Util" "$ZN_TEMPLATE/src/Other"
+for zone_spec in "Legacy|zone: legacy" "Legacy/Core|zone: clean" "Legacy/Sub|rules:\n  PHP001: warn" \
+    "Clean|zone: clean" "X|zone: legacyy" "Dots|zone: ../../etc" "One|zone: 1"; do
+    mkdir -p "$ZN_TEMPLATE/src/${zone_spec%%|*}"
+    printf '%b\n' "${zone_spec#*|}" > "$ZN_TEMPLATE/src/${zone_spec%%|*}/.craft-rules.yml"
+done
+
+zone_project() { # <dir> <strictness>
+    rm -rf "$1"
+    cp -R "$ZN_TEMPLATE" "$1"
+    printf 'strictness: %s\n' "$2" > "$1/.craft-config.yml"
+}
+
+# Criteria 1, 2, 5 and 7: run once with whatever python3 has, and once more
+# with PyYAML forced away by a yaml.py that refuses to import, first on
+# PYTHONPATH: a zone the fallback parser cannot read is a zone that exists on
+# one machine and not on the next.
+mkdir -p "$ZN_DIR/no-pyyaml"
+printf 'raise ImportError("PyYAML forced away by the test")\n' > "$ZN_DIR/no-pyyaml/yaml.py"
+ZN_SAVED_PYTHONPATH="${PYTHONPATH-}"
+ZC="$ZN_DIR/core"
+ZR="$ZN_DIR/relaxed"
+for ZN_PARSER in "default parser" "no PyYAML"; do
+    [[ "$ZN_PARSER" == "no PyYAML" ]] && export PYTHONPATH="$ZN_DIR/no-pyyaml${ZN_SAVED_PYTHONPATH:+:$ZN_SAVED_PYTHONPATH}"
+    zone_project "$ZC" strict
+    assert_eq "[$ZN_PARSER] a legacy zone under strict resolves PHP002 as moderate does" "warn" \
+        "$(zone_sev "$ZC" src/Legacy/A.php PHP002)"
+    assert_eq "[$ZN_PARSER] a legacy zone keeps LAYER001 blocking" "block" "$(zone_sev "$ZC" src/Legacy/A.php LAYER001)"
+    assert_eq "[$ZN_PARSER] a legacy zone keeps SEC001 blocking" "block" "$(zone_sev "$ZC" src/Legacy/A.php SEC001)"
+
+    assert_eq "[$ZN_PARSER] an invalid zone resolves as a directory with no .craft-rules.yml" \
+        "$(zone_sev "$ZC" src/Other/A.php PHP002)" "$(zone_sev "$ZC" src/X/A.php PHP002)"
+    assert_contains "[$ZN_PARSER] the refusal names the file" "src/X/.craft-rules.yml" "$(cat "$ZN_DIR/err")"
+    assert_contains "[$ZN_PARSER] the refusal names the value" "legacyy" "$(cat "$ZN_DIR/err")"
+    assert_eq "[$ZN_PARSER] an invalid zone is no zone" "" \
+        "$(zone_run "$ZC" "$ZN_NOGLOBAL" "rules_zone_for_file src/X/A.php")"
+    assert_eq "[$ZN_PARSER] an invalid zone never reaches the rules store" "1" \
+        "$(zone_run "$ZC" "$ZN_NOGLOBAL" "rules_zone_for_file src/X/A.php >/dev/null; grep -rq legacyy \"\$_RULES_STORE\"; echo \$?")"
+
+    zone_project "$ZR" relaxed
+    assert_eq "[$ZN_PARSER] a clean zone under relaxed resolves PHP002 as strict does" "block" \
+        "$(zone_sev "$ZR" src/Clean/A.php PHP002)"
+    assert_eq "[$ZN_PARSER] a file outside any zone keeps the project strictness" "warn" \
+        "$(zone_sev "$ZR" src/Other/A.php PHP002)"
+    printf 'strictness: relaxed\nzones:\n  legacy:\n    PHP001: block\n' > "$ZR/.craft-config.yml"
+    assert_eq "[$ZN_PARSER] a project profile entry holds in its zone" "block" "$(zone_sev "$ZR" src/Legacy/A.php PHP001)"
+    assert_eq "[$ZN_PARSER] and a file outside any zone is unaffected" "warn" "$(zone_sev "$ZR" src/Other/A.php PHP001)"
+done
+assert_eq "[no PyYAML] the stub is what the parser meets" "ImportError" \
+    "$(python3 -c 'import yaml' 2>&1 | grep -o ImportError | head -1)"
+export PYTHONPATH="$ZN_SAVED_PYTHONPATH"
+[[ -z "$PYTHONPATH" ]] && unset PYTHONPATH
+
+ZP="$ZN_DIR/core"
+zone_project "$ZP" strict
+
+# Criterion 3: a deeper zone wins, a sibling keeps the outer one.
+assert_eq "a deeper .craft-rules.yml declares its own zone" "clean" \
+    "$(zone_run "$ZP" "$ZN_NOGLOBAL" "rules_zone_for_file src/Legacy/Core/A.php")"
+assert_eq "a sibling directory keeps the outer zone" "legacy" \
+    "$(zone_run "$ZP" "$ZN_NOGLOBAL" "rules_zone_for_file src/Legacy/Util/A.php")"
+assert_eq "an absolute path finds the same zone" "clean" \
+    "$(zone_run "$ZP" "$ZN_NOGLOBAL" "rules_zone_for_file '$ZP/src/Legacy/Core/A.php'")"
+
+# Criterion 4: a .craft-rules.yml with rules and no zone does not stop the walk.
+assert_eq "a rules-only .craft-rules.yml keeps the outer zone" "legacy" \
+    "$(zone_run "$ZP" "$ZN_NOGLOBAL" "rules_zone_for_file src/Legacy/Sub/A.php")"
+assert_eq "a file outside any zone has none" "" \
+    "$(zone_run "$ZP" "$ZN_NOGLOBAL" "rules_zone_for_file src/Other/A.php")"
+
+# Criterion 6: a path and a number are refused like any other value.
+for zone_case in Dots One; do
+    zone_out=$(zone_run "$ZP" "$ZN_NOGLOBAL" "rules_zone_for_file src/$zone_case/A.php; find \"\$_RULES_STORE\" -name '*etc*' | wc -l | tr -d ' '")
+    assert_eq "src/$zone_case: the zone is refused and nothing is stored under its name" "0" "$zone_out"
+    assert_contains "src/$zone_case: the refusal names the file" "src/$zone_case/.craft-rules.yml" "$(cat "$ZN_DIR/err")"
+done
+assert_contains "the refusal of a path names the value" 'zone "../../etc"' \
+    "$(zone_run "$ZP" "$ZN_NOGLOBAL" "rules_zone_for_file src/Dots/A.php"; cat "$ZN_DIR/err")"
+assert_contains "the refusal of a number names the value" 'zone "1"' \
+    "$(zone_run "$ZP" "$ZN_NOGLOBAL" "rules_zone_for_file src/One/A.php"; cat "$ZN_DIR/err")"
+
+# Criterion 8: no profile lowers a boundary or a security rule.
+printf 'strictness: strict\nzones:\n  legacy:\n    SEC001: warn\n    LAYER001: ignore\n    PHP002: block\n' > "$ZP/.craft-config.yml"
+zone_out=$(zone_run "$ZP" "$ZN_NOGLOBAL" "rules_severity_for_file src/Legacy/A.php SEC001; rules_severity_for_file src/Legacy/A.php LAYER001; rules_severity_for_file src/Legacy/A.php PHP002")
+assert_eq "a profile cannot lower SEC001 or LAYER001, and may raise PHP002" "block block block" "$(echo $zone_out)"
+assert_contains "the SEC001 entry is refused aloud" "SEC001" "$(cat "$ZN_DIR/err")"
+assert_contains "the LAYER001 entry is refused aloud" "LAYER001" "$(cat "$ZN_DIR/err")"
+
+# Requirement 4: an unsafe rule id or an unknown severity is refused and dropped.
+printf 'strictness: strict\nzones:\n  legacy:\n    "../x": warn\n    PHP003: loud\n' > "$ZP/.craft-config.yml"
+zone_out=$(zone_run "$ZP" "$ZN_NOGLOBAL" "find \"\$_RULES_STORE\" -name '*x*' -path '*zone*' | wc -l | tr -d ' '; rules_severity_for_file src/Legacy/A.php PHP003")
+assert_eq "an unsafe id and an unknown severity are dropped" "0 warn" "$(echo $zone_out)"
+assert_contains "the unsafe id is refused aloud" "../x" "$(cat "$ZN_DIR/err")"
+assert_contains "the unknown severity is refused aloud" "loud" "$(cat "$ZN_DIR/err")"
+
+# Criterion 9: a profile name the engine does not know never becomes a key.
+printf 'strictness: strict\nzones:\n  sandbox:\n    PHP001: ignore\n' > "$ZP/.craft-config.yml"
+zone_out=$(zone_run "$ZP" "$ZN_NOGLOBAL" "find \"\$_RULES_STORE\" -name '*sandbox*' | wc -l | tr -d ' '")
+assert_eq "no store key holds an unknown profile name" "0" "$zone_out"
+assert_contains "the unknown profile is refused aloud" "sandbox" "$(cat "$ZN_DIR/err")"
+
+# Criterion 10: zones belong to the repository, never to the machine.
+mkdir -p "$ZN_DIR/global"
+printf 'zones:\n  legacy:\n    PHP001: ignore\n' > "$ZN_DIR/global/.craft-config.yml"
+printf 'strictness: strict\n' > "$ZP/.craft-config.yml"
+assert_eq "a global zones section is ignored" "warn" \
+    "$(zone_run "$ZP" "$ZN_DIR/global" "rules_severity_for_file src/Legacy/A.php PHP001")"
+
+# Criterion 11: directory entry, then profile, then project, then default.
+printf 'strictness: strict\nrules:\n  PHP001: ignore\nzones:\n  legacy:\n    PHP001: warn\n' > "$ZP/.craft-config.yml"
+printf 'zone: legacy\nrules:\n  PHP001: block\n' > "$ZP/src/Legacy/.craft-rules.yml"
+assert_eq "a directory entry outranks the profile" "block" \
+    "$(zone_run "$ZP" "$ZN_NOGLOBAL" "rules_severity_for_file src/Legacy/A.php PHP001")"
+printf 'zone: legacy\n' > "$ZP/src/Legacy/.craft-rules.yml"
+assert_eq "the profile outranks the project rules entry" "warn" \
+    "$(zone_run "$ZP" "$ZN_NOGLOBAL" "rules_severity_for_file src/Legacy/A.php PHP001")"
+printf 'strictness: strict\nrules:\n  PHP001: ignore\n' > "$ZP/.craft-config.yml"
+assert_eq "the project rules entry outranks the zone default" "ignore" \
+    "$(zone_run "$ZP" "$ZN_NOGLOBAL" "rules_severity_for_file src/Legacy/A.php PHP001")"
+
+# Requirement 6: the test-path relaxation still applies inside a clean zone.
+printf 'strictness: relaxed\n' > "$ZP/.craft-config.yml"
+mkdir -p "$ZP/src/Clean/tests"
+assert_eq "a test path in a clean zone still relaxes SEC001" "warn" \
+    "$(zone_run "$ZP" "$ZN_NOGLOBAL" "rules_severity_for_file src/Clean/tests/ATest.php SEC001")"
+
+# Requirement 8: a profile severity is not an explicit naming.
+printf 'strictness: strict\nzones:\n  clean:\n    PHP001: block\n' > "$ZP/.craft-config.yml"
+assert_eq "a profile entry is not an explicit naming" "1" \
+    "$(zone_run "$ZP" "$ZN_NOGLOBAL" "rules_severity_is_explicit src/Clean/A.php PHP001; echo \$?")"
+
+# Requirement 9: the note a finding carries in each zone.
+assert_eq "the legacy note" "[legacy zone: follow the local patterns and leave the file no worse]" \
+    "$(zone_run "$ZP" "$ZN_NOGLOBAL" "rules_zone_note src/Legacy/A.php")"
+assert_eq "the clean note" "[clean zone: hold the strict rules]" \
+    "$(zone_run "$ZP" "$ZN_NOGLOBAL" "rules_zone_note src/Clean/A.php")"
+assert_eq "no note outside a zone" "" \
+    "$(zone_run "$ZP" "$ZN_NOGLOBAL" "rules_zone_note src/Other/A.php")"
+
+# Criterion 16: the fallback parser reads both forms PyYAML reads.
+ZN_FALLBACK_PY='
+import importlib.util, json, sys
+spec = importlib.util.spec_from_file_location("yaml_parser", sys.argv[1])
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+print(json.dumps(getattr(mod, sys.argv[3])(mod.parse_line_by_line(sys.argv[2])), sort_keys=True))'
+zone_fallback() { # <file> <format function>
+    python3 -c "$ZN_FALLBACK_PY" "$ROOT_DIR/hooks/lib/yaml-parser.py" "$1" "$2"
+}
+printf 'zone: legacy\n' > "$ZN_DIR/zone-only.yml"
+assert_eq "fallback: a zone-only .craft-rules.yml" '{"zone": "legacy"}' \
+    "$(zone_fallback "$ZN_DIR/zone-only.yml" format_rules)"
+printf 'zones:\n  legacy:\n    PHP001: block\n' > "$ZN_DIR/zones.yml"
+assert_eq "fallback: a zones section" '{"zones": {"legacy": {"PHP001": "block"}}}' \
+    "$(zone_fallback "$ZN_DIR/zones.yml" format_config)"
+printf 'strictness: moderate\nrules:\n  PHP001: warn\nzones:\n  clean:\n    PHP002: block\n  legacy:\n    TS001: warn\nstack: php\n' > "$ZN_DIR/both.yml"
+assert_eq "fallback: rules and zones side by side" \
+    '{"rules": {"PHP001": {"severity": "warn"}}, "strictness": "moderate", "zones": {"clean": {"PHP002": "block"}, "legacy": {"TS001": "warn"}}}' \
+    "$(zone_fallback "$ZN_DIR/both.yml" format_config)"
+
+rm -rf "$ZN_DIR"
+
 test_summary

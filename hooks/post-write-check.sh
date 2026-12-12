@@ -596,7 +596,7 @@ add_violation() {
     _post_hold_reason "$rule" "$severity" "$file_path"
     [[ -n "$HELD" ]] && { severity="warn"; message="${message} (${HELD}, not blocking)"; }
     if [[ $ignored -eq 0 ]]; then
-        _record_violation_output "$rule" "$message" "$severity"
+        _record_violation_output "$rule" "${message}$(rules_zone_suffix "$file_path")" "$severity"
     fi
 
     _record_violation_metric "$rule" "$severity" "$ignored"

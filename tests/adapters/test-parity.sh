@@ -206,6 +206,77 @@ fi
 rm -f "$WORK/src/Domain/.craft-rules.yml"
 _clean
 
+# --- a zone resolves the same in the hook and in CI (CR-439) --------------
+#
+# Under a relaxed project, a clean zone holds the strict rules and a legacy
+# zone the moderate ones. Both front-ends ask the engine, so both agree, and
+# a finding in a zone says which zone it is in.
+CLEAN_NOTE="[clean zone: hold the strict rules]"
+LEGACY_NOTE="[legacy zone: follow the local patterns and leave the file no worse]"
+mkdir -p "$WORK/clean" "$WORK/legacy"
+printf 'strictness: relaxed\n' > "$WORK/.craft-config.yml"
+printf 'zone: clean\n' > "$WORK/clean/.craft-rules.yml"
+printf 'zone: legacy\n' > "$WORK/legacy/.craft-rules.yml"
+_zone_post() { # <relative path>: the post-write output, then |rc
+    local out rc=0
+    printf 'const bad: any = 1;\n' > "$WORK/$1"
+    out=$(printf '{"tool_input":{"file_path":"%s"}}' "$WORK/$1" \
+        | bash "$ROOT_DIR/hooks/post-write-check.sh" 2>&1) || rc=$?
+    printf '%s|%s' "$out" "$rc"
+}
+_ci_messages_for() {
+    bash "$ROOT_DIR/ci/craftsman-ci.sh" --format json "$1" 2>/dev/null | python3 -c '
+import json, sys
+for v in json.load(sys.stdin).get("violations") or []:
+    print(v.get("rule"), v.get("message"))'
+}
+ZONE_CLEAN=$(_zone_post clean/Bad.ts)
+ZONE_LEGACY=$(_zone_post legacy/Bad.ts)
+ZONE_NONE=$(_zone_post src/Bad.ts)
+CI_CLEAN=$(_ci_rules_for clean/Bad.ts)
+CI_LEGACY=$(_ci_rules_for legacy/Bad.ts)
+CI_NONE=$(_ci_rules_for src/Bad.ts)
+if [[ "${ZONE_CLEAN##*|}" == "2" ]] && printf '%s' "$CI_CLEAN" | grep -q "^TS001 critical" \
+    && [[ "${ZONE_LEGACY##*|}" == "0" ]] && printf '%s' "$CI_LEGACY" | grep -q "^TS001 warning" \
+    && [[ "${ZONE_NONE##*|}" == "0" ]] && printf '%s' "$CI_NONE" | grep -q "^TS001 warning"; then
+    log_pass "a clean zone blocks and a legacy zone warns under a relaxed project, in the hook and in CI alike"
+else
+    log_fail "zone parity" "clean rc=${ZONE_CLEAN##*|} ci=[$CI_CLEAN] legacy rc=${ZONE_LEGACY##*|} ci=[$CI_LEGACY] none rc=${ZONE_NONE##*|} ci=[$CI_NONE]"
+fi
+if printf '%s' "$ZONE_CLEAN" | grep -qF "TS001" && printf '%s' "$ZONE_CLEAN" | grep -qF "$CLEAN_NOTE" \
+    && printf '%s' "$ZONE_LEGACY" | grep -qF "TS001" && printf '%s' "$ZONE_LEGACY" | grep -qF "$LEGACY_NOTE" \
+    && printf '%s' "$ZONE_NONE" | grep -qF "TS001" \
+    && ! printf '%s' "$ZONE_NONE" | grep -qE "legacy zone|clean zone"; then
+    log_pass "a post-write finding names its zone, and a finding outside a zone names none"
+else
+    log_fail "post-write zone note" "clean=[$(printf '%s' "$ZONE_CLEAN" | tr '\n' ' ' | cut -c1-200)] legacy=[$(printf '%s' "$ZONE_LEGACY" | tr '\n' ' ' | cut -c1-200)] none=[$(printf '%s' "$ZONE_NONE" | tr '\n' ' ' | cut -c1-200)]"
+fi
+CI_CLEAN=$(_ci_messages_for clean/Bad.ts)
+CI_NONE=$(_ci_messages_for src/Bad.ts)
+if printf '%s' "$CI_CLEAN" | grep -qF "TS001 " && printf '%s' "$CI_CLEAN" | grep -qF "$CLEAN_NOTE" \
+    && printf '%s' "$CI_NONE" | grep -qF "TS001 " \
+    && ! printf '%s' "$CI_NONE" | grep -qE "legacy zone|clean zone"; then
+    log_pass "a CI finding names its zone the way the hook does"
+else
+    log_fail "CI zone note" "clean=[$CI_CLEAN] none=[$CI_NONE]"
+fi
+
+# The pre-write gate, on a boundary import in a clean zone of a relaxed project.
+mkdir -p "$WORK/clean/Domain/User"
+RC=0
+HOOK_OUT=$(python3 -c '
+import json, sys
+print(json.dumps({"tool_input": {"file_path": sys.argv[1], "content": sys.argv[2]}}))' \
+    "$WORK/clean/Domain/User/User.php" "$PHP_CONTENT" | bash "$ROOT_DIR/hooks/pre-write-check.sh" 2>&1) || RC=$?
+if [[ "$RC" -eq 2 ]] && printf '%s' "$HOOK_OUT" | grep -q "LAYER001" \
+    && printf '%s' "$HOOK_OUT" | grep -qF "$CLEAN_NOTE"; then
+    log_pass "pre-write refuses LAYER001 in a clean zone and names the zone"
+else
+    log_fail "pre-write zone note" "hook rc=$RC out=[$(printf '%s' "$HOOK_OUT" | tr '\n' ' ' | cut -c1-200)]"
+fi
+rm -f "$WORK/.craft-config.yml"
+_clean
+
 # --- a secret cannot be silenced with a marker, on any front-end ----------
 #
 # An ignore marker naming SEC001 on the line made a hardcoded secret pass the
