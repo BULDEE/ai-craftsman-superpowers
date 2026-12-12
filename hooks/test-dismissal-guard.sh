@@ -47,12 +47,18 @@ _quoted_runs() {
     printf '%s' "$quoted"
 }
 
-# This runs at the end of every turn, so the common case, no red run
-# outstanding, exits on the session state before the config is read: 78 ms
-# with the config first, measured.
+# This runs at the end of every turn. The profile gate and the run record come
+# first, so the common case, no red run outstanding, is recorded as a silent
+# run (CR-456). The strictness read still comes after the "nothing open"
+# exits: 78 ms with the config first, measured.
 INPUT=$(cat)
 source "${SCRIPT_DIR}/lib/session-files.sh"
 session_files_bind "$INPUT"
+source "${SCRIPT_DIR}/lib/config.sh"
+source "${SCRIPT_DIR}/lib/hook-profile.sh"
+hook_profile_should_run "test-dismissal-guard" "standard" || exit 0
+source "${SCRIPT_DIR}/lib/hook-runs.sh"
+hook_runs_begin "$INPUT"
 SESSION_STATE=$(session_file session-state.json)
 [[ -n "$SESSION_STATE" && -f "$SESSION_STATE" ]] || exit 0
 RED_RUNS=$(jq -r '.failed_test_runs // [] | .[].command' "$SESSION_STATE" 2>/dev/null)
@@ -60,11 +66,6 @@ RED_RUNS=$(jq -r '.failed_test_runs // [] | .[].command' "$SESSION_STATE" 2>/dev
 MESSAGE=$(printf '%s' "$INPUT" | jq -r '.last_assistant_message // empty' 2>/dev/null)
 [[ -z "$MESSAGE" ]] && exit 0
 
-source "${SCRIPT_DIR}/lib/config.sh"
-source "${SCRIPT_DIR}/lib/hook-profile.sh"
-hook_profile_should_run "test-dismissal-guard" "standard" || exit 0
-source "${SCRIPT_DIR}/lib/hook-runs.sh"
-hook_runs_begin "$INPUT"
 STRICTNESS=$(config_strictness)
 [[ "$STRICTNESS" == "relaxed" ]] && exit 0
 
