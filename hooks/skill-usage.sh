@@ -19,6 +19,8 @@ INPUT=$(cat)
 session_files_bind "$INPUT"
 source "${SCRIPT_DIR}/lib/hook-profile.sh"
 hook_profile_should_run "skill-usage" "always" || exit 0
+source "${SCRIPT_DIR}/lib/hook-runs.sh"
+hook_runs_begin "$INPUT"
 
 SKILL=$(jq -r '.command_name // .tool_input.skill // empty' <<< "$INPUT" 2>/dev/null)
 [[ "$SKILL" =~ ^craftsman:[a-z][a-z0-9-]{0,63}$ ]] || exit 0

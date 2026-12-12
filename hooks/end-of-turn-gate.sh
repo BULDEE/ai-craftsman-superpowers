@@ -67,6 +67,8 @@ OPEN=$(_open_findings "$SESSION_STATE" "$CWD")
 source "${SCRIPT_DIR}/lib/config.sh"
 source "${SCRIPT_DIR}/lib/hook-profile.sh"
 hook_profile_should_run "end-of-turn-gate" "standard" || exit 0
+source "${SCRIPT_DIR}/lib/hook-runs.sh"
+hook_runs_begin "$INPUT"
 STRICTNESS=$(config_strictness)
 [[ "$STRICTNESS" == "relaxed" ]] && exit 0
 

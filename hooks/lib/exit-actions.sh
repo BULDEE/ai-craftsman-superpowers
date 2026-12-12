@@ -36,20 +36,24 @@ exit_actions_add() {
     _EXIT_ACTIONS+=("$entry")
     if [[ "$_EXIT_ACTIONS_TRAP_LEVEL" != "$BASH_SUBSHELL" ]]; then
         _EXIT_ACTIONS_TRAP_LEVEL="$BASH_SUBSHELL"
-        trap '_exit_actions_run' EXIT
+        trap "_exit_actions_run $BASH_SUBSHELL" EXIT
     fi
 }
 
 # Never `exit`, and always 0: bash leaves with the status it had when the trap
 # started, and a non-zero return here fires the hook's ERR trap, whose `exit 0`
 # turned post-write-check.sh's block into a pass. The verdict is the exit code.
-_exit_actions_run() {
-    local index entry
-    index=${#_EXIT_ACTIONS[@]}
+# The shell's exit status is kept in EXIT_ACTIONS_STATUS for the actions to
+# read (hook-runs.sh tells a block from a pass with it, CR-443). The level is
+# the one the trap was set at: bash 3.2 reads BASH_SUBSHELL as 0 inside the
+# trap of a `$( { ...; } )`, and the parent's actions ran there.
+_exit_actions_run() { # <subshell level the trap was set at>
+    EXIT_ACTIONS_STATUS=$?
+    local level="${1:-$BASH_SUBSHELL}" index=${#_EXIT_ACTIONS[@]} entry
     while [[ "$index" -gt 0 ]]; do
         index=$((index - 1))
         entry="${_EXIT_ACTIONS[$index]}"
-        [[ "${entry%%:*}" == "$BASH_SUBSHELL" ]] || continue
+        [[ "${entry%%:*}" == "$level" ]] || continue
         "${entry#*:}" 2>/dev/null || true
     done
     return 0

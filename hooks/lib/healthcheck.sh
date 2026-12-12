@@ -127,21 +127,49 @@ hc_check_metrics_db() {
     fi
 }
 
+# The mechanisms that stayed silent in 30 days (CR-443): a hook handler, a
+# skill or an agent that never ran, an instinct queue nobody decided on. The
+# database is resolved as hc_check_metrics_db resolves it.
+hc_check_mechanisms() {
+    local db_path="" answer silent
+    [[ -n "${_CRAFTSMAN_SESSION_DATA_DIR:-}" ]] && db_path="${_CRAFTSMAN_SESSION_DATA_DIR}/metrics.db"
+    [[ -n "$db_path" ]] || db_path=$(python3 "${_HC_LIB_DIR}/runtime_paths.py" metrics 2>/dev/null) || db_path=""
+    if [[ -z "$db_path" || ! -f "$db_path" ]]; then
+        _hc_record "mechanisms" "warn" "no metrics database"
+        return
+    fi
+    answer=$(python3 "${_HC_LIB_DIR}/mechanisms_report.py" "$db_path" "${_HC_LIB_DIR%/*/*}" 30 --silent 2>/dev/null) || answer=""
+    silent="${answer%%$'\t'*}"
+    if [[ "$silent" == 0 ]]; then
+        _hc_record "mechanisms" "ok" "every mechanism ran in 30 days"
+        return
+    fi
+    [[ "$silent" =~ ^[0-9]+$ ]] || { _hc_record "mechanisms" "warn" "the mechanisms report could not run"; return; }
+    _hc_record "mechanisms" "warn" "${silent} silent in 30 days: ${answer##*$'\t'}. Report: craftsman-helper mechanisms"
+}
+
+# The installed plugin keeps its manifest at .claude-plugin/plugin.json, the
+# root plugin.json is the fallback (CR-449). A version neither yields is said
+# as such, naming the manifest the plugin ships, never printed as vunknown.
 hc_check_superpowers() {
-    local sp_dir=""
+    local sp_dir="" d manifest version=""
     for d in "${HOME}/.claude/plugins/cache/claude-plugins-official/superpowers"/* "${HOME}/.claude/plugins/superpowers"; do
         [[ -d "$d" ]] && sp_dir="$d" && break
     done
-
-    if [[ -n "$sp_dir" ]]; then
-        local version="unknown"
-        if [[ -f "${sp_dir}/plugin.json" ]]; then
-            version=$(jq -r '.version // "?"' "${sp_dir}/plugin.json" 2>/dev/null || echo "?")
-        fi
-        _hc_record "superpowers" "ok" "v${version} - synergy active"
-    else
+    if [[ -z "$sp_dir" ]]; then
         _hc_record "superpowers" "ok" "not installed (optional)"
+        return
     fi
+    for manifest in "${sp_dir}/.claude-plugin/plugin.json" "${sp_dir}/plugin.json"; do
+        [[ -f "$manifest" ]] || continue
+        version=$(jq -r '.version // empty' "$manifest" 2>/dev/null) || version=""
+        [[ -n "$version" ]] && break
+    done
+    if [[ -z "$version" ]]; then
+        _hc_record "superpowers" "ok" "version not readable at ${sp_dir}/.claude-plugin/plugin.json - synergy active"
+        return
+    fi
+    _hc_record "superpowers" "ok" "v${version} - synergy active"
 }
 
 # /craftsman:team's native mode depends on an experimental env flag; without it
@@ -650,6 +678,7 @@ hc_run_all() {
     hc_check_packs
     hc_check_skills
     hc_check_metrics_db
+    hc_check_mechanisms
     hc_check_lsp
     hc_check_superpowers
     hc_check_agent_teams

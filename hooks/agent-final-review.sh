@@ -23,6 +23,8 @@ hook_profile_should_run "agent-final-review" "standard" || exit 0
 source "${SCRIPT_DIR}/lib/session-files.sh"
 INPUT=$(cat)
 session_files_bind "$INPUT"
+source "${SCRIPT_DIR}/lib/hook-runs.sh"
+hook_runs_begin "$INPUT"
 
 # Gate: skip if strictness is not 'strict'
 if [[ "${CLAUDE_PLUGIN_OPTION_STRICTNESS:-${CLAUDE_PLUGIN_OPTION_strictness:-strict}}" != "strict" ]]; then

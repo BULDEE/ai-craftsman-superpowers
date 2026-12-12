@@ -27,6 +27,8 @@ NL='
 TAB='	'
 
 INPUT=$(cat)
+source "${SCRIPT_DIR}/lib/hook-runs.sh"
+hook_runs_begin "$INPUT"
 command -v jq >/dev/null 2>/dev/null || false
 source "${SCRIPT_DIR}/lib/host.sh"
 HOST=$(host_detect "$INPUT")
@@ -162,7 +164,7 @@ while IFS= read -r FILE_PATH; do
         _deny "$FILE_PATH" "${FILE_PATH} is the gate's own machinery (a host's hook wiring or the installed plugin). Ask the user to change it." "${FILE_PATH} is the quality gate's own machinery (a host's hook wiring or the installed plugin). A session does not rewrite the gate it runs under; ask the user to change it."
     fi
     if _gate_own_config "$FILE_PATH"; then
-        [[ "$PERMISSION_MODE" == "bypassPermissions" ]] && _deny "$FILE_PATH" "$(basename "$FILE_PATH") configures the quality gate itself and this session runs with bypassPermissions, where an ask proceeds unseen. Ask the user to edit it directly." "$(basename "$FILE_PATH") configures the quality gate itself (rule scope, strictness, the debt baseline, or the machine-wide switches), and under bypassPermissions an ask decision proceeds without the user seeing it, so the write is refused. Ask the user to edit the file directly, or to accept it outside bypass mode."
+        [[ "$PERMISSION_MODE" == "bypassPermissions" ]] && _deny "$FILE_PATH" "$(basename "$FILE_PATH") configures the quality gate itself and this session runs with bypassPermissions, where an ask proceeds unseen. Hand the write to the user as /craftsman:setup describes (When a config write is refused): the user runs the command or edits the file, then run config_validate on it and read it back." "$(basename "$FILE_PATH") configures the quality gate itself (rule scope, strictness, the debt baseline, or the machine-wide switches), and under bypassPermissions an ask decision proceeds without the user seeing it, so the write is refused. Hand it to the user as /craftsman:setup describes in When a config write is refused: name the file, the user runs the one command or edits the file themselves, then run config_validate on that file and read it back from disk. Do not retry the write another way."
         host_supports_ask "$HOST" || _deny "$FILE_PATH" "$(basename "$FILE_PATH") configures the quality gate itself and this host cannot hand the write to the user. Ask the user to edit it directly." "$(basename "$FILE_PATH") configures the quality gate itself (rule scope, strictness, or the debt baseline), and this host does not implement the ask decision, so the write is refused. Scoping a rule is the user's decision: ask them to edit the file directly."
         ASK_FILE="$(basename "$FILE_PATH")"
     fi

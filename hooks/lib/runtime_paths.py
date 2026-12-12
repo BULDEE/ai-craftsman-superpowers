@@ -166,7 +166,14 @@ def emit_context() -> None:
     except (RuntimeError, ValueError, OSError, KeyError):
         data = ''
     cache = data or cache_dir()
-    sys.stdout.write('\0'.join((session_id(), data, cache, bound_root(host(), session_id()))) + '\0')
+    fields = (session_id(), data, cache, bound_root(host(), session_id()), hook_event(payload))
+    sys.stdout.write('\0'.join(fields) + '\0')
+
+
+def hook_event(payload: object) -> str:
+    # The event a hook run is recorded under (hooks/lib/hook-runs.sh, CR-443).
+    raw = payload.get('hook_event_name', '') if isinstance(payload, dict) else ''
+    return re.sub(r'[^A-Za-z]', '', str(raw or ''))[:40] or 'unknown'
 
 
 def sweep(days: str = '7') -> None:

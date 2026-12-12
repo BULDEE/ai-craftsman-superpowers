@@ -84,6 +84,7 @@ plugin root (`bash <plugin root>/bin/<name>`).
 | Helper | What it does |
 |--------|--------------|
 | `craftsman-healthcheck --report` | The same diagnostic as `/craftsman:healthcheck`, from a shell |
+| `craftsman-helper mechanisms [--days N]` | Every hook handler, skill, agent and the instinct queue, with what ran over the last N days (default 30), and the ones that stayed silent. No model call |
 | `craftsman-ci export --target <t>` | Export doctrine (`agents-md`, `cursor`, `copilot`; `all` writes these three), Codex roles (`codex-agents`) or the Grok gate (`grok-hooks`) |
 | `craftsman-grok-install` | Install on Grok and write the global gate `~/.grok/hooks/craftsman.json` |
 | `craftsman-factory <command>` | The factory's script: `init`, `queue`, `step`, `summary`, `learn`, `page` (`craftsman-factory --help`). `/craftsman:factory` drives it; `check` runs the factory's gate on the current worktree |

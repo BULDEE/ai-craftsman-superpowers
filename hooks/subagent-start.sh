@@ -22,6 +22,8 @@ INPUT=$(cat)
 session_files_bind "$INPUT"
 source "${SCRIPT_DIR}/lib/hook-profile.sh"
 hook_profile_should_run "subagent-start" "standard" || exit 0
+source "${SCRIPT_DIR}/lib/hook-runs.sh"
+hook_runs_begin "$INPUT"
 source "${SCRIPT_DIR}/lib/config.sh"
 source "${SCRIPT_DIR}/lib/doctrine-ladder.sh"
 

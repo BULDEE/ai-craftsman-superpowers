@@ -498,6 +498,7 @@ test_hook_behavior() {
     run_subtest "SubagentStart hands the blocking rules to the subagent" "$SCRIPT_DIR/core/test-subagent-start.sh" || true
     run_subtest "Shared assertions hold on large texts" "$SCRIPT_DIR/core/test-assert-helpers.sh" || true
     run_subtest "One EXIT trap per shell runs every registered cleanup" "$SCRIPT_DIR/core/test-exit-actions.sh" || true
+    run_subtest "Every hook handler records its run" "$SCRIPT_DIR/core/test-hook-runs.sh" || true
     run_subtest "No hook call leaves a craftsman-* entry in TMPDIR" "$SCRIPT_DIR/core/test-tmpdir-leftovers.sh" || true
 }
 
@@ -733,6 +734,7 @@ test_session_metrics() {
     log_info "Testing session metrics (functional)"
 
     run_subtest "Session metrics tests pass" "$SCRIPT_DIR/core/test-session-metrics.sh" || true
+    run_subtest "The mechanisms report names what stayed silent" "$SCRIPT_DIR/core/test-mechanisms-report.sh" || true
     run_subtest "Acceptance report tests pass" "$SCRIPT_DIR/core/test-acceptance-report.sh" || true
     run_subtest "Metrics consolidation tests pass" "$SCRIPT_DIR/core/test-consolidate-metrics.sh" || true
     run_subtest "Runner integrity tests pass" "$SCRIPT_DIR/core/test-runner-integrity.sh" || true
@@ -863,6 +865,7 @@ test_quick_setup() {
 
     run_subtest "Quick setup tests pass" "$SCRIPT_DIR/core/test-quick-setup.sh" || true
     run_subtest "Setup config command tests pass" "$SCRIPT_DIR/core/test-setup-config.sh" || true
+    run_subtest "Setup handoff tests pass" "$SCRIPT_DIR/core/test-setup-handoff.sh" || true
 }
 
 # Test: Challenge skill (size and its two rare paths, inline again)

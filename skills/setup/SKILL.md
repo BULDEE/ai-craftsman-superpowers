@@ -82,6 +82,10 @@ preferred_tools:
   security: ["gitleaks"]
 ```
 
+Write them into `~/.claude/.craft-config.yml` and keep every other key. When
+that write is refused, follow [When a config write is refused](#when-a-config-write-is-refused):
+the user edits the file, and the check below runs on what landed on disk.
+
 Then check what was written:
 
 ```bash
@@ -98,6 +102,24 @@ Each line it prints is an entry nothing will act on: a stack no loaded pack decl
 
 The default flow when `/craftsman:setup` runs inside a project. Observe first, then ask at most four short questions. Never ask what the repository has already answered.
 
+### Before Step A: a project file already exists
+
+This step applies when `.craft-config.yml` exists at the project root (the workshop profile in `~/.claude/` is not a project config and does not trigger it). With no project file, go to Step A.
+
+**Without `v: 4`**, the file is pre-v4: say so, and offer its migration, **Migrating a pre-v4 file** of [The configuration file (v4)](#the-configuration-file-v4) as written. The four questions of Step B are not asked on that path.
+
+**With `v: 4`**:
+
+1. **Read it back first.** Validate the file and read it back with the command of [The configuration file (v4)](#the-configuration-file-v4). Show the user the line it prints, and the file as it is on disk (the `Read` tool), so `guided` and any rule-id overrides under `rules:` are visible. Relay any line the validator prints. Setup does not end on "nothing changes" while the validator reports a problem.
+2. **Ask what changes.** One `AskUserQuestion` call, in plain words: "Nothing, keep it as it is" / "How strict it is (prototype or production)" / "How many of you work on it (alone or several)" / "How much it explains when it blocks". Each answer but "nothing" maps to one question of Step B: question 2, question 3 and question 4. Question 1 is not offered: a repository with a project file is not new, and Step D settles the baseline.
+3. **Ask only what changes.** Ask the Step B questions for the chosen answers and nothing else.
+   - **Nothing**: no `setup-config` command runs and no project file is written: nothing is written to `.craft-config.yml`. The baseline of item 5 is the only write, and only when its mark is absent. The flow ends with the read-back of item 1 and the baseline report of item 5.
+   - **Question 3 only** (alone or several): nothing is written, it writes no line. On "several", propose `craftsman-ci init` and `craftsman-ci export` as the Step B mapping says.
+   - **Question 2 or 4**: run the command of Step C with the new answers. Take the answers not asked from the current file: `guided: true` gives `--guidance explain`. `guided: false`, or no `guided` line (the plugin then reads `false`), gives `--guidance short`. A `strictness: moderate` line gives `--stage prototype`. No `strictness` line, a `strictness: strict` line or a `strictness: relaxed` line gives `--stage production`: when question 2 is not asked, the file's own `strictness` line is kept as it is (item 4), so this flag only spares an exchange about a value nobody changes. `--project existing` and `--team solo` change no line. The `lowers strictness:` exchange of Step C applies unchanged.
+4. **Replace only the changed lines.** The new file is the existing file with only the lines of the changed keys replaced by the printed ones: the `strictness` line, present or absent, for question 2, the `guided` line for question 4. Keep every other line verbatim: `stack`, rule-id overrides under `rules:`, `sentry_org`, `context_budget` and any other key. Show the result and write it after confirmation. When the write is refused, follow **Project file, reconfiguring** of [When a config write is refused](#when-a-config-write-is-refused).
+5. **Baseline.** When `.craftsman-baseline.json` exists, report it as already taken and never run `craftsman-ci baseline` again ("Already taken" in Step D). When it is absent, run Step D as written: this flow never leaves a repository unmeasured, and the `default=` value of the read-back depends on the mark.
+6. **After a write**, validate the file and read it back again from disk, as the last paragraph of Step D says, and report the values read.
+
 ### Step A: Observe
 
 ```bash
@@ -107,10 +129,10 @@ bash "$(craftsman-path bin/craftsman-helper)" conventions signals
 It prints one JSON line:
 
 ```json
-{"existing_project": true, "commit_count": 412, "has_tests": true, "has_ci": false, "legacy_signal": true}
+{"existing_project": true, "commit_count": 200, "has_tests": true, "has_ci": false, "legacy_signal": true}
 ```
 
-Read it as: `existing_project` becomes true past 20 commits, `legacy_signal` is true when an existing project has no tests or no CI. These are prefills, not decisions. The user still confirms.
+Read it as: `existing_project` becomes true past 20 commits, `legacy_signal` is true when an existing project has no tests or no CI. `commit_count` stops at 200: the command reads at most 200 commits, so a longer history reports 200. These are prefills, not decisions. The user still confirms.
 
 ### Step B: Confirm (4 questions maximum)
 
@@ -211,7 +233,7 @@ bash "$(craftsman-path bin/craftsman-helper)" setup-config --project {project} -
 
 When its stderr carries a line starting with `lowers strictness:`, the file would leave the gate lower than this repository gets without it. Say in plain words what the lower setting stops blocking (under `moderate`, a missing `declare(strict_types=1)`, a class that is not `final`, a setter and the other design and style rules report as warnings instead of refusing the edit, while a boundary or a secret still blocks), and ask for a yes with `AskUserQuestion`. On yes, run the same command again with `--accept-lower`. Without a yes, keep the file printed without it.
 
-Show the printed file, and after confirmation write it verbatim to `.craft-config.yml` with the `Write` tool. Never derive or edit its `strictness` line yourself. When reconfiguring, add below it the keys the old file carried, as [Full interactive walk-through](#full-interactive-walk-through) says. The file is checked after Step D, not here.
+Show the printed file, and after confirmation write it verbatim to `.craft-config.yml` with the `Write` tool. Never derive or edit its `strictness` line yourself. When reconfiguring, add below it the keys the old file carried, as [Full interactive walk-through](#full-interactive-walk-through) says. The file is checked after Step D, not here. When the write is refused, hand it to the user as [When a config write is refused](#when-a-config-write-is-refused) says, with these same answers.
 
 Then offer the workshop profile (`--global`) to this repository, from the project root:
 
@@ -317,7 +339,92 @@ overrides under `rules:`, `sentry_org`, `context_budget`, `guided`, and in
 the global file the machine-owner keys above, `packs: external` included),
 replace a `stack:` mapping with the detected word, drop
 `version:`, the version numbers and the `packs:` switches, add `v: 4`, show
-the result, write it after confirmation, and validate it as above.
+the result, write it after confirmation, and validate it as above. When that
+write is refused, follow [When a config write is refused](#when-a-config-write-is-refused).
+
+---
+
+## When a config write is refused
+
+A `Write` or `Edit` of `.craft-config.yml` (this project) or of
+`~/.claude/.craft-config.yml` (this machine) can be refused, whatever refused
+it. Under `bypassPermissions`, `config-protection.sh` always refuses it, on
+purpose: an ask decision there proceeds without the user seeing it. The refusal
+is not an obstacle to work around. Hand the write to the user, in this order:
+
+1. **Name the file** by its absolute path.
+2. **Give one command or one exact block.** On a first write of the project
+   file, the one command below, which the user runs themselves. In every other
+   case, the exact full content the file must hold, which the user puts in the
+   file with their own editor.
+3. **Wait** until the user says it ran. Offer to type it in the prompt after
+   an exclamation mark, as `! <command>`, so its output lands in the
+   conversation. Never run the write yourself.
+4. **Run `config_validate`** on that file.
+5. **Read it back from disk** and show the values read, not the ones you meant
+   to write.
+
+**Project file, first write** (no `.craft-config.yml` at the project root
+yet). The file is the output of the Step C command, with the same four answers,
+redirected to the file:
+
+```bash
+bash "$(craftsman-path bin/craftsman-helper)" setup-config --project {project} --stage {stage} --team {team} --guidance {guidance} > .craft-config.yml
+```
+
+Add `--accept-lower` before the `>` when the user said yes to the lower
+strictness. The user's shell may not have the plugin's `bin/` on its PATH: run
+`craftsman-path bin/craftsman-helper` yourself, and hand the user the command
+with that absolute path in place of `$(craftsman-path ...)`, preceded by a `cd`
+to the project root, in this shape:
+`cd "<project root>" && bash "<absolute path of craftsman-helper>" setup-config <the same flags> > .craft-config.yml`.
+
+Quick Mode hands over the same command with fixed answers: `--stage
+production` leaves the strictness to the plugin, `--guidance short` writes
+`guided: false`, and `--project existing --team solo` change no line. Like
+every redirection, it applies only when no `.craft-config.yml` exists at the
+project root. With `--force` over an existing file, follow
+**Project file, reconfiguring** below instead: show the exact full content and
+the user edits the file themselves.
+
+```bash
+bash "$(craftsman-path bin/craftsman-helper)" setup-config --project existing --stage production --team solo --guidance short > .craft-config.yml
+```
+
+Read the project file back with `config_validate .craft-config.yml` and the
+file as it is on disk (the `Read` tool). The strictness read-back after
+[Step D](#step-d-take-the-baseline) keeps its place.
+
+**Project file, reconfiguring** (a `.craft-config.yml` exists, a pre-v4 file
+included). A redirection empties the file before the command runs, so it would
+drop the keys the old file carried. Show the exact full content the file must
+hold (the printed file plus the keys kept, or the migrated file), and the user
+edits the file themselves.
+
+**Global file** (`~/.claude/.craft-config.yml`: the `preferred_tools` of
+`--global`, the migration of a pre-v4 global file, the walk-through's profile
+merge). No command prints it, because it is a merge that keeps the machine
+owner's keys. Show the exact resulting full content, every kept key included,
+and the user edits the file themselves. Read it back with:
+
+```bash
+bash -c 'source "$(craftsman-path hooks/lib/config.sh)"; config_validate ~/.claude/.craft-config.yml && cat ~/.claude/.craft-config.yml'
+```
+
+When `preferred_tools` changed, also run `bash "$(craftsman-path
+bin/craftsman-helper)" preferred-tools --check` and relay every line it prints.
+
+Do not:
+
+- retry the refused write through the shell (`Bash` with `printf`, `echo >`,
+  `cat >` or `tee`) or through another tool (an `Edit` after a refused `Write`,
+  a patch, a script). The refusal is about the file, not the tool.
+- ask another session or another agent to write it.
+- hand the user a `printf` command you built yourself. The project file comes
+  from `setup-config`, the global file from the user's own edit.
+- say "setup complete", print the Quick Setup Complete banner or any summary while a
+  handed-over file is absent from disk or `config_validate` reports a problem
+  on it. Name the missing file or relay what the validator printed, and wait.
 
 ---
 
@@ -336,7 +443,7 @@ When `$ARGUMENTS` contains `--quick`, skip ALL interactive questions and auto-ge
    - Run `git config user.name` via Bash tool
    - Fallback: `"Developer"` if not configured
 
-3. **Write the project file** with the `Write` tool: `.craft-config.yml` at the project root, the v4 block of [The configuration file (v4)](#the-configuration-file-v4), with the detected stack, `guided: false`, and no `strictness` line (the plugin derives it with `config_default_strictness`).
+3. **Write the project file** with the `Write` tool: `.craft-config.yml` at the project root, the v4 block of [The configuration file (v4)](#the-configuration-file-v4), with the detected stack, `guided: false`, and no `strictness` line (the plugin derives it with `config_default_strictness`). When the write is refused, hand the user the Quick Mode command of [When a config write is refused](#when-a-config-write-is-refused) instead, and wait for it. That command applies only when no `.craft-config.yml` exists: with `--force` over an existing file, the user edits it themselves with the exact full content shown, as that section says for reconfiguring.
 
 4. **Take the baseline** exactly as [Step D](#step-d-take-the-baseline) says.
 
@@ -352,7 +459,7 @@ When `$ARGUMENTS` contains `--quick`, skip ALL interactive questions and auto-ge
 
 7. **Biases** stay all enabled, by id: `acceleration`, `scope_creep`, `over_optimization`.
 
-8. **Display summary** (no questions asked):
+8. **Display summary** (no questions asked), only once step 5's read-back passed. While `.craft-config.yml` is absent from disk or `config_validate` reports a problem on it, there is no summary: name the problem and wait.
 
 ```
 Quick Setup Complete!
@@ -385,6 +492,6 @@ Exit without changes unless `--force` is also present in `$ARGUMENTS`. A file wi
 For the long guided flow (welcome, profile questions, bias protection, stack, summary), read `references/interactive-walkthrough.md` in this skill's directory, and only when the user asks for the full interactive setup or the situational flow above cannot answer. Whatever the flow:
 
 - Always use `AskUserQuestion` for interactive collection
-- Use `Write` tool to create the config file
+- Use `Write` tool to create the config file. When the write is refused, follow [When a config write is refused](#when-a-config-write-is-refused)
 - Validate the written file with `config_validate`, not only its YAML syntax: a pre-v4 file parses and is still read wrongly
 - If reconfiguring, preserve rule-id overrides under `rules:` and every key of the global file the user added manually

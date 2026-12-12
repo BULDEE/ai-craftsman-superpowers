@@ -529,4 +529,78 @@ _adv_end adv-end
     || log_fail "second SessionEnd recounted" "open rows: $(_adv_open '')"
 rm -rf "$ADV_REPO"
 
+# --- Hook runs folded into hook_runs (CR-443) ----------------------------------
+#
+# Every handler appends `<event>\t<handler>\t<outcome>` to the session's
+# hook-runs file. SessionEnd adds its own line, folds the file into one row per
+# (event, handler), and removes it. A line that is not a run is skipped.
+echo ""
+echo "--- Hook runs at session end ---"
+RUNS_DIR=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-hook-runs-end.XXXXXX")
+mkdir -p "$RUNS_DIR/data"
+_runs_seed() { # <session id>
+    printf 'PostToolUse\tpost-write-check\tsilent\nPostToolUse\tpost-write-check\tsilent\nPostToolUse\tpost-write-check\tsilent\nStop\tend-of-turn-gate\tblocked\nnot a run line\nStop\tend-of-turn-gate\tshouted\n' \
+        > "$RUNS_DIR/data/hook-runs-$1"
+}
+_runs_end() { # <session id> [extra env assignment]
+    echo "{\"session_id\":\"$1\",\"hook_event_name\":\"SessionEnd\",\"cwd\":\"$RUNS_DIR\"}" \
+        | env ${2:-} CLAUDE_PLUGIN_DATA="$RUNS_DIR/data" HOME="$RUNS_DIR" bash "$ROOT_DIR/hooks/session-metrics.sh" >/dev/null 2>&1
+}
+_runs_rows() { # <session id>
+    python3 "$ROOT_DIR/hooks/lib/metrics-query.py" --raw "$RUNS_DIR/data/metrics.db" \
+        "SELECT handler, event, runs, spoke, blocked FROM hook_runs WHERE session_id=? ORDER BY handler" "$1" 2>/dev/null
+}
+
+_runs_seed s1-headless
+_runs_end s1-headless CRAFTSMAN_HEADLESS_VERIFY=1
+if [[ -f "$RUNS_DIR/data/hook-runs-s1-headless" && -z "$(_runs_rows s1-headless)" ]]; then
+    log_pass "a headless SessionEnd leaves the hook-runs file untouched and records no row"
+else
+    log_fail "headless SessionEnd and hook runs" "rows: $(_runs_rows s1-headless)"
+fi
+
+_runs_seed s1
+_runs_end s1
+rows=$(_runs_rows s1)
+if grep -qx 'post-write-check|PostToolUse|3|0|0' <<< "$rows" && grep -qx 'end-of-turn-gate|Stop|1|0|1' <<< "$rows"; then
+    log_pass "hook_runs holds post-write-check|PostToolUse|3|0|0 and end-of-turn-gate|Stop|1|0|1"
+else
+    log_fail "hook_runs rows" "got: $(tr '\n' ' ' <<< "$rows")"
+fi
+if grep -qx 'session-metrics|SessionEnd|1|0|0' <<< "$rows"; then
+    log_pass "SessionEnd records its own run, silent"
+else
+    log_fail "session-metrics row" "got: $(tr '\n' ' ' <<< "$rows")"
+fi
+if [[ "$(wc -l <<< "$rows" | tr -d ' ')" == 3 ]]; then
+    log_pass "the malformed lines are skipped"
+else
+    log_fail "malformed lines" "got: $(tr '\n' ' ' <<< "$rows")"
+fi
+if [[ ! -e "$RUNS_DIR/data/hook-runs-s1" ]]; then
+    log_pass "the hook-runs file is gone"
+else
+    log_fail "hook-runs file removed" "still present"
+fi
+tags=$(python3 "$ROOT_DIR/hooks/lib/metrics-query.py" --raw "$RUNS_DIR/data/metrics.db" \
+    "SELECT COUNT(*) FROM hook_runs WHERE session_id='s1' AND project_hash <> '' AND host IS NOT NULL" 2>/dev/null)
+if [[ "$tags" == 3 ]]; then
+    log_pass "each row carries the project hash and the session tags"
+else
+    log_fail "row tags" "tagged rows: $tags"
+fi
+# The host is read from the payload (`craftsman_host`, an adapter's mark) and
+# reaches the rows verbatim: awk -v would have read its backslash as an escape.
+printf 'Stop\tend-of-turn-gate\tsilent\n' > "$RUNS_DIR/data/hook-runs-s2"
+echo '{"session_id":"s2","hook_event_name":"SessionEnd","craftsman_host":"adapter\\tx"}' \
+    | CLAUDE_PLUGIN_DATA="$RUNS_DIR/data" HOME="$RUNS_DIR" bash "$ROOT_DIR/hooks/session-metrics.sh" >/dev/null 2>&1
+hosts=$(python3 "$ROOT_DIR/hooks/lib/metrics-query.py" --raw "$RUNS_DIR/data/metrics.db" \
+    "SELECT DISTINCT host FROM hook_runs WHERE session_id='s2'" 2>/dev/null)
+if [[ "$hosts" == 'adapter\tx' ]]; then
+    log_pass "a host holding a backslash is recorded verbatim"
+else
+    log_fail "host verbatim" "got '$hosts'"
+fi
+rm -rf "$RUNS_DIR"
+
 test_summary

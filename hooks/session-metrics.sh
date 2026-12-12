@@ -168,6 +168,13 @@ metrics_record_session "${SESSION_DURATION:-0}" "$SKILLS_JSON" "$AGENTS_JSON" "$
 
 # Output summary as systemMessage (non-blocking)
 SUMMARY_MSG=$(build_summary_message)
+
+# The runs every handler of this session recorded (hooks/lib/hook-runs.sh),
+# this one included, folded into hook_runs (CR-443).
+HOOK_RUNS_FILE=$(session_file hook-runs)
+printf 'SessionEnd\tsession-metrics\t%s\n' "$([[ -n "$SUMMARY_MSG" ]] && echo spoke || echo silent)" >> "$HOOK_RUNS_FILE" 2>/dev/null || true
+metrics_record_hook_runs "$HOOK_RUNS_FILE" 2>/dev/null || true
+
 if [[ -n "$SUMMARY_MSG" ]]; then
     jq -n --arg msg "Session summary: ${SUMMARY_MSG}. Details: /craftsman:metrics (the user runs it)." '{
         systemMessage: $msg
@@ -177,6 +184,6 @@ fi
 record_advisory_left_open 2>/dev/null || true
 
 # Clear session state for correction learning + start-time marker + writes counter
-rm -f "$SESSION_STATE" "$START_TS_FILE" "$WRITES_FILE" "$VIOLATIONS_FILE" "$SKILLS_FILE"
+rm -f "$SESSION_STATE" "$START_TS_FILE" "$WRITES_FILE" "$VIOLATIONS_FILE" "$SKILLS_FILE" "$HOOK_RUNS_FILE"
 
 exit 0

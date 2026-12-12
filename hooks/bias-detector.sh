@@ -20,6 +20,8 @@ INPUT=$(cat)
 session_files_bind "$INPUT"
 source "${SCRIPT_DIR}/lib/hook-profile.sh"
 hook_profile_should_run "bias-detector" "always" || exit 0
+source "${SCRIPT_DIR}/lib/hook-runs.sh"
+hook_runs_begin "$INPUT"
 # Prompt hooks can recover a native binding when SessionStart was missed.
 [[ "$CRAFTSMAN_SESSION_HOST" == "grok" ]] && session_files_register
 SESSION_STATE=$(session_file session-state.json)

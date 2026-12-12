@@ -126,7 +126,7 @@ profile:
     - {bias2}
 ```
 
-Use the `Write` tool (or `Edit` for the merge), then validate and read back both files with the command of [The configuration file (v4)](#the-configuration-file-v4) (`config_validate ~/.claude/.craft-config.yml` for the second). Take the baseline as [Step D](#step-d-take-the-baseline) says.
+Use the `Write` tool (or `Edit` for the merge), then validate and read back both files with the command of [The configuration file (v4)](#the-configuration-file-v4) (`config_validate ~/.claude/.craft-config.yml` for the second). When either write is refused, hand it to the user as [When a config write is refused](#when-a-config-write-is-refused) says, and display the summary only once both files are on disk and validated. Take the baseline as [Step D](#step-d-take-the-baseline) says.
 
 ### Step 6: Display Summary
 
@@ -186,6 +186,6 @@ Happy crafting!
 ## Important Notes
 
 - Always use `AskUserQuestion` for interactive collection
-- Use `Write` tool to create the config file
+- Use `Write` tool to create the config file. When the write is refused, follow [When a config write is refused](#when-a-config-write-is-refused)
 - Validate the written file with `config_validate`, not only its YAML syntax: a pre-v4 file parses and is still read wrongly
 - If reconfiguring, preserve rule-id overrides under `rules:` and every key of the global file the user added manually

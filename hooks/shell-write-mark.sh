@@ -17,6 +17,8 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/exported-gate.sh" # one gate per writ
 trap 'exit 0' ERR
 
 INPUT=$(cat)
+source "$(dirname "${BASH_SOURCE[0]}")/lib/hook-runs.sh"
+hook_runs_begin "$INPUT"
 [[ "$(printf '%s' "$INPUT" | jq -r '.tool_name // empty' 2>/dev/null)" == "Bash" ]] || exit 0
 source "$(dirname "${BASH_SOURCE[0]}")/lib/shell-writes.sh"
 shell_writes_mark "$INPUT" >/dev/null 2>&1

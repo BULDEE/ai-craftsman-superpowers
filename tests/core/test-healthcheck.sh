@@ -539,5 +539,121 @@ else
 fi
 rm -rf "$SW_WORK"
 
-echo "Results: ${TESTS_PASSED} passed, ${TESTS_FAILED} failed"
+# The mechanisms row (CR-443): warn naming what stayed silent in 30 days and
+# pointing at the report, ok once every declared mechanism ran, warn with no
+# database. Seeded through the real schema (metrics_init, instincts.py).
+MECH_DATA=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-hc-mechanisms.XXXXXX")
+_mech_sql() {
+    python3 "$ROOT_DIR/hooks/lib/metrics-query.py" "$MECH_DATA/metrics.db" "$@" >/dev/null
+}
+_mech_schema() {
+    ( _CRAFTSMAN_SESSION_DATA_DIR="$MECH_DATA"; source "$ROOT_DIR/hooks/lib/metrics-db.sh" && metrics_init ) 2>/dev/null
+    python3 -c 'import sqlite3, sys; sys.path.insert(0, sys.argv[2]); import instincts; sqlite3.connect(sys.argv[1]).executescript(instincts.SCHEMA)' \
+        "$MECH_DATA/metrics.db" "$ROOT_DIR/hooks/lib"
+}
+_mech_row() {
+    CLAUDE_PLUGIN_DATA="$MECH_DATA" bash "$ROOT_DIR/bin/craftsman-healthcheck" --json 2>/dev/null \
+        | jq -r '.[] | select(.name == "mechanisms") | "\(.status)|\(.message)"'
+}
+
+ROW=$(_mech_row)
+if [[ "$ROW" == "warn|no metrics database" ]]; then
+    log_pass "mechanisms: warn with no metrics database"
+else
+    log_fail "mechanisms with no database" "$ROW"
+fi
+
+_mech_schema
+_mech_sql "INSERT INTO hook_runs (project_hash, event, handler, runs, spoke) VALUES ('p1', 'UserPromptSubmit', 'bias-detector', 5, 2)"
+_mech_sql "INSERT INTO hook_runs (project_hash, event, handler, runs) VALUES ('p1', 'PreCompact', 'pre-compact-save', 4)"
+_mech_sql "INSERT INTO sessions (project_hash, skills_used, agents_spawned) VALUES ('p2', '[\"craftsman:debug\"]', '[]')"
+for rule in PHP001 PHP002 PHP003; do
+    _mech_sql "INSERT INTO instincts (project_hash, rule, status) VALUES ('p1', ?, 'candidate')" "$rule"
+done
+ROW=$(_mech_row)
+if [[ "$ROW" == "warn|"*" silent in 30 days: "* && "$ROW" == *"agent-sentry-context@Stop"* && "$ROW" == *"craftsman:ci"* \
+    && "$ROW" == *"instinct-queue"* && "$ROW" != *"pre-compact-save@PreCompact"* && "$ROW" == *"Report: craftsman-helper mechanisms" ]]; then
+    log_pass "mechanisms: warn naming the silent ones, pointing at craftsman-helper mechanisms"
+else
+    log_fail "mechanisms with silent ones" "$ROW"
+fi
+
+jq -r '.hooks | to_entries[] | .key as $event | .value[].hooks[].command
+    | capture("/hooks/(?<stem>[A-Za-z0-9_-]+)[.]sh") | "\($event)\u001f\(.stem)"' "$ROOT_DIR/hooks/hooks.json" | sort -u \
+    | sed 's/^/p1\x1f/; s/$/\x1f1/' \
+    | python3 "$ROOT_DIR/hooks/lib/metrics-query.py" --batch "$MECH_DATA/metrics.db" \
+        "INSERT INTO hook_runs (project_hash, event, handler, runs) VALUES (?, ?, ?, ?)"
+SKILLS_ALL=$(find "$ROOT_DIR/skills" -mindepth 2 -maxdepth 2 -name SKILL.md | awk -F/ '{print "craftsman:" $(NF-1)}' | jq -R . | jq -sc .)
+AGENTS_ALL=$(find "$ROOT_DIR/agents" -maxdepth 1 -name '*.md' | sed 's|.*/||; s|[.]md$||' | jq -R . | jq -sc .)
+_mech_sql "INSERT INTO sessions (project_hash, skills_used, agents_spawned) VALUES ('p2', ?, ?)" "$SKILLS_ALL" "$AGENTS_ALL"
+_mech_sql "UPDATE instincts SET status = 'approved', reviewed_at = datetime('now') WHERE rule = 'PHP001'"
+ROW=$(_mech_row)
+if [[ "$ROW" == "ok|every mechanism ran in 30 days" ]]; then
+    log_pass "mechanisms: ok once every declared mechanism ran and the queue decided"
+else
+    log_fail "mechanisms all ran" "$ROW"
+fi
+rm -rf "$MECH_DATA"
+
+# The superpowers row (CR-449): the installed plugin keeps its manifest at
+# .claude-plugin/plugin.json, the root plugin.json is the fallback, and a
+# version that cannot be read is said as such, never printed as vunknown.
+SP_HOME=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-hc-superpowers.XXXXXX")
+SP_DIR="$SP_HOME/.claude/plugins/cache/claude-plugins-official/superpowers/7.0.2"
+_sp_row() {
+    ( HOME="$SP_HOME"; _HC_NAMES=(); _HC_STATUSES=(); _HC_MESSAGES=(); _HC_PASS=0; _HC_TOTAL=0
+      hc_check_superpowers; printf '%s|%s' "${_HC_STATUSES[0]}" "${_HC_MESSAGES[0]}" )
+}
+
+ROW=$(_sp_row)
+if [[ "$ROW" == "ok|not installed (optional)" ]]; then
+    log_pass "superpowers: not installed (optional) with no install directory"
+else
+    log_fail "superpowers with no install directory" "$ROW"
+fi
+
+mkdir -p "$SP_DIR/.claude-plugin"
+printf '{"name":"superpowers","version":"7.0.2"}\n' > "$SP_DIR/.claude-plugin/plugin.json"
+ROW=$(_sp_row)
+if [[ "$ROW" == "ok|v7.0.2 - synergy active" ]]; then
+    log_pass "superpowers: reads the version from .claude-plugin/plugin.json"
+else
+    log_fail "superpowers with .claude-plugin/plugin.json" "$ROW"
+fi
+
+printf '{"name":"superpowers","version":"6.1.0"}\n' > "$SP_DIR/plugin.json"
+ROW=$(_sp_row)
+if [[ "$ROW" == "ok|v7.0.2 - synergy active" ]]; then
+    log_pass "superpowers: .claude-plugin/plugin.json wins over the root plugin.json"
+else
+    log_fail "superpowers with both manifests" "$ROW"
+fi
+
+rm -rf "$SP_DIR/.claude-plugin"
+ROW=$(_sp_row)
+if [[ "$ROW" == "ok|v6.1.0 - synergy active" ]]; then
+    log_pass "superpowers: falls back to the root plugin.json"
+else
+    log_fail "superpowers with the root plugin.json only" "$ROW"
+fi
+
+rm -f "$SP_DIR/plugin.json"
+ROW=$(_sp_row)
+if [[ "$ROW" == "ok|version not readable at $SP_DIR/.claude-plugin/plugin.json - synergy active" && "$ROW" != *vunknown* ]]; then
+    log_pass "superpowers: says the version is not readable, naming the path, with no manifest"
+else
+    log_fail "superpowers with no manifest" "$ROW"
+fi
+
+mkdir -p "$SP_DIR/.claude-plugin"
+printf '{"name":"superpowers"}\n' > "$SP_DIR/.claude-plugin/plugin.json"
+ROW=$(_sp_row)
+if [[ "$ROW" == "ok|version not readable at $SP_DIR/.claude-plugin/plugin.json - synergy active" ]]; then
+    log_pass "superpowers: a manifest without a version is not readable either"
+else
+    log_fail "superpowers with a manifest holding no version" "$ROW"
+fi
+rm -rf "$SP_HOME"
+
+echo "Results:${TESTS_PASSED} passed, ${TESTS_FAILED} failed"
 [[ $TESTS_FAILED -eq 0 ]] && exit 0 || exit 1

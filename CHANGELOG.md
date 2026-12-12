@@ -7,7 +7,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- The model may now start `/craftsman:design`, `/craftsman:refactor` and
+  `/craftsman:spec` by itself, each on one narrow trigger written in its
+  description (CR-437, #265, ADR-0034): a design decision with two or more
+  designs on the table (a domain type, or a design pattern weighed against
+  "no pattern"), a named smell refactored with tests before and after, and
+  tests first when the user asks for them. `plan`, `workflow`, `legacy`, `git`
+  and the diagnostics stay user-typed. `design` loses its `paths:` key and
+  decides a pattern inside its four phases. With Superpowers present, the
+  SessionStart line reads "SYNERGY: Superpowers runs the process. Craftsman
+  gates every write, its skills above still start on their triggers. Run
+  /craftsman:challenge after." The skill listing the plugin loads into every
+  session measures 1,843 characters, up from 1,122, and
+  `tests/core/test-skill-listing-cost.sh` fails above 2,000.
+
+## [4.29.0] - 2026-12-11
+
 ### Added
+- The plugin reports which of its mechanisms stayed silent (CR-443, #270).
+  Every hook handler records one line per run (event, handler, outcome:
+  `silent`, `spoke` or `blocked`) through `hooks/lib/hook-runs.sh`, with no
+  database write and no python3 start on the hot path. SessionEnd folds the
+  lines into a new `hook_runs` table, one row per session, event and handler.
+  `craftsman-helper mechanisms [--days N]` lists every declared handler,
+  skill and agent and the instinct queue, tells a mechanism that never ran
+  from one that ran and said nothing, and names the silent ones. The
+  healthcheck gains a `mechanisms` line. Runs before this change, runs of a
+  session that ended without SessionEnd, and Level 2 and 3 analyser runs are
+  not recorded: the report says when handler recording starts.
+- `_exit_actions_run` keeps the shell's exit status in `EXIT_ACTIONS_STATUS`,
+  and runs the actions of the level its trap was set at: bash 3.2 reads
+  `BASH_SUBSHELL` as 0 in the trap of a `$( { ...; } )`, so a parent's
+  actions (pre-write-check.sh's mirror cleanup) ran early inside one.
 - A finding carries the technique that fixes it, the first time its rule fires
   in a session (CR-436, #264). A rule may declare `technique` (one line) and
   `technique_source` (a knowledge file, relative to the plugin root) in the
@@ -102,19 +134,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   example now passes it silently. Nothing is installed (ADR-0019).
 
 ### Changed
-- The model may now start `/craftsman:design`, `/craftsman:refactor` and
-  `/craftsman:spec` by itself, each on one narrow trigger written in its
-  description (CR-437, #265, ADR-0034): a design decision with two or more
-  designs on the table (a domain type, or a design pattern weighed against
-  "no pattern"), a named smell refactored with tests before and after, and
-  tests first when the user asks for them. `plan`, `workflow`, `legacy`, `git`
-  and the diagnostics stay user-typed. `design` loses its `paths:` key and
-  decides a pattern inside its four phases. With Superpowers present, the
-  SessionStart line reads "SYNERGY: Superpowers runs the process. Craftsman
-  gates every write, its skills above still start on their triggers. Run
-  /craftsman:challenge after." The skill listing the plugin loads into every
-  session measures 1,843 characters, up from 1,122, and
-  `tests/core/test-skill-listing-cost.sh` fails above 2,000.
 - The outcome benchmark records the paired run of the fixed `p12-vat-number`
   task: both arms pass 10 of 10, so the task as reworded shows no gap and is
   dropped until its prompt stops saying how two VAT numbers compare (CR-430,
