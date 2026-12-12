@@ -78,7 +78,16 @@ B=$(_with "$WORK/bin-both" CRAFTSMAN_REVIEW_BACKEND=codex-cli -- 'semantic_backe
 printf 'review:\n  backend: codex-cli\n' > "$WORK/global/.craft-config.yml"
 B=$(_with "$WORK/bin-both" -- 'semantic_backend')
 [[ "$B" == "codex-cli" ]] && log_pass "review.backend in the global file overrides auto" || log_fail "global override" "$B"
+mkdir -p "$WORK/project"
+printf 'v: 4\nreview:\n  backend: codex-cli\n' > "$WORK/project/.craft-config.yml"
+rm -f "$WORK/global/.craft-config.yml"
+B=$(_with "$WORK/bin-both" -- "cd '$WORK/project' && semantic_backend")
+[[ "$B" == "claude-cli" ]] && log_pass "review.backend in a project file does not choose the backend (CR-454)" \
+    || log_fail "a project file chose the review backend" "$B"
 printf 'review:\n  backend: none\n' > "$WORK/global/.craft-config.yml"
+B=$(_with "$WORK/bin-both" -- "cd '$WORK/project' && semantic_backend")
+[[ "$B" == "none" ]] && log_pass "the global review.backend holds against a project file that names another" \
+    || log_fail "a project file outranked the global review.backend" "$B"
 B=$(_with "$WORK/bin-both" -- 'haiku_verify_possible && echo possible || echo impossible')
 [[ "$B" == "impossible" ]] && log_pass "review.backend none switches the layer off even with both CLIs present" || log_fail "none switch" "$B"
 rm -f "$WORK/global/.craft-config.yml"

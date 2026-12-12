@@ -558,9 +558,9 @@ else
     log_fail "review backend: config_validate accepts a review block (CR-454)" "got '$got'"
 fi
 
-if jq -e '.properties.review.properties.backend.enum == ["auto","claude-cli","codex-cli","grok-cli","none"] and .properties.review.properties.backend.default == "auto" and .properties.review.additionalProperties == false' \
+if jq -e '.properties.review.properties.backend.enum == ["auto","claude-cli","codex-cli","grok-cli","none"] and .properties.review.properties.backend.default == "auto" and .properties.review.additionalProperties == false and .properties.review["$comment"] == "global config only"' \
     "$ROOT_DIR/schemas/craft-config.schema.json" >/dev/null 2>&1; then
-    log_pass "review backend: the schema declares the five backends, auto by default"
+    log_pass "review backend: the schema declares the five backends, auto by default, global config only"
 else
     log_fail "review backend: the schema declares review" "schemas/craft-config.schema.json"
 fi
