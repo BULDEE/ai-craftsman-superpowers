@@ -542,6 +542,50 @@ else
 fi
 
 echo ""
+echo "=== The claude-md arm carries the write ladder as a project CLAUDE.md (CR-464) ==="
+
+# The arm asks whether the ladder needs the plugin at all: the same sentences,
+# written by the project, with no hook behind them. The file is part of the
+# starting point, never the agent's change, and the other arms get none.
+for arm in bare craftsman claude-md; do
+    BENCH_CLAUDE="$WORK/bin/claude-noop" bash "$BENCH/run.sh" --arm "$arm" --tasks p01-money-vo --out "$WORK/arms" >/dev/null 2>&1
+done
+LADDER_RUN="$WORK/arms/claude-md/p01-money-vo"
+
+if [[ -f "$LADDER_RUN/work/CLAUDE.md" ]] && git -C "$LADDER_RUN/work" cat-file -e HEAD:CLAUDE.md 2>/dev/null \
+    && [[ "$(jq -r .changed_files "$LADDER_RUN/result.json" 2>/dev/null)" == 0 ]]; then
+    log_pass "--arm claude-md leaves CLAUDE.md in the seed commit, not in the changed files"
+else
+    log_fail "claude-md seed" "file: $(ls "$LADDER_RUN/work/CLAUDE.md" 2>&1), seed commit: $(git -C "$LADDER_RUN/work" ls-tree --name-only HEAD CLAUDE.md 2>&1), changed_files: $(jq -r .changed_files "$LADDER_RUN/result.json" 2>&1)"
+fi
+
+( source "$ROOT_DIR/hooks/lib/doctrine-ladder.sh" && doctrine_ladder ) > "$WORK/ladder.txt"
+if [[ -s "$WORK/ladder.txt" ]] && cmp -s "$WORK/ladder.txt" "$LADDER_RUN/work/CLAUDE.md"; then
+    log_pass "the claude-md arm's CLAUDE.md is what doctrine_ladder prints"
+else
+    log_fail "claude-md content" "$(diff "$WORK/ladder.txt" "$LADDER_RUN/work/CLAUDE.md" 2>&1 | head -6)"
+fi
+
+STRAY=""
+for arm in bare craftsman; do
+    [[ -f "$WORK/arms/$arm/p01-money-vo/result.json" ]] || STRAY+="${arm} did not run, "
+    [[ -e "$WORK/arms/$arm/p01-money-vo/work/CLAUDE.md" ]] && STRAY+="${arm} has a CLAUDE.md, "
+done
+if [[ -z "$STRAY" ]]; then
+    log_pass "the bare and craftsman arms leave no CLAUDE.md"
+else
+    log_fail "CLAUDE.md on other arms" "$STRAY"
+fi
+
+ERR=$(BENCH_CLAUDE="$WORK/bin/claude-noop" bash "$BENCH/run.sh" --arm plugin --tasks p01-money-vo --out "$WORK/bad-arm" 2>&1 >/dev/null)
+STATUS=$?
+if [[ "$STATUS" == 2 && "$ERR" == *bare* && "$ERR" == *craftsman* && "$ERR" == *claude-md* && ! -e "$WORK/bad-arm" ]]; then
+    log_pass "an unknown arm is refused with exit 2, naming the three arms"
+else
+    log_fail "unknown arm" "exit ${STATUS} '${ERR}'"
+fi
+
+echo ""
 echo "=== Repeated runs (CR-426) ==="
 
 BENCH_CLAUDE="$WORK/bin/claude-noop" bash "$BENCH/run.sh" --arm bare --runs 3 --tasks p01-money-vo --out "$WORK/runs" >/dev/null 2>&1
