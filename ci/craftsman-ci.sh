@@ -564,6 +564,14 @@ W_RULES=()
 W_MESSAGES=()
 W_SEVERITIES=()
 
+# The language each finding's file resolved to, parallel to the arrays above,
+# and the language of every scanned file: the practices measure (CR-438)
+# divides by the scan's own count, never by a second walk that would drift.
+V_LANGUAGES=()
+W_LANGUAGES=()
+SCANNED_LANGUAGES=()
+_CI_CURRENT_LANGUAGE=""
+
 FILES_SCANNED=0
 FILES_DISCOVERED=0
 FIND_PREDICATE=()
@@ -619,8 +627,10 @@ _ci_held_by_baseline() { # <file> <rule> <severity>
 _ci_record_finding() { # <severity> <file> <line> <rule> <message>
     if [[ "$1" == "block" ]]; then
         V_FILES+=("$2"); V_LINES+=("$3"); V_RULES+=("$4"); V_MESSAGES+=("$5"); V_SEVERITIES+=("error")
+        V_LANGUAGES+=("$_CI_CURRENT_LANGUAGE")
     else
         W_FILES+=("$2"); W_LINES+=("$3"); W_RULES+=("$4"); W_MESSAGES+=("$5"); W_SEVERITIES+=("warning")
+        W_LANGUAGES+=("$_CI_CURRENT_LANGUAGE")
     fi
 }
 
@@ -817,6 +827,9 @@ scan_file() {
 
     # Set globals for pack validator compatibility
     _CI_CURRENT_FILE="$file"
+    # Every finding of this file is recorded before scan_file returns, the
+    # flushed precedence ones included, so the global is the file's language.
+    _CI_CURRENT_LANGUAGE="$language"
     FILE_PATH="$file"
     FILE_PATTERN="$file"
 
@@ -837,6 +850,7 @@ scan_file() {
     precedence_flush
 
     FILES_SCANNED=$((FILES_SCANNED + 1))
+    SCANNED_LANGUAGES+=("$language")
 }
 
 # Build find's -name predicate from the loaded packs' declared extensions.
@@ -1256,12 +1270,13 @@ _json_escape() {
 
 # One entry of the violations array, led by a comma after the first.
 _JSON_FIRST=true
-_json_entry() { # <rule> <file> <line> <message> <severity>
-    local file msg
+_json_entry() { # <rule> <file> <line> <message> <severity> <language>
+    local file msg language
     file=$(_json_escape "$2")
     msg=$(_json_escape "$4")
+    language=$(_json_escape "$6")
     [[ "$_JSON_FIRST" != "true" ]] && printf ','
-    printf '\n    {"rule":"%s","file":"%s","line":%s,"message":"%s","severity":"%s"}' "$1" "$file" "$3" "$msg" "$5"
+    printf '\n    {"rule":"%s","file":"%s","line":%s,"message":"%s","severity":"%s","language":"%s"}' "$1" "$file" "$3" "$msg" "$5" "$language"
     _JSON_FIRST=false
 }
 
@@ -1269,10 +1284,10 @@ _json_entries() {
     local i
     _JSON_FIRST=true
     for i in "${!V_FILES[@]}"; do
-        _json_entry "${V_RULES[$i]}" "${V_FILES[$i]}" "${V_LINES[$i]}" "${V_MESSAGES[$i]}" "critical"
+        _json_entry "${V_RULES[$i]}" "${V_FILES[$i]}" "${V_LINES[$i]}" "${V_MESSAGES[$i]}" "critical" "${V_LANGUAGES[$i]}"
     done
     for i in "${!W_FILES[@]}"; do
-        _json_entry "${W_RULES[$i]}" "${W_FILES[$i]}" "${W_LINES[$i]}" "${W_MESSAGES[$i]}" "warning"
+        _json_entry "${W_RULES[$i]}" "${W_FILES[$i]}" "${W_LINES[$i]}" "${W_MESSAGES[$i]}" "warning" "${W_LANGUAGES[$i]}"
     done
 }
 
@@ -1286,10 +1301,25 @@ _json_scope() {
 EOF
 }
 
+# {"<language>": <files scanned>, ...}. Bash 3.2 has no associative array,
+# so the scanned languages are counted at render time.
+_json_files_by_language() {
+    local count language first=true
+    printf '{'
+    while read -r count language; do
+        [[ -z "$language" ]] && continue
+        [[ "$first" == true ]] || printf ', '
+        printf '"%s": %s' "$(_json_escape "$language")" "$count"
+        first=false
+    done < <(printf '%s\n' "${SCANNED_LANGUAGES[@]+"${SCANNED_LANGUAGES[@]}"}" | sort | uniq -c)
+    printf '}'
+}
+
 _json_summary() { # <violations> <warnings>
     cat <<EOF
   "summary": {
     "files_scanned": ${FILES_SCANNED},
+    "files_by_language": $(_json_files_by_language),
     "violations": ${1},
     "warnings": ${2},
     "debt": {"markers": ${DEBT_MARKERS}, "no_trigger": ${DEBT_NO_TRIGGER}, "overdue": ${DEBT_OVERDUE}}
