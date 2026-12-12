@@ -168,16 +168,24 @@ def first_domain_type(root: str, relative_directory: str, language: str) -> tupl
     return (name, relative, line)
 
 
-def write_findings(path: str, payload: str) -> list:
-    absolute = os.path.realpath(path)
+def domain_location(absolute: str) -> tuple:
+    """(repository root, path relative to it, domain directory relative to
+    it), or an empty tuple for a file in no repository or under no domain."""
     root = repository_root(absolute)
     if not root:
-        return []
+        return ()
     relative = os.path.relpath(absolute, root)
-    language = lang_registry_read.language_for_path(absolute)
     directory = domain_directory(relative)
-    if not directory or not lang_registry_read.values(language, "domain_type_patterns"):
+    return (root, relative, directory) if directory else ()
+
+
+def write_findings(path: str, payload: str) -> list:
+    absolute = os.path.realpath(path)
+    language = lang_registry_read.language_for_path(absolute)
+    location = domain_location(absolute)
+    if not location or not lang_registry_read.values(language, "domain_type_patterns"):
         return []
+    root, relative, directory = location
     tool_input = json.loads(payload).get("tool_input") or {}
     names = new_member_names(tool_input, committed_text(root, relative), language)
     found = findings(_file_text(absolute), names, language) if names else []

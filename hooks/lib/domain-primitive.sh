@@ -16,26 +16,23 @@
 
 _DOMAIN_PRIMITIVE_PY="${BASH_SOURCE[0]%/*}/domain_primitive.py"
 
-# _domain_primitive_in_repository_domain <absolute file>: true when the path
-# relative to its repository root holds a `domain` segment. No fork.
+# _domain_primitive_in_repository_domain <file>: true when the path relative
+# to its repository root holds a `domain` segment. No fork.
 _domain_primitive_in_repository_domain() {
-    local file="$1" dir="${1%/*}"
-    while [[ -n "$dir" ]]; do
-        if [[ -e "$dir/.git" ]]; then
-            [[ "/${file#"$dir"/}" == */[Dd][Oo][Mm][Aa][Ii][Nn]/* ]]
-            return
-        fi
+    local file="$1" dir
+    [[ "$file" == /* ]] || file="$PWD/$file"
+    [[ "$file" == */[Dd][Oo][Mm][Aa][Ii][Nn]/* ]] || return 1
+    dir="${file%/*}"
+    while [[ -n "$dir" && ! -e "$dir/.git" ]]; do
         dir="${dir%/*}"
     done
-    return 1
+    [[ -n "$dir" && "/${file#"$dir"/}" == */[Dd][Oo][Mm][Aa][Ii][Nn]/* ]]
 }
 
 # domain_primitive_check <file> <payload> <language>
 domain_primitive_check() {
     local file="$1" payload="$2" language="$3" found line member scalar type where
     [[ -n "$language" && -f "$file" ]] || return 0
-    [[ "$file" == /* ]] || file="$PWD/$file"
-    [[ "$file" == */[Dd][Oo][Mm][Aa][Ii][Nn]/* ]] || return 0
     _domain_primitive_in_repository_domain "$file" || return 0
     _rules_is_test_path "$file" && return 0
     [[ -n "$(lang_capability "$language" domain_type_patterns)" ]] || return 0
