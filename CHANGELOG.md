@@ -7,7 +7,59 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- The full test suite and the Hermes image smoke left GitHub (CR-460, #308).
+  `ci.yml` loses its `run-tests` job (Ubuntu and macOS, 26 and 38 minutes per
+  release) and its `hermes-adapter-image` job, and keeps the light gates, each
+  under a minute. `scripts/ci-local.sh` replays both on the maintainer's
+  machine: `--host` runs the suite here (`CRAFTSMAN_REQUIRE_PYYAML=0`),
+  `--ubuntu` runs it in an Ubuntu 24.04 container pinned by digest, with
+  `PyYAML==6.0.3` and `CRAFTSMAN_REQUIRE_PYYAML=1`, on a git bundle of the
+  HEAD commit, and `--hermes` builds the pinned Hermes image and smokes its
+  `pre_verify` gate. No flag runs `--host`, then `--ubuntu`. The first red leg
+  stops the run and is named, a missing `docker` exits 3, and a modified
+  tracked file refuses a container leg. The container runs the suite as an
+  unprivileged user, as the removed leg did, and refuses root. The root
+  `.dockerignore` keeps `.craftsman-factory` and `.audit-*` out of the Hermes
+  build context. `tests/meta/test-ci-gate.sh` fails
+  when a workflow runs `tests/run-tests.sh` or names a `macos-` runner.
+  `SECURITY.md` now states that a published release is judged on GitHub by the
+  light gates only, and that the full suite verdict is the maintainer's local
+  run, which no workflow can check. The release order in `CLAUDE.md` and the
+  steps `scripts/bump-version.sh` prints run `bash scripts/ci-local.sh` green
+  on the bump commit before the tags. The PHP001 fixer test without `php` and
+  the real ESLint leg without `npm` now report a not-run line, counted as
+  skipped, instead of a plain echo that passed.
+
+### Fixed
+- `sentry_org` in the global `~/.claude/.craft-config.yml` now turns on the
+  Sentry context hook, as the `sentry_org` plugin option does (CR-453, #288).
+  The hook read the plugin option alone, so the global key had no effect, and
+  a host without plugin options had no way to set it. The plugin option comes
+  first, then the global file. A `sentry_org` line in a project
+  `.craft-config.yml` still has no effect: a repository may not decide that
+  the machine sends the names of its files to an external service. Setup no
+  longer keeps `sentry_org` when it migrates a project file, and tells the
+  user to move it to the global file.
+
+## [4.30.0] - 2026-12-12
+
 ### Added
+- Setup measures the practices the code already follows (CR-438, #266, first
+  slice). `craftsman-helper conventions practices [--json] [--report FILE |
+  paths...]` folds the gate's own scan report against the rule registry and
+  prints, for each rule a loaded pack owns, how many scanned files of each
+  language follow it, the rule's current severity and a verdict. A rule is
+  proposed at `block` only when every language it is measured in follows it in
+  95% of its files, with at least 10 files in one of them. A proposal raises
+  or confirms, never lowers, and nothing is applied or written.
+  `craftsman-ci baseline --report FILE` keeps the JSON report of the baseline
+  scan, so the default setup flow takes the mark and measures from one scan
+  in one call at Step D. The JSON report gains `summary.files_by_language`
+  and a `language` on every finding, additions only. Core rules and
+  `no_outcome` rules are not measured, and `ERRCHECK001` now declares
+  `no_outcome: true`, as `CLIPPY001` does. The practices questions and the
+  writing of proposed rules come in a later slice.
 - A directory may declare a zone (CR-439, #267). `zone: legacy` or
   `zone: clean` in a `.craft-rules.yml` covers that directory and everything
   below it, until a deeper `.craft-rules.yml` declares its own. A clean zone
@@ -50,26 +102,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `tests/core/test-skill-frontmatter-yaml.sh` refuses an unquoted value
   holding ": " or " #" on every machine, and parses each frontmatter of
   `skills/` and `adapters/hermes/skills/` with PyYAML where it is installed
-  (required on the `scripts/ci-local.sh --ubuntu` leg).
-- The full test suite and the Hermes image smoke left GitHub (CR-460, #308).
-  `ci.yml` loses its `run-tests` job (Ubuntu and macOS, 26 and 38 minutes per
-  release) and its `hermes-adapter-image` job, and keeps the light gates, each
-  under a minute. `scripts/ci-local.sh` replays both on the maintainer's
-  machine: `--host` runs the suite here (`CRAFTSMAN_REQUIRE_PYYAML=0`),
-  `--ubuntu` runs it in an Ubuntu 24.04 container pinned by digest, with
-  `PyYAML==6.0.3` and `CRAFTSMAN_REQUIRE_PYYAML=1`, on a git bundle of the
-  HEAD commit, and `--hermes` builds the pinned Hermes image and smokes its
-  `pre_verify` gate. No flag runs `--host`, then `--ubuntu`. The first red leg
-  stops the run and is named, a missing `docker` exits 3, and a modified
-  tracked file refuses a container leg. `tests/meta/test-ci-gate.sh` fails
-  when a workflow runs `tests/run-tests.sh` or names a `macos-` runner.
-  `SECURITY.md` now states that a published release is judged on GitHub by the
-  light gates only, and that the full suite verdict is the maintainer's local
-  run, which no workflow can check. The release order in `CLAUDE.md` and the
-  steps `scripts/bump-version.sh` prints run `bash scripts/ci-local.sh` green
-  on the bump commit before the tags. The PHP001 fixer test without `php` and
-  the real ESLint leg without `npm` now report a not-run line, counted as
-  skipped, instead of a plain echo that passed.
+  (required on the release run's ubuntu leg).
+- Setup under `bypassPermissions` hands a refused config write to the user
+  (CR-448, #278). `config-protection.sh` refuses a session's Write or Edit of
+  `.craft-config.yml` there, and its message now points to the new "When a
+  config write is refused" section of `/craftsman:setup`: name the file, give
+  one `setup-config` command for a first write or the exact content for an
+  existing or global file, wait for the user, then run `config_validate` on
+  the file and read it back before saying the setup is done. No retry through
+  a shell redirection, no other session, no summary before the read-back.
+- Re-running setup on a configured project changes only what the user changes
+  (CR-450, #280). The default flow starts from an existing `v: 4`
+  `.craft-config.yml`: it validates and reads it back, asks one question about
+  what changes, replaces only the lines of the changed keys, and keeps
+  `rules:` and every other key. A file without `v: 4` goes to the migration.
+  The answers map to flags as written (`guided: true` to `--guidance explain`,
+  `strictness: moderate` to `--stage prototype`, absent, `strict` or
+  `relaxed` to `--stage production`). The Step A example shows
+  `"commit_count": 200`, the most commits the command reads.
+
+### Fixed
+- The healthcheck reads the Superpowers version from
+  `.claude-plugin/plugin.json`, then from a root `plugin.json`, and says
+  `version not readable at <path>` when neither holds one, instead of
+  `vunknown` (CR-449, #279). The row stays `ok`.
 
 ## [4.29.0] - 2026-12-11
 
