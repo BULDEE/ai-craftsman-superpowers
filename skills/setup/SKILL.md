@@ -102,6 +102,24 @@ Each line it prints is an entry nothing will act on: a stack no loaded pack decl
 
 The default flow when `/craftsman:setup` runs inside a project. Observe first, then ask at most four short questions. Never ask what the repository has already answered.
 
+### Before Step A: a project file already exists
+
+This step applies when `.craft-config.yml` exists at the project root. The workshop profile in `~/.claude/` is not a project file and does not trigger it. With no project file, go to Step A.
+
+**Without `v: 4`**, the file is pre-v4: say so, and offer its migration, **Migrating a pre-v4 file** of [The configuration file (v4)](#the-configuration-file-v4) as written. The four questions of Step B are not asked on that path.
+
+**With `v: 4`**:
+
+1. **Read it back first.** Validate the file and read it back with the command of [The configuration file (v4)](#the-configuration-file-v4). Show the user the line it prints, and the file as it is on disk (the `Read` tool), so `guided` and any rule-id overrides under `rules:` are visible. Relay any line the validator prints. Setup does not end on "nothing changes" while the validator reports a problem.
+2. **Ask what changes.** One `AskUserQuestion` call, in plain words: "Nothing, keep it as it is" / "How strict it is (prototype or production)" / "How many of you work on it (alone or several)" / "How much it explains when it blocks". Each answer but "nothing" maps to one question of Step B: question 2, question 3 and question 4. Question 1 is not offered: a repository with a project file is not new, and Step D settles the baseline.
+3. **Ask only what changes.** Ask the Step B questions for the chosen answers and nothing else.
+   - **Nothing**: no `setup-config` command runs and nothing is written. The flow ends with the read-back of item 1 and the baseline report of item 5.
+   - **Question 3 alone** (alone or several): nothing is written, it writes no line. On "several", propose `craftsman-ci init` and `craftsman-ci export` as the Step B mapping says.
+   - **Question 2 or 4**: run the command of Step C with the new answers. Take the answers not asked from the current file: `guided: true` gives `--guidance explain`, `guided: false` gives `--guidance short`, a `strictness: moderate` line gives `--stage prototype`, no `strictness` line gives `--stage production`. `--project existing` and `--team solo` change no line. The `lowers strictness:` exchange of Step C applies unchanged.
+4. **Replace only the changed lines.** The new file is the existing file with only the lines of the changed keys replaced by the printed ones: the `strictness` line, present or absent, for question 2, the `guided` line for question 4. Keep every other line verbatim: `stack`, rule-id overrides under `rules:`, `sentry_org`, `context_budget` and any other key. Show the result and write it after confirmation. When the write is refused, follow **Project file, reconfiguring** of [When a config write is refused](#when-a-config-write-is-refused).
+5. **Baseline.** When `.craftsman-baseline.json` exists, report it as already taken and never run `craftsman-ci baseline` again ("Already taken" in Step D). When it is absent, run Step D as written: this flow never leaves a repository unmeasured, and the `default=` value of the read-back depends on the mark.
+6. **After a write**, validate the file and read it back again from disk, as the last paragraph of Step D says, and report the values read.
+
 ### Step A: Observe
 
 ```bash
@@ -111,10 +129,10 @@ bash "$(craftsman-path bin/craftsman-helper)" conventions signals
 It prints one JSON line:
 
 ```json
-{"existing_project": true, "commit_count": 412, "has_tests": true, "has_ci": false, "legacy_signal": true}
+{"existing_project": true, "commit_count": 200, "has_tests": true, "has_ci": false, "legacy_signal": true}
 ```
 
-Read it as: `existing_project` becomes true past 20 commits, `legacy_signal` is true when an existing project has no tests or no CI. These are prefills, not decisions. The user still confirms.
+Read it as: `existing_project` becomes true past 20 commits, `legacy_signal` is true when an existing project has no tests or no CI. `commit_count` stops at 200: the command reads at most 200 commits, so a longer history reports 200. These are prefills, not decisions. The user still confirms.
 
 ### Step B: Confirm (4 questions maximum)
 

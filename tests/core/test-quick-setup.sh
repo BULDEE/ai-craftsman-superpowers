@@ -339,4 +339,44 @@ else
     log_fail "concepts bias section" "stale: ${stale_concepts:-none}, global file named: $(grep -cF '~/.claude/.craft-config.yml' "$CONCEPTS")"
 fi
 
+# --- The default flow starts from an existing project file (CR-450) -----------
+# Situational Init went straight to Step A and its four questions with no look
+# at a `.craft-config.yml` already there, so a re-run asked everything again and
+# a rewrite dropped the rule overrides. The Step A example also showed a commit
+# count the command cannot print: it reads at most LOG_LIMIT commits.
+EXISTING_REGION=$(awk '/^## Situational Init/ {on=1} /^### Step A/ {exit} on' "$SETUP_CMD")
+if grep -q '^### ' <<< "$EXISTING_REGION"; then
+    log_pass "the default flow starts with a step for an existing project file"
+else
+    log_fail "existing project file step" "no ### heading between '## Situational Init' and '### Step A'"
+fi
+
+MISSING=""
+for needle in '.craft-config.yml' 'v: 4' '](#the-configuration-file-v4)' 'AskUserQuestion' 'rules:' \
+              '.craftsman-baseline.json' 'already taken' '](#when-a-config-write-is-refused)' 'Step A' 'migrat'; do
+    [[ "$EXISTING_REGION" == *"$needle"* ]] || MISSING+="[$needle] "
+done
+grep -qi 'nothing is written' <<< "$EXISTING_REGION" || MISSING+="[nothing is written] "
+if [[ -z "$MISSING" ]]; then
+    log_pass "that step validates, reads back, asks what changes, keeps untouched keys and the baseline"
+else
+    log_fail "existing project file step" "missing: $MISSING"
+fi
+
+LOG_LIMIT=$(sed -n 's/^LOG_LIMIT = \([0-9][0-9]*\).*/\1/p' "$ROOT_DIR/hooks/lib/conventions.py")
+STEP_A_REGION=$(awk '/^### Step A/ {on=1} /^### Step B/ {exit} on' "$SETUP_CMD")
+STEP_A_JSON=$(awk '/^```json/ {on=1; next} on && /^```/ {exit} on' <<< "$STEP_A_REGION")
+if printf '%s' "$STEP_A_JSON" | python3 -c 'import json,sys; sys.exit(0 if json.load(sys.stdin)["commit_count"] <= int(sys.argv[1]) else 1)' "${LOG_LIMIT:-0}" 2>/dev/null; then
+    log_pass "the commit_count example is a value the command can print"
+else
+    log_fail "commit_count example" "example '$STEP_A_JSON' against LOG_LIMIT '${LOG_LIMIT}'"
+fi
+
+STEP_A_PROSE=$(awk '/^```/ {fence=!fence; next} !fence' <<< "$STEP_A_REGION")
+if [[ -n "$LOG_LIMIT" ]] && grep 'commit_count' <<< "$STEP_A_PROSE" | grep -qw "$LOG_LIMIT"; then
+    log_pass "Step A says the count stops at the log limit"
+else
+    log_fail "Step A count limit" "no prose line names commit_count and ${LOG_LIMIT}"
+fi
+
 test_summary
