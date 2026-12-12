@@ -550,6 +550,28 @@ else
     log_fail "profile biases: the schema declares profile" "schemas/craft-config.schema.json"
 fi
 
+printf 'v: 4\nreview:\n  backend: codex-cli\n' > "$BIAS_PROJECT/review.craft-config.yml"
+got=$(bash -c "source '$ROOT_DIR/hooks/lib/config.sh'; config_validate '$BIAS_PROJECT/review.craft-config.yml'; echo \"rc=\$?\"")
+if [[ "$got" == "rc=0" ]]; then
+    log_pass "review backend: config_validate accepts a review block (CR-454)"
+else
+    log_fail "review backend: config_validate accepts a review block (CR-454)" "got '$got'"
+fi
+
+if jq -e '.properties.review.properties.backend.enum == ["auto","claude-cli","codex-cli","grok-cli","none"] and .properties.review.properties.backend.default == "auto" and .properties.review.additionalProperties == false' \
+    "$ROOT_DIR/schemas/craft-config.schema.json" >/dev/null 2>&1; then
+    log_pass "review backend: the schema declares the five backends, auto by default"
+else
+    log_fail "review backend: the schema declares review" "schemas/craft-config.schema.json"
+fi
+
+if jq -e '([.properties.zones.properties.legacy, .properties.zones.properties.clean] | all(.additionalProperties.enum == ["block","warn","ignore"])) and .properties.zones.additionalProperties == false and .properties.zones["$comment"] == "project config only"' \
+    "$ROOT_DIR/schemas/craft-config.schema.json" >/dev/null 2>&1; then
+    log_pass "zones: the schema declares legacy and clean, project config only"
+else
+    log_fail "zones: the schema declares zones" "schemas/craft-config.schema.json"
+fi
+
 rm -rf "$BIAS_HOME" "$BIAS_PROJECT"
 
 rm -rf "$TEST_DIR"

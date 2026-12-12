@@ -14,6 +14,16 @@
 # key, or one of the named consumers below for the keys no such function can
 # resolve. Each entry is checked against its file, so the table cannot rot into
 # a whitelist. Every check is seen red on a fixture built here.
+#
+# The other direction (CR-454, #289): every top-level key a file under hooks/
+# reads is declared. `review: backend:` was read by haiku-verify.sh and
+# `zones:` by yaml-parser.py, and the schema declared neither. The harvest
+# reads two forms on non-comment lines: a resolver call whose first argument
+# is a literal key, in any hooks/**/*.sh, and a line-anchored key literal
+# ("key:" or /^key:/) in the two line parsers, config.sh and yaml-parser.py.
+# It does not reach a key built at run time ("$key"), an anchored literal in
+# any other file, a reader outside hooks/, or nested keys. A harvest that finds
+# nothing is no verdict and fails.
 # =============================================================================
 set -uo pipefail
 
@@ -31,7 +41,9 @@ SETUP_WALKTHROUGH="$ROOT_DIR/skills/setup/references/interactive-walkthrough.md"
 # <key>|<file under the repository>|<needle>
 CONSUMERS='v|hooks/lib/config.sh|config_validate()
 packs|hooks/lib/config.sh|config_external_packs()
-rules|hooks/lib/yaml-parser.py|"rules:"'
+rules|hooks/lib/yaml-parser.py|"rules:"
+review|hooks/lib/haiku-verify.sh|_config_resolve_nested "review"
+zones|hooks/lib/yaml-parser.py|"zones:"'
 
 CHECKER=$(cat <<'PY'
 import json
@@ -43,6 +55,11 @@ FUNCTION_START = re.compile(r'^_?config_[a-z_]+\(\) [{(]')
 FUNCTION_END = re.compile(r'^[})]$')
 TOP_LEVEL_KEY = re.compile(r'^([a-z_][a-z0-9_]*):')
 KEEP_ANCHOR = 'Keep what the resolver reads ('
+RESOLVER_CALL = re.compile(
+    r'(?<![\w])(?:_config_resolve_nested|_config_resolve|_config_parse_nested_yml_value'
+    r'|_config_parse_nested_inline_list|_config_parse_yml_value)\s+["\x27]?([a-z_][a-z0-9_]*)\b')
+ANCHORED_KEY = re.compile(r'(?:"|/\^)([a-z_][a-z0-9_]*):(?:"|/)')
+LINE_PARSERS = ('hooks/lib/config.sh', 'hooks/lib/yaml-parser.py')
 
 
 def read(path):
@@ -138,8 +155,44 @@ def print_keep_keys(skill):
     print('!keep-list' if keep is None else '\n'.join(keep))
 
 
+def code_lines(path):
+    return [line for line in read(path).splitlines() if not line.lstrip().startswith('#')]
+
+
+def harvest_file(path, pattern, root):
+    relative = str(path.relative_to(root))
+    return {(match.group(1), relative)
+            for line in code_lines(path) for match in pattern.finditer(line)}
+
+
+def harvest(root):
+    found = set()
+    for path in sorted(Path(root, 'hooks').rglob('*.sh')):
+        found |= harvest_file(path, RESOLVER_CALL, root)
+    for name in LINE_PARSERS:
+        path = Path(root, name)
+        if path.is_file():
+            found |= harvest_file(path, ANCHORED_KEY, root)
+    return found
+
+
+def check_reads(schema, root):
+    declared = set(schema_keys(schema))
+    found = harvest(root)
+    if not found:
+        print('!no-readers\tno key read under %s/hooks' % root)
+    for key, origin in sorted(found):
+        if key not in declared:
+            print('%s\t%s' % (key, origin))
+
+
+def print_read_keys(root):
+    print('\n'.join(sorted({key for key, _origin in harvest(root)})))
+
+
 MODES = {'schema': check_schema, 'setup': check_setup,
-         'yaml-keys': print_yaml_keys, 'keep-keys': print_keep_keys}
+         'yaml-keys': print_yaml_keys, 'keep-keys': print_keep_keys,
+         'reads': check_reads, 'read-keys': print_read_keys}
 MODES[sys.argv[1]](*sys.argv[2:])
 PY
 )
@@ -164,6 +217,12 @@ run_checker() {
 # schema_report <schema> <config.sh> <consumer table> <root>
 schema_report() {
     run_checker schema "$1" "$2" "$3" "$4"
+}
+
+# reads_report <schema> <root>: the keys read under <root>/hooks/ that the
+# schema does not declare, one `<key>\t<file>` row each.
+reads_report() {
+    run_checker reads "$1" "$2"
 }
 
 # setup_report <schema> <skill> [<other setup text>...]
@@ -221,7 +280,15 @@ expect_listed "the YAML extractor finds the keys setup writes" \
 
 expect_listed "the keep-list extractor finds the keys migration keeps" \
     "$(run_checker keep-keys "$SETUP_SKILL")" \
-    strictness rules context_budget
+    strictness rules context_budget review
+
+expect_listed "the harvest finds the keys the hooks read" \
+    "$(run_checker read-keys "$ROOT_DIR")" \
+    review zones strictness stack guided context_budget hooks sentry_org \
+    profile preferred_tools trust_project_tools rules
+
+expect_empty "every key a hook reads is declared" \
+    "$(reads_report "$SCHEMA" "$ROOT_DIR")"
 
 # -----------------------------------------------------------------------------
 # Fixtures: each check seen red
@@ -276,6 +343,39 @@ if printf '%s\n' "$report" | grep -q "keep list missing"; then
 else
     log_fail "a setup skill without its keep list fails" "report: $report"
 fi
+
+jq 'del(.properties.review)' "$SCHEMA" > "$WORK/no-review.schema.json"
+expect_keys "a resolver call of an undeclared key is reported" "review" \
+    "$(reads_report "$WORK/no-review.schema.json" "$ROOT_DIR")"
+
+jq 'del(.properties.zones)' "$SCHEMA" > "$WORK/no-zones.schema.json"
+expect_keys "a line-anchored key of a parser, undeclared, is reported" "zones" \
+    "$(reads_report "$WORK/no-zones.schema.json" "$ROOT_DIR")"
+
+mkdir -p "$WORK/root-witness/hooks/lib"
+printf 'value=$(_config_resolve "undeclared_witness" "x")\n' > "$WORK/root-witness/hooks/lib/witness.sh"
+report=$(reads_report "$SCHEMA" "$WORK/root-witness")
+expect_keys "an undeclared key a hook reads is reported" "undeclared_witness" "$report"
+if printf '%s\n' "$report" | grep -qx "undeclared_witness	hooks/lib/witness.sh"; then
+    log_pass "an undeclared key a hook reads is reported with its file"
+else
+    log_fail "an undeclared key a hook reads is reported with its file" "$report"
+fi
+
+mkdir -p "$WORK/root-comment/hooks/lib"
+printf '    # _config_resolve "comment_witness" "x"\nvalue=$(_config_resolve "strictness" "x")\n' \
+    > "$WORK/root-comment/hooks/lib/witness.sh"
+expect_empty "a resolver call on a comment line is not a read" \
+    "$(reads_report "$SCHEMA" "$WORK/root-comment")"
+
+mkdir -p "$WORK/root-dynamic/hooks/lib"
+printf '_config_resolve() {\n    :\n}\nvalue=$(_config_resolve "$key" "x")\n' \
+    > "$WORK/root-dynamic/hooks/lib/witness.sh"
+expect_keys "a harvest that finds no key is no verdict" "!no-readers" \
+    "$(reads_report "$SCHEMA" "$WORK/root-dynamic")"
+
+expect_keys "a checker that crashes on a malformed schema fails the reverse check" "!error" \
+    "$(reads_report "$WORK/malformed.schema.json" "$ROOT_DIR")"
 
 rm -rf "$WORK"
 
