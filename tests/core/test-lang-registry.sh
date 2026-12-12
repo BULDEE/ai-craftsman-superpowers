@@ -423,8 +423,9 @@ fi
 # Where the comparison runs, as measured: `scripts/ci-local.sh --ubuntu`
 # (scripts/ci-local.Dockerfile pins PyYAML there and the leg sets
 # CRAFTSMAN_REQUIRE_PYYAML=1, so its absence fails), and any machine that has
-# PyYAML. The host leg and a machine without PyYAML run the fallback only, and report the comparison as not run (tests/lib/yaml-parity.sh), which
-# the runner counts as skipped and names in its summary.
+# PyYAML. The host leg and a machine without PyYAML run the fallback only,
+# and report the comparison as not run (tests/lib/yaml-parity.sh), which the
+# runner counts as skipped and names in its summary.
 #
 # A trailing block sequence followed by another entry is the case that broke:
 # both real packs and fixtures are compared, so the next manifest to use the

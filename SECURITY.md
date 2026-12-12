@@ -326,9 +326,10 @@ which the release workflow runs before it publishes anything, not on a person.
 A published release is therefore judged on GitHub by the light gates only. The
 full test suite verdict is the maintainer's local run of `scripts/ci-local.sh`,
 on the host and in an Ubuntu container, and no workflow can check that this run
-happened or that it was green. What remains is write access to this repository and the ruleset that
-makes release tags immutable once pushed, both repository settings rather than
-anything a file in the repository can assert. Their state is visible to anyone:
+happened or that it was green. What remains is write access to this
+repository and the ruleset that makes release tags immutable once pushed, both
+repository settings rather than anything a file in the repository can assert.
+Their state is visible to anyone:
 
 ```bash
 gh api repos/BULDEE/ai-craftsman-superpowers/environments
