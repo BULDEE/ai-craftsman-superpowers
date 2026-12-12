@@ -136,7 +136,8 @@ directly and the plugin consumes it rather than duplicating it.
 
 **Sentry** - At the end of a turn, asks the model to look up recent Sentry
 errors for the files it wrote, through the Sentry MCP server if one is
-connected. Enabled by the plugin's `sentry_org` setting.
+connected. Enabled by `sentry_org`, set as the plugin option or in the global
+`~/.claude/.craft-config.yml`. A project `.craft-config.yml` cannot turn it on.
 
 ## The Bias Protection System
 

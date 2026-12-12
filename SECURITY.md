@@ -175,7 +175,7 @@ indexed or cached, and no model is downloaded.
 | Regex hooks (Level 1) | On | None | Nothing. Fully offline |
 | Static analysis (Levels 2 and 3) | Off until `trust_project_tools: true` | None | Nothing. Runs the project's own analysers locally |
 | Headless Haiku verification | Off (opt-in with `agent_hooks: true`) | Anthropic API, through a `claude -p` subprocess | The content under review. Only once you turn it on |
-| Sentry context hook | Off (needs `agent_hooks: true` and `sentry_org`) | Sentry API (via MCP, read-only) | File paths, to look up matching errors |
+| Sentry context hook | Off (needs `agent_hooks: true` and `sentry_org`, from the plugin option or the global `~/.claude/.craft-config.yml`, never a project file) | Sentry API (via MCP, read-only) | File paths, to look up matching errors |
 
 By default (`agent_hooks` off, no Sentry config), the plugin runs fully offline.
 The plugin declares no MCP server of its own: `mcpServers` is absent from

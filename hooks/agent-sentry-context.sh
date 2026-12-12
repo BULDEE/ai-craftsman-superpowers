@@ -13,9 +13,7 @@ source "${_agent_hooks_dir}/lib/config.sh"
 config_agent_hooks_enabled || exit 0
 
 # Gate: skip if Sentry is not configured
-if [[ -z "${CLAUDE_PLUGIN_OPTION_SENTRY_ORG:-${CLAUDE_PLUGIN_OPTION_sentry_org:-}}" ]]; then
-    exit 0
-fi
+[[ -n "$(config_sentry_org)" ]] || exit 0
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/lib/hook-profile.sh"
