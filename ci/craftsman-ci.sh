@@ -820,6 +820,8 @@ _ci_reset_per_file() {
     return 0
 }
 
+# Every finding of a file is recorded before scan_file returns, the flushed
+# precedence ones included, so _CI_CURRENT_LANGUAGE is that file's language.
 scan_file() {
     local file="$1" language=""
     language=$(lang_for_file "$file")
@@ -827,8 +829,6 @@ scan_file() {
 
     # Set globals for pack validator compatibility
     _CI_CURRENT_FILE="$file"
-    # Every finding of this file is recorded before scan_file returns, the
-    # flushed precedence ones included, so the global is the file's language.
     _CI_CURRENT_LANGUAGE="$language"
     FILE_PATH="$file"
     FILE_PATTERN="$file"
