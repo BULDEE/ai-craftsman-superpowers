@@ -228,14 +228,17 @@ Push order (CR-316). An install updates when `version` changes on the default
 branch, not when a tag lands: the plugin source is `"./"`, so the bump
 commit reaches every auto-updating install as soon as it is pushed to `main`
 (measured 2026-11-17: installed at 20:19:39Z, CI of that commit from 20:18:31Z
-to 20:37:58Z). The CI suite runs on the release tag only (`release.yml` calls
-`ci.yml`, about thirty minutes with a macOS leg): a run on every push to `main`
-and every pull request spent the whole CI allowance. So between releases
-`bash tests/run-tests.sh` is the verdict, and a release goes out in this order:
-commit the bump locally, push the two tags (which carries the commit with
-them, `main` untouched), let the tag's run judge it, and fast-forward `main`
-to the bump only once that run is green and the release is published. No
-user receives a version no run has judged.
+to 20:37:58Z). GitHub runs the light gates only, on the release tag
+(`release.yml` calls `ci.yml`): a run on every push to `main` and every pull
+request spent the whole CI allowance, and the full suite and the Hermes image
+smoke left GitHub (CR-460). Between releases `bash tests/run-tests.sh` is the
+verdict, and a release goes out in this order: commit the bump locally, run
+`bash scripts/ci-local.sh` green on the bump commit (the suite on the host,
+then in an Ubuntu container), push the two tags (which carries the commit with
+them, `main` untouched), let the tag's run judge the light gates, and
+fast-forward `main` to the bump only once that run is green and the release is
+published. No user receives a version no run has judged, and the full suite
+run is the maintainer's: no workflow can check it.
 
 Then tag with `claude plugin tag --push`, which produces the
 `craftsman--v<version>` tag that plugin dependency resolution reads. A plain

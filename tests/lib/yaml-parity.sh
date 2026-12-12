@@ -7,8 +7,10 @@
 # test-helpers.sh, defines functions only.
 #
 # Each of them needs PyYAML. Where it is absent the check cannot run, and that
-# is reported as not run, or as a failure under CRAFTSMAN_REQUIRE_PYYAML=1, the
-# release run's ubuntu-latest leg, which pins PyYAML so it does run there.
+# is reported as not run, or as a failure under CRAFTSMAN_REQUIRE_PYYAML=1, which
+# `scripts/ci-local.sh --ubuntu` sets in a container that pins PyYAML, so it
+# does run there. The host leg and a machine without PyYAML run the fallback
+# only.
 # =============================================================================
 
 YAML_PARITY_WHAT="manifest reader parity (PyYAML against the fallback)"

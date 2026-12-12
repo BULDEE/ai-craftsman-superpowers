@@ -1,12 +1,12 @@
 name: CI
 
-# The suite runs once per release, not once per push. A full run takes about
-# thirty minutes with a macOS leg billed at ten times the Linux rate, and AI
-# work merges many times a day: judging every push to main and every pull
-# request spent the whole CI allowance on answers nobody waited for. The
-# release workflow calls this one on the `v<x.y.z>` tag and publishes only when
-# it is green. Between releases, `bash tests/run-tests.sh` is the local verdict
-# and the Actions tab can start this workflow by hand on any branch.
+# The light gates, each under a minute, run once per release, not once per
+# push: AI work merges many times a day, and judging every push to main and
+# every pull request spent the whole CI allowance on answers nobody waited for.
+# The release workflow calls this one on the `v<x.y.z>` tag and publishes only
+# when it is green, and the Actions tab can start it by hand on any branch. The
+# full suite and the Hermes image smoke run on the maintainer's machine through
+# `scripts/ci-local.sh` (CR-460): GitHub judges a release by these gates only.
 on:
   workflow_call:
   workflow_dispatch:
@@ -503,8 +503,8 @@ jobs:
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
 
-      # The test matrix sets up 3.12 on both runners, so it cannot see a
-      # module that only parses on 3.10+. instincts.py annotated `str | None`
+      # The suite runs under a newer Python, so it cannot see a module
+      # that only parses on 3.10+. instincts.py annotated `str | None`
       # and raised TypeError on import under 3.9, which is what
       # /usr/bin/python3 is on a Mac without homebrew: the whole instinct
       # pipeline was dead there and CI was green. Importing every module under
@@ -519,52 +519,6 @@ jobs:
       # path passed every local run and failed the v4.27.0 release.
       - name: Every hook library imports under the oldest supported Python
         run: bash scripts/ci-gates.sh python-floor
-
-  run-tests:
-    name: Run Test Suite (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    needs: [validate-json, validate-shell-scripts]
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest]
-    steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
-        with:
-          # The tags: scripts/codex-trust-drift.py compares hooks.json with the
-          # last published v<x.y.z>, and a shallow clone has none (CR-320).
-          fetch-depth: 0
-
-      - name: Setup Python
-        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
-        with:
-          python-version: '3.12'
-
-      # Four checks need PyYAML: the manifest reader parity
-      # (tests/core/test-lang-registry.sh) and the rule registry reader parity
-      # (tests/ci/test-rule-registry.sh) compare it with the fallback reader,
-      # and the plugin.yaml validation (tests/adapters/test-hermes-plugin.sh)
-      # and the SKILL.md frontmatter parse
-      # (tests/core/test-skill-frontmatter-yaml.sh) parse with it. Pinned on this leg only: the macos-latest leg stays
-      # without it, so the fallback keeps running alone.
-      - name: Install PyYAML for the manifest reader parity
-        if: matrix.os == 'ubuntu-latest'
-        run: python -m pip install 'PyYAML==6.0.3'
-
-      - name: Run test suite
-        env:
-          CRAFTSMAN_REQUIRE_PYYAML: ${{ matrix.os == 'ubuntu-latest' && '1' || '0' }}
-        run: |
-          chmod +x tests/run-tests.sh
-          ./tests/run-tests.sh
-
-      # The latency table, on every run and not only on a red one. The suite
-      # prints a subtest's output on failure alone, so the numbers the ceilings
-      # are set from were only ever readable from a failed job: a row cannot be
-      # tuned from runs that pass.
-      - name: Hook latency report
-        if: always()
-        run: bash tests/perf/test-hook-latency.sh --report
 
   check-agents:
     name: Validate Agent Definitions
@@ -668,56 +622,10 @@ jobs:
           # One definition with tests/run-tests.sh (CR-364).
           bash scripts/ci-gates.sh ratchet "$BASE"
 
-  hermes-adapter-image:
-    name: Hermes Adapter Image
-    runs-on: ubuntu-latest
-    needs: [secrets-scan]
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
-        with:
-          fetch-depth: 0
-
-      # The image is multi-gigabyte and the adapter changes rarely: build only
-      # when the adapter, the gate it wraps, or this workflow changed.
-      - name: Detect adapter changes
-        id: adapter
-        run: |
-          BASE=$(bash scripts/ci-gates.sh previous-release)
-          if [ -z "$BASE" ] || ! git cat-file -e "$BASE" 2>/dev/null; then
-            echo "changed=true" >> "$GITHUB_OUTPUT"; exit 0
-          fi
-          if git diff --name-only "$BASE"...HEAD | grep -qE '^(adapters/hermes/|ci/craftsman-ci\.sh|\.github/workflows/ci\.yml)'; then
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-            echo "Adapter untouched, skipping the image build."
-          fi
-
-      # Pinned by digest: the Dockerfile's own argument for baking the plugin
-      # into the image is "no change with no diff, no review and no history",
-      # and :latest is exactly that.
-      - name: Build craftsman layer on the pinned Hermes image
-        if: steps.adapter.outputs.changed == 'true'
-        run: |
-          docker build -f adapters/hermes/Dockerfile.craftsman             --build-arg HERMES_IMAGE=nousresearch/hermes-agent@sha256:aa7d34353e0bafbad0ce76a6ea1dffd165acb10dc521c81b1315610d5d025a09             -t hermes-craftsman .
-
-      - name: Smoke the pre_verify gate inside the image
-        if: steps.adapter.outputs.changed == 'true'
-        run: |
-          docker run --rm hermes-craftsman bash -c '
-            set -e
-            command -v jq sqlite3 claude >/dev/null
-            mkdir -p /tmp/w && cd /tmp/w && git init -q .
-            printf "const bad: any = 1;\n" > bad.ts
-            printf "%s" "{\"hook_event_name\":\"pre_verify\",\"cwd\":\"/tmp/w\",\"extra\":{\"coding\":true,\"changed_paths\":[\"bad.ts\"],\"attempt\":0}}"               | /opt/craftsman/adapters/hermes/pre-verify.sh | grep -q "\"decision\": \"block\""
-            echo "gate blocks inside the container"
-          '
-
   summary:
     name: CI Summary
     runs-on: ubuntu-latest
-    needs: [secrets-scan, validate-json, validate-hooks-schema, validate-plugin-manifest, validate-shell-scripts, validate-skills, validate-knowledge-base, lint-python, python-floor, run-tests, check-agents, structural-ratchet, hermes-adapter-image]
+    needs: [secrets-scan, validate-json, validate-hooks-schema, validate-plugin-manifest, validate-shell-scripts, validate-skills, validate-knowledge-base, lint-python, python-floor, check-agents, structural-ratchet]
     if: always()
     steps:
       - name: Check all jobs status
@@ -738,10 +646,8 @@ jobs:
           echo "  - Knowledge base: ${{ needs.validate-knowledge-base.result }}"
           echo "  - Python lint: ${{ needs.lint-python.result }}"
           echo "  - Python floor: ${{ needs.python-floor.result }}"
-          echo "  - Test suite: ${{ needs.run-tests.result }}"
           echo "  - Agent definitions: ${{ needs.check-agents.result }}"
           echo "  - Structural ratchet: ${{ needs.structural-ratchet.result }}"
-          echo "  - Hermes adapter image: ${{ needs.hermes-adapter-image.result }}"
           echo ""
 
       # Over every job in `needs`, not a hand-written list: the list named

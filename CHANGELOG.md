@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- The full test suite and the Hermes image smoke left GitHub (CR-460, #308).
+  `ci.yml` loses its `run-tests` job (Ubuntu and macOS, 26 and 38 minutes per
+  release) and its `hermes-adapter-image` job, and keeps the light gates, each
+  under a minute. `scripts/ci-local.sh` replays both on the maintainer's
+  machine: `--host` runs the suite here (`CRAFTSMAN_REQUIRE_PYYAML=0`),
+  `--ubuntu` runs it in an Ubuntu 24.04 container pinned by digest, with
+  `PyYAML==6.0.3` and `CRAFTSMAN_REQUIRE_PYYAML=1`, on a git bundle of the
+  HEAD commit, and `--hermes` builds the pinned Hermes image and smokes its
+  `pre_verify` gate. No flag runs `--host`, then `--ubuntu`. The first red leg
+  stops the run and is named, a missing `docker` exits 3, and a modified
+  tracked file refuses a container leg. The container runs the suite as an
+  unprivileged user, as the removed leg did, and refuses root. The root
+  `.dockerignore` keeps `.craftsman-factory` and `.audit-*` out of the Hermes
+  build context. `tests/meta/test-ci-gate.sh` fails
+  when a workflow runs `tests/run-tests.sh` or names a `macos-` runner.
+  `SECURITY.md` now states that a published release is judged on GitHub by the
+  light gates only, and that the full suite verdict is the maintainer's local
+  run, which no workflow can check. The release order in `CLAUDE.md` and the
+  steps `scripts/bump-version.sh` prints run `bash scripts/ci-local.sh` green
+  on the bump commit before the tags. The PHP001 fixer test without `php` and
+  the real ESLint leg without `npm` now report a not-run line, counted as
+  skipped, instead of a plain echo that passed.
+
 ### Fixed
 - `sentry_org` in the global `~/.claude/.craft-config.yml` now turns on the
   Sentry context hook, as the `sentry_org` plugin option does (CR-453, #288).

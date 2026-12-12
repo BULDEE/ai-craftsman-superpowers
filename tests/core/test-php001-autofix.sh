@@ -73,7 +73,7 @@ expect_fixed() {
 
 echo ""
 echo "--- PHP001 fix offered with the refusal (pre-write) ---"
-command -v php >/dev/null 2>&1 || echo "  (php not on PATH: structural assertions only)"
+command -v php >/dev/null 2>&1 || log_not_run "php -l judge" "php is not on PATH: structural assertions only"
 
 expect_fixed "opening tag alone" $'<?php\n\nfinal class Order\n{\n}' "final class Order"
 expect_fixed "code on the opening line" $'<?php echo 1;' "echo 1;"
