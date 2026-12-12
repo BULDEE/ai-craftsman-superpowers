@@ -111,6 +111,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the machine sends the names of its files to an external service. Setup no
   longer keeps `sentry_org` when it migrates a project file, and tells the
   user to move it to the global file.
+- The python floor gate and the Hermes skill export pass again after CR-440
+  (CR-462, #315). `hooks/lib/legacy_zone.py` puts its own directory on
+  `sys.path` before importing `hotspot_analysis`, `lang_registry_read` and
+  `ratchet`, as the other `hooks/lib` modules do, so it imports from the
+  repository root and not only as a script. Its `Zone` record is a
+  `NamedTuple` instead of a frozen dataclass: under Python 3.9 a dataclass
+  with string annotations cannot be built in a module loaded by file, which is
+  how `bash scripts/ci-gates.sh python-floor` loads it. The regenerated
+  `adapters/hermes/skills/craftsman-legacy/SKILL.md` carries Mode 5, so Hermes
+  users install the skill with `/craftsman:legacy next`
+  (`tests/adapters/test-hermes-plugin.sh`).
 
 ## [4.30.0] - 2026-12-12
 
