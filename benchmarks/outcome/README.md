@@ -11,8 +11,13 @@ with it.
 |-----|-------------------|
 | `bare` | `--setting-sources project`: no user `CLAUDE.md`, no user plugin |
 | `craftsman` | the same, plus `--plugin-dir <this checkout>` |
+| `claude-md` | the `bare` flags, plus a `CLAUDE.md` at the root of the work tree holding the write ladder the plugin injects (`doctrine_ladder` in `hooks/lib/doctrine-ladder.sh`), and nothing else |
 
-Both arms run the same model, the same prompt, the same 40-turn cap, with
+The `claude-md` file lands before the seed commit, like a task's `seed/`, so
+it is part of the starting point and never counts as a changed file. The
+other two arms get no `CLAUDE.md`.
+
+Every arm runs the same model, the same prompt, the same 40-turn cap, with
 `--permission-mode bypassPermissions` inside the throwaway copy.
 
 ## Instruments
@@ -155,3 +160,12 @@ ablation of the same day
 cause in the text the plugin injects when a session starts: without that text
 the craftsman arm passes 2 of 10 runs. It is one task in one language. No
 paid run starts without the maintainer's approval.
+
+The `claude-md` arm asks whether that gain needs the plugin. The ablation
+removed the whole session-start text (status, the residual-risk line, the
+write ladder, command routing), not the ladder alone, so the arm answers a
+narrower question: does the ladder alone, written by the project in its own
+`CLAUDE.md`, reproduce the gain, with no hook, no headless review and no
+extra turn behind it. A pass says the plugin is not needed for that gain. A
+fail does not by itself say the plugin is: the missing part may be the rest
+of the session-start text.

@@ -6,6 +6,8 @@
 #   bare       Claude Code with project settings only: no user CLAUDE.md, no
 #              user plugin (`--setting-sources project`)
 #   craftsman  the same, plus this checkout loaded with `--plugin-dir`
+#   claude-md  bare, plus a CLAUDE.md in the seed holding the write ladder
+#              the plugin injects (`doctrine_ladder`), and nothing else
 # and every run is scored the same way, by instruments the agent never sees:
 #   behavior   the task's hidden check (check.php or check.mjs)
 #   arch       the repository's hidden architecture checks (arch-check.sh)
@@ -15,7 +17,8 @@
 # test-outcome-bench.sh runs the whole harness with a stand-in for claude, so
 # the instruments are proven before any money is spent.
 #
-#   benchmarks/outcome/run.sh --arm bare|craftsman [--model M] [--jobs N]
+#   benchmarks/outcome/run.sh --arm bare|craftsman|claude-md
+#                             [--model M] [--jobs N]
 #                             [--tasks GLOB] [--runs N] [--out DIR]
 # --runs N runs every task N times per arm, in <task>.<k> run directories.
 #   BENCH_CLAUDE=<binary> replaces claude (the self-test uses it).
@@ -43,7 +46,7 @@ while [[ $# -gt 0 ]]; do
         *) echo "run.sh: unknown argument $1" >&2; exit 2 ;;
     esac
 done
-[[ "$ARM" == bare || "$ARM" == craftsman ]] || { echo "run.sh: --arm bare|craftsman" >&2; exit 2; }
+[[ "$ARM" == bare || "$ARM" == craftsman || "$ARM" == claude-md ]] || { echo "run.sh: --arm bare|craftsman|claude-md" >&2; exit 2; }
 [[ "$RUNS" =~ ^[1-9][0-9]*$ ]] || { echo "run.sh: --runs takes a positive integer, got '$RUNS'" >&2; exit 2; }
 
 _arm_args() {
@@ -58,10 +61,18 @@ _overlay_seed() { # <task dir> <work dir>
     cp -R "$1/seed/." "$2/"
 }
 
+# The claude-md arm's CLAUDE.md lands the same way, written from the one
+# source session-start.sh reads, so the arm never holds a copy of the wording.
+_overlay_claude_md() { # <work dir>
+    [[ "$ARM" == claude-md ]] || return 0
+    ( source "$ROOT_DIR/hooks/lib/doctrine-ladder.sh" && doctrine_ladder ) > "$1/CLAUDE.md"
+}
+
 _seed() { # <task dir> <work dir>
     mkdir -p "$2"
     cp -R "$BENCH_DIR/repos/$(cat "$1/repo")/." "$2/"
     _overlay_seed "$1" "$2"
+    _overlay_claude_md "$2"
     ( cd "$2" && git init -q && git add -A \
         && git -c user.name=bench -c user.email=bench@example.invalid commit -qm seed ) >/dev/null 2>&1
 }
@@ -101,7 +112,7 @@ _run_task() { # <task dir> <run dir suffix>
     bash "$BENCH_DIR/score.sh" "$task_dir" "$run_dir" > "$run_dir/result.json"
 }
 
-export -f _run_task _seed _overlay_seed _agent _agent_env _arm_args
+export -f _run_task _seed _overlay_seed _overlay_claude_md _agent _agent_env _arm_args
 export BENCH_DIR ROOT_DIR ARM MODEL OUT CLAUDE_BIN BENCH_CLAUDE RUNS
 
 mkdir -p "$OUT/$ARM"
