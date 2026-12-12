@@ -30,13 +30,14 @@ import re
 import subprocess
 import sys
 import tempfile
-from dataclasses import dataclass
 from pathlib import Path
+from typing import NamedTuple
 
-# Run as a script, its own directory is first on sys.path: the siblings import.
-import hotspot_analysis
-import lang_registry_read
-from ratchet import BASELINE_NAME, _repository_of, load_baseline, project_root
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import hotspot_analysis  # noqa: E402
+import lang_registry_read  # noqa: E402
+from ratchet import BASELINE_NAME, _repository_of, load_baseline, project_root  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 ENGINE = HERE / "rules-engine.sh"
@@ -66,8 +67,7 @@ class Refusal(Exception):
     """A directory this command does not answer for, with the line that says why."""
 
 
-@dataclass(frozen=True)
-class Zone:
+class Zone(NamedTuple):
     argument: str
     root: Path
     repository: Path | None
