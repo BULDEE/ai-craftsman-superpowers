@@ -18,3 +18,6 @@ dist
 # Untracked trees of a main checkout: factory jobs and worktrees, audit runs.
 .craftsman-factory
 .audit-*
+# Local environment files: an untracked .env would enter the image.
+.env
+.env.*
