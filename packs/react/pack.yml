@@ -64,13 +64,17 @@ languages:
     # (docs/creating-packs.md, On domain_type_patterns, On scalar_member_patterns).
     # Read by hooks/lib/domain_primitive.py: a domain write that adds a bare
     # scalar where the domain already brands a primitive is told so (PRIM001).
-    # A type is a branded alias, with its smart constructor when it follows.
+    # A type is a branded alias, its span running to the closing brace of the
+    # LAST top-level function returning the brand: a validation helper between
+    # the brand and its constructor, and a second factory, are the type's.
     domain_type_patterns:
-      - '^export[ \t]+type[ \t]+(?P<type>[A-Z][A-Za-z0-9_]*)[ \t]*=[ \t]*(?:string|number|bigint|boolean)[ \t]*&[^\n]*__brand[^\n]*\n(?:[ \t]*\n)*(?:(?:export[ \t]+)?function[ \t]+[A-Za-z_$][A-Za-z0-9_$]*[ \t]*\([^)]*\)[ \t]*:[ \t]*(?P=type)[^A-Za-z0-9_$][\s\S]*?^\})?'
+      - '^export[ \t]+type[ \t]+(?P<type>[A-Z][A-Za-z0-9_]*)[ \t]*=[ \t]*(?:string|number|bigint|boolean)[ \t]*&[^\n]*__brand[^\n]*\n(?:[\s\S]*^(?:export[ \t]+)?function[ \t]+[A-Za-z_$][A-Za-z0-9_$]*[ \t]*\([^)]*\)[ \t]*:[ \t]*(?P=type)[^A-Za-z0-9_$][\s\S]*?^\})?'
     # A property or parameter typed with a bare scalar, never a local, a
-    # return type, an array, a union or a generic argument.
+    # return type, an array, a union or a generic argument, and never the
+    # parameter of an arrow function written on one line: it lives inside one
+    # expression and is no member of the model.
     scalar_member_patterns:
-      - '(?<![A-Za-z0-9_$.])(?<!const )(?<!let )(?<!var )(?P<member>[A-Za-z_$][A-Za-z0-9_$]*)\??[ \t]*:[ \t]*(?P<scalar>string|number|bigint|boolean)(?![A-Za-z0-9_$]|[ \t]*[&|\[<])'
+      - '(?<![A-Za-z0-9_$.])(?<!const )(?<!let )(?<!var )(?P<member>[A-Za-z_$][A-Za-z0-9_$]*)\??[ \t]*:[ \t]*(?P<scalar>string|number|bigint|boolean)(?![A-Za-z0-9_$]|[ \t]*[&|\[<])(?![^()\n]*\)[ \t]*(?::[^={;\n]*)?=>)'
     metrics_dialect: c-like
   # JavaScript is claimed so custom rules scoped to it still resolve, but it
   # declares no validator and no static analysis: the pack's doctrine is

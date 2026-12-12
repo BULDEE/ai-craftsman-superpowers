@@ -928,6 +928,7 @@ YAML
     printf 'type Cents wraps int\n' > "$1/repo/src/domain/money.pm1"
     printf 'total: int\n' > "$1/repo/src/domain/order.pm1"
     git -C "$1/repo" init -q
+    git -C "$1/repo" add src
     found=$(jq -n '{tool_input: {content: "total: int\n"}}' \
         | CRAFTSMAN_LANG_REGISTRY="$1/registry.tsv" python3 "$ROOT_DIR/hooks/lib/domain_primitive.py" check "$1/repo/src/domain/order.pm1")
     if [[ "$found" == "$(printf '1\ttotal\tint\tCents\tsrc/domain/money.pm1:1')" ]]; then

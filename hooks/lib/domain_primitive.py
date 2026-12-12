@@ -15,11 +15,19 @@ convention without a word, and the reviewer is the only one left to see it.
 
 The syntax is the pack's: `domain_type_patterns` (whole file, re.MULTILINE,
 group `type`, the span is the type's declaration) and `scalar_member_patterns`
-(one line, groups `member` and `scalar`). The domain is the directory up to
-the last path segment named `domain`, case ignored. A member is new when the
+(one line, groups `member` and `scalar`). Members are read on the code alone:
+the text is blanked under the grammar the language's `literal_syntax` names,
+so a comment or a string declares nothing. A language that names none is read
+raw. The domain is the directory up to the last segment named `domain`, case
+ignored, of the path RELATIVE to the repository root: a `domain` above the
+root does not count, and a file in no repository is not judged. The domain's
+own types come from the files git tracks under it, so an ignored
+`node_modules` neither enables the rule nor is named. A member is new when the
 payload's replaced text, or the file's HEAD version for a Write, does not
 hold its name. A member declared inside a type's own span is that type's
-business: the primitive it wraps, its smart constructor or its factory.
+business: the primitive it wraps, its smart constructor or its factory. The
+packs' patterns leave out arrow-function parameters: they live and die inside
+one expression and are no member of the model.
 A failure prints nothing and exits 0: no verdict is not a finding.
 """
 
@@ -35,7 +43,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import lang_registry_read  # noqa: E402
 from brace_scanner import line_of  # noqa: E402
-from reuse_map import committed_text, repository_root  # noqa: E402
+from literal_blanker import blank, without_jsx_text  # noqa: E402
+from reuse_map import committed_text, git_tracked_under, repository_root  # noqa: E402
 
 DOMAIN_SEGMENT = "domain"
 
@@ -77,12 +86,20 @@ def _line_members(position: tuple, line: str, compiled: list) -> list:
     ]
 
 
-def _names(text: str, patterns: list) -> set:
-    return {member for _, member, _, _ in scalar_members(text or "", patterns)}
+def code_members(text: str, language: str) -> list:
+    """`scalar_members` on the text blanked under the language's own literal
+    syntax: offsets and lines are the raw text's. No JSX prose blanking, which
+    reads a generic's closing `>` as a tag and hides the next member."""
+    code = blank(text or "", without_jsx_text(lang_registry_read.literal_syntax(language)))
+    return scalar_members(code, lang_registry_read.values(language, "scalar_member_patterns"))
 
 
-def _added(old: str, new: str, patterns: list) -> set:
-    return _names(new, patterns) - _names(old, patterns)
+def _names(text: str, language: str) -> set:
+    return {member for _, member, _, _ in code_members(text, language)}
+
+
+def _added(old: str, new: str, language: str) -> set:
+    return _names(new, language) - _names(old, language)
 
 
 def _replaced_pairs(tool_input: dict, committed: str) -> list:
@@ -98,11 +115,11 @@ def _replaced_pairs(tool_input: dict, committed: str) -> list:
     return []
 
 
-def new_member_names(tool_input: dict, committed: str, patterns: list) -> set:
+def new_member_names(tool_input: dict, committed: str, language: str) -> set:
     """The member names the payload adds: an Edit against its old_string, a
     MultiEdit edit by edit, a Write against the committed text."""
     pairs = _replaced_pairs(tool_input, committed)
-    return set().union(*(_added(old, new, patterns) for old, new in pairs))
+    return set().union(*(_added(old, new, language) for old, new in pairs))
 
 
 def findings(text: str, names: set, language: str) -> list:
@@ -110,7 +127,7 @@ def findings(text: str, names: set, language: str) -> list:
     span of a type the same text declares."""
     spans = declared_types(text, lang_registry_read.values(language, "domain_type_patterns"))
     reported = {}
-    for line, member, scalar, offset in scalar_members(text, lang_registry_read.values(language, "scalar_member_patterns")):
+    for line, member, scalar, offset in code_members(text, language):
         inside = any(start <= offset < end for _, start, end in spans)
         if member in names and not inside and member not in reported:
             reported[member] = (line, member, scalar)
@@ -123,54 +140,52 @@ def _file_text(path: str) -> str:
 
 
 def _is_source_of(path: str, language: str) -> bool:
-    return not os.path.islink(path) and lang_registry_read.language_for_path(path) == language
+    return (
+        not os.path.islink(path)
+        and os.path.isfile(path)
+        and lang_registry_read.language_for_path(path) == language
+    )
 
 
-def _domain_files(directory: str, language: str) -> list:
-    """Every file of the language under the directory, links not followed."""
-    found = []
-    for parent, subdirectories, files in os.walk(directory, followlinks=False):
-        subdirectories.sort()
-        paths = (os.path.join(parent, name) for name in sorted(files))
-        found.extend(path for path in paths if _is_source_of(path, language))
-    return found
+def _domain_files(root: str, relative_directory: str, language: str) -> list:
+    """The tracked files of the language under the directory, links and
+    files missing from the working tree left out."""
+    return [path for path in git_tracked_under(root, relative_directory) if _is_source_of(path, language)]
 
 
-def first_domain_type(directory: str, language: str, base: str) -> tuple:
-    """(name, relative path, line) of the domain's first own type, by path
-    then line, or an empty tuple when the domain declares none."""
+def first_domain_type(root: str, relative_directory: str, language: str) -> tuple:
+    """(name, path relative to the root, line) of the domain's first own
+    type, by path then line, or an empty tuple when the domain declares none."""
     patterns = lang_registry_read.values(language, "domain_type_patterns")
     candidates = []
-    for path in _domain_files(directory, language):
+    for path in _domain_files(root, relative_directory, language):
         text = _file_text(path)
         for name, start, _ in declared_types(text, patterns):
-            candidates.append((os.path.relpath(path, base), line_of(text, start), name))
+            candidates.append((os.path.relpath(path, root), line_of(text, start), name))
     if not candidates:
         return ()
     relative, line, name = min(candidates)
     return (name, relative, line)
 
 
-def _committed(root: str, path: str) -> str:
-    return committed_text(root, os.path.relpath(path, root)) if root else ""
-
-
 def write_findings(path: str, payload: str) -> list:
     absolute = os.path.realpath(path)
+    root = repository_root(absolute)
+    if not root:
+        return []
+    relative = os.path.relpath(absolute, root)
     language = lang_registry_read.language_for_path(absolute)
-    directory = domain_directory(absolute)
+    directory = domain_directory(relative)
     if not directory or not lang_registry_read.values(language, "domain_type_patterns"):
         return []
-    root = repository_root(absolute)
     tool_input = json.loads(payload).get("tool_input") or {}
-    patterns = lang_registry_read.values(language, "scalar_member_patterns")
-    names = new_member_names(tool_input, _committed(root, absolute), patterns)
+    names = new_member_names(tool_input, committed_text(root, relative), language)
     found = findings(_file_text(absolute), names, language) if names else []
-    own = first_domain_type(directory, language, root or os.path.dirname(directory)) if found else ()
+    own = first_domain_type(root, directory, language) if found else ()
     if not own:
         return []
-    name, relative, line = own
-    return [f"{number}\t{member}\t{scalar}\t{name}\t{relative}:{line}" for number, member, scalar in found]
+    name, where, line = own
+    return [f"{number}\t{member}\t{scalar}\t{name}\t{where}:{line}" for number, member, scalar in found]
 
 
 def main(argv: list) -> int:

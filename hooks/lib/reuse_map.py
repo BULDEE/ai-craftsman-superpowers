@@ -136,6 +136,16 @@ def committed_text(root: str, relative: str) -> str:
     return result.stdout if result.returncode == 0 else ""
 
 
+def git_tracked_under(root: str, relative_directory: str) -> list:
+    """The absolute paths git tracks under the directory, none when git
+    refuses: never a walk, so an ignored file is never read. Literal
+    pathspecs: a `*` or `:` in a name is a name."""
+    result = _git(root, ["--literal-pathspecs", "ls-files", "-z", "--", relative_directory])
+    if result.returncode != 0:
+        return []
+    return [os.path.join(root, entry) for entry in result.stdout.split("\0") if entry]
+
+
 def _new_declarations(root: str, relative: str, patterns: list) -> list:
     with open(os.path.join(root, relative), encoding="utf-8", errors="replace") as handle:
         current = declared_names(handle.read(), patterns)
