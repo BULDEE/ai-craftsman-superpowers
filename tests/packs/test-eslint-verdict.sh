@@ -513,7 +513,7 @@ echo "--- F. Against the real ESLint and the real dependency-cruiser ---"
 if [[ "${CRAFTSMAN_TEST_REAL_TOOLS:-0}" != "1" ]]; then
     echo "  - skipped (network): CRAFTSMAN_TEST_REAL_TOOLS=1 to install and run them"
 elif ! command -v npm >/dev/null 2>&1; then
-    echo "  - skipped: npm not on PATH"
+    log_not_run "real ESLint and dependency-cruiser" "npm is not on PATH"
 else
     rm -f "$BIN_DIR/eslint" "$BIN_DIR/depcruise"
     printf '{"name":"craftsman-eslint-fixture","private":true}\n' > "$PROJECT_DIR/package.json"
