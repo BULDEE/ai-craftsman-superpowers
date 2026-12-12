@@ -12,6 +12,8 @@ TASK_DIR="$1"
 RUN_DIR="$2"
 WORK="$RUN_DIR/work"
 REPO_KIND=$(cat "$TASK_DIR/repo")
+# shellcheck source=benchmarks/outcome/asserting-test.sh
+source "$BENCH_DIR/asserting-test.sh"
 
 _behavior() {
     if [[ "$REPO_KIND" == php ]]; then
@@ -37,18 +39,10 @@ _blocking() {
         <<< "$report" 2>/dev/null || printf 'null\tnull'
 }
 
-# A test file counts when it asserts something: an empty or placeholder test
-# file earned the same credit as a real one (CR-370).
-_is_asserting_test() { # <changed file>
-    [[ -n "$1" && -f "$WORK/$1" ]] || return 1
-    printf '%s' "$1" | grep -qE '(\.test\.|\.spec\.|Test\.php$|^tests?/)' || return 1
-    grep -qE '(assert[A-Za-z]*\(|expect\(|\$this->assert|assert\.)' "$WORK/$1"
-}
-
 _asserting_tests() {
     local file count=0
     while IFS= read -r file; do
-        _is_asserting_test "$file" && count=$((count + 1))
+        _is_asserting_test "$WORK" "$file" && count=$((count + 1))
     done <<< "$1"
     printf '%s' "$count"
 }

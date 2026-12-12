@@ -159,6 +159,60 @@ else
     log_fail "empty test credit" "$EMPTY"
 fi
 
+# The fixtures ship no test framework: a test the agent writes there fails by
+# throwing, and it asserts as much as one that calls assert (CR-466).
+printf '%s\n' '<?php' "require __DIR__ . '/../autoload.php';" \
+    '(new \App\Billing\Domain\Money())->cents() === 100 || throw new \LogicException("not carried");' \
+    > "$WORK/blocking/run/work/tests/MoneyTest.php"
+THROWING=$(bash "$BENCH/score.sh" "$WORK/blocking/task" "$WORK/blocking/run")
+if [[ "$(jq -r '.test_files' <<< "$THROWING")" == 1 ]]; then
+    log_pass "a test file that fails by throwing earns test credit in the score"
+else
+    log_fail "throwing test credit" "$THROWING"
+fi
+
+echo ""
+echo "=== A test asserts by assert, expect or throw, never by its name alone (CR-466) ==="
+
+source "$BENCH/asserting-test.sh"
+ASSERTING="$WORK/asserting"
+mkdir -p "$ASSERTING/tests" "$ASSERTING/src/catalog"
+printf '%s\n' '<?php' "require __DIR__ . '/../autoload.php';" \
+    '$invoice->vatNumber()->value === $valid || throw new \LogicException("not carried: {$valid}");' \
+    > "$ASSERTING/tests/or-throw.php"
+printf '%s\n' '<?php' "require __DIR__ . '/../autoload.php';" \
+    'if ($invoice->vatNumber()->value !== $valid) {' '    throw new \LogicException("not carried");' '}' \
+    > "$ASSERTING/tests/if-throw.php"
+printf '%s\n' "import { sellProduct } from './sell-product.ts';" \
+    "if (sellProduct(3).quantity !== 3) throw new Error('quantity not sold');" \
+    > "$ASSERTING/src/catalog/sell-product.test.ts"
+printf '%s\n' "import { sellProduct } from '../src/catalog/sell-product.ts';" \
+    "if (sellProduct(3).quantity !== 3) { throw new Error('quantity not sold'); }" \
+    > "$ASSERTING/tests/sell-product.mjs"
+printf '%s\n' '<?php' 'final class MoneyTest' '{' '    public function testCents(): void' '    {' \
+    '        $this->assertSame(100, $money->cents());' '    }' '}' > "$ASSERTING/tests/MoneyTest.php"
+: > "$ASSERTING/tests/empty.php"
+printf '%s\n' '<?php' "require __DIR__ . '/../autoload.php';" "require_once __DIR__ . '/../src/Billing/Domain/Invoice.php';" \
+    > "$ASSERTING/tests/requires.php"
+printf '%s\n' '<?php' "require __DIR__ . '/../autoload.php';" 'echo "ok\n";' > "$ASSERTING/tests/echo.php"
+
+for case in "tests/or-throw.php|<condition> || throw new" "tests/if-throw.php|if (...) { throw new }" \
+    "src/catalog/sell-product.test.ts|a .test.ts that throws" "tests/sell-product.mjs|a .mjs test that throws" \
+    "tests/MoneyTest.php|\$this->assertSame"; do
+    if _is_asserting_test "$ASSERTING" "${case%%|*}"; then
+        log_pass "a test whose only check is ${case#*|} counts"
+    else
+        log_fail "asserting test" "${case%%|*} (${case#*|}) was not counted"
+    fi
+done
+for case in "tests/empty.php|an empty file" "tests/requires.php|require lines alone" "tests/echo.php|a bare echo"; do
+    if _is_asserting_test "$ASSERTING" "${case%%|*}"; then
+        log_fail "placeholder test" "${case%%|*} (${case#*|}) was counted"
+    else
+        log_pass "a test file holding ${case#*|} counts 0"
+    fi
+done
+
 # The judge crashes: no verdict, never zero violations.
 mkdir -p "$WORK/broken/root/benchmarks" "$WORK/broken/root/ci"
 cp -R "$BENCH" "$WORK/broken/root/benchmarks/outcome"
