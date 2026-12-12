@@ -355,10 +355,14 @@ What a type of the domain's own looks like in your language: a branded type,
 a value object wrapping one primitive. `hooks/lib/domain_primitive.py` warns
 (PRIM001) when a write adds, to a file under a `domain` directory, a member
 typed with a bare scalar while that domain already declares one of these. The
-domain is the directory up to the last path segment named `domain`, case
-ignored (`src/catalog/domain`, `src/Billing/Domain`), and its types are every
-match in every file of the same language under it. A language that declares
-none is never judged.
+domain is located under the repository root: it is the directory up to the
+last segment named `domain`, case ignored, of the file's path RELATIVE to that
+root (`src/catalog/domain`, `src/Billing/Domain`). A `domain` directory above
+the root, or the root's own name, does not count, and a file in no repository
+is not judged. Its types are every match in every file of the same language
+that git tracks under it: an ignored file (`node_modules`) neither enables the
+rule nor is named in the warning. A language that declares none is never
+judged.
 
 Each entry is a Python regular expression matched with `re.finditer` and
 `re.MULTILINE` against the whole text of a file. Each match declares one type,
@@ -366,8 +370,9 @@ named by the named group `type`, and the span of the match is that type's own
 declaration: a member found inside it (the primitive the type wraps, its smart
 constructor or its factory) is never reported. Make the span cover the
 constructor when the language puts it next to the type, as the TypeScript
-pattern does with the function returning the brand and the PHP pattern does
-by running to the class's closing brace. Recognise one shape well rather than
+pattern does by running to the closing brace of the last function returning
+the brand (a validation helper before it and a second factory are inside) and
+the PHP pattern does by running to the class's closing brace. Recognise one shape well rather than
 many loosely: a type the pattern misses is a silent check, a type it invents
 is a false warning. Only Python reads these entries, so any Python syntax is
 accepted, and the compiler refuses, by name, an entry Python does not compile
@@ -387,6 +392,15 @@ only, never a return type, a local variable, an array, a union or a generic
 argument: each of those would be reported as a member. The compiler refuses,
 by name, an entry Python does not compile or that lacks either group, and the
 same block-sequence form applies.
+
+Members are read on code only: each line is matched on the text blanked under
+the grammar your language's `literal_syntax` names, so a comment or a string
+literal declares no member. A language that declares no `literal_syntax` is
+read raw. The parameters of an arrow function written on one line
+(`(amount: number) => ...`, `fn(int $amount) => ...`) are not judged, and the
+shipped patterns leave them out with a lookahead: they are not members of the
+domain's model, they live and die inside one expression. A named function's
+parameters still are.
 
 ### On quality_tooling, quality_suggestions, security_tooling and quality_configs
 

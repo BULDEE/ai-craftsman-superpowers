@@ -71,6 +71,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   drops either `.env` pattern.
 
 ### Fixed
+- PRIM001 stays silent where nothing was added to the domain's model (CR-455,
+  #293). The `domain` segment counts only in the path relative to the
+  repository root, in the bash gate (a walk to `.git` with no fork) and in
+  `hooks/lib/domain_primitive.py`, and a file in no repository is not judged.
+  The domain's own types come only from files git tracks under it, so an
+  ignored `node_modules` neither enables the rule nor is named. Members are
+  read on code blanked under the language's `literal_syntax`, so a comment or
+  a string declares none. The TypeScript brand's span runs to the last
+  function returning it, a helper before the constructor and a second factory
+  included, and the TypeScript and PHP patterns no longer judge the parameters
+  of a one-line arrow function. The six measured cases went from 8 false
+  warnings to 0 (`tests/core/test-domain-primitive.sh`).
 - Every top-level `.craft-config.yml` key a hook reads is now declared in
   `schemas/craft-config.schema.json` (CR-454, #289). `review: backend:`
   (read by `hooks/lib/haiku-verify.sh`) and `zones:` (read by

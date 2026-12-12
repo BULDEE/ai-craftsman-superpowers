@@ -22,6 +22,7 @@ on the blanked text points at the same place in the original.
 
 from __future__ import annotations
 
+import copy
 import re
 from typing import Optional
 
@@ -108,6 +109,20 @@ SYNTAXES = {
     "slash-double": _ratchet_grammar(slash_comments=True, quotes=('"',)),
     "both": _ratchet_grammar(hash_comments="word", slash_comments=True, quotes=("'", '"'), heredoc="line"),
 }
+
+
+def without_jsx_text(name: str) -> Optional[Grammar]:
+    """A copy of the named grammar that leaves the text after a `>` as code,
+    None for an unknown or empty name. A declaration scanner needs it: JSX
+    prose blanking read `Array<string>;` as a tag and blanked the next line,
+    a member included. `SYNTAXES` stays the ratchet's instrument, untouched."""
+    named = SYNTAXES.get(name)
+    if named is None:
+        return None
+    grammar = copy.copy(named)
+    grammar.jsx_text = False
+    grammar.stops = _stop_pattern(grammar)
+    return grammar
 
 
 def blank(source: str, grammar: Optional[Grammar]) -> str:
