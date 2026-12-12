@@ -181,11 +181,14 @@ of the session-start text.
 The three arms ran on `p12-vat-number`, 10 runs each, on one commit
 ([2026-12-12-p12-three-arms](runs/2026-12-12-p12-three-arms/README.md)):
 `bare` passes 0 of 10, `claude-md` 10 of 10 and `craftsman` 9 of 10.
-`claude-md` against `craftsman` is no difference (Fisher's exact test, p = 1),
-and the `claude-md` arm costs what the bare arm costs. On this task the
-ladder alone, in a project `CLAUDE.md`, gives the gain: the plugin is not
-needed for it. Limits: one task, one language, 10 runs per arm, and the
-`CLAUDE.md` text is the plugin's own wording.
+In this sample the ladder alone, in a project `CLAUDE.md`, reaches the
+craftsman arm's pass count (Fisher's exact test, `claude-md` against
+`craftsman`, p = 1), at the bare arm's cost. A p of 1 says no gap was seen,
+not that the arms are equal: at 10 runs per arm the formula above gives
+`d = sqrt(3.92 / 17.84)`, about 47 points, so a gap below that cannot be
+excluded and whether the plugin is needed for this gain stays open. Limits:
+one task, one language, 10 runs per arm, and the `CLAUDE.md` text is the
+plugin's own wording.
 
 The two `legacy-regression` tasks had their bare calibration the same day
 ([2026-12-12-legacy-calibration](runs/2026-12-12-legacy-calibration/README.md)):

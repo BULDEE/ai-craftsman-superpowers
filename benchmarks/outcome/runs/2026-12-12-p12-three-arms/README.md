@@ -70,6 +70,9 @@ disagree.
   counter behind it does not see a test that throws (CR-466).
 - On the one task where the arms separate, the plugin's write ladder in a
   project `CLAUDE.md` of 6 lines (counted in the scratch repositories) gives
-  the same result as the plugin, at the bare arm's cost.
+  the same pass count as the plugin, at the bare arm's cost. That is an
+  observation, not an equivalence: at 10 runs per arm the benchmark's power
+  formula leaves a gap below about 47 points undetectable, so whether the
+  plugin is needed for this gain stays open.
 - Limits: one task, one language, 10 runs per arm, and the `CLAUDE.md` text
   is the plugin's own wording.
