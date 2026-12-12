@@ -30,6 +30,7 @@
 #   rules_severity "PHP001"                            # block|warn|ignore
 #   rules_severity_for_file "src/Infra/Repo.php" "PHP001"
 #   rules_zone_for_file "src/Legacy/Old.php"           # legacy|clean|nothing
+#   rules_zone_source_for_file "src/Legacy/Old.php"    # the deciding .craft-rules.yml
 #   rules_zone_note "src/Legacy/Old.php"               # the text a finding carries
 #   rules_custom_list "php"                            # CUSTOM001\nCUSTOM002
 #   rules_pattern "CUSTOM001"                          # regex pattern
@@ -670,7 +671,8 @@ _rules_zone_in_dir() {
     IFS= read -r _RULES_ZONE < "$_RULES_STORE/dir_zone/$directory_key" || [[ -n "$_RULES_ZONE" ]]
 }
 
-# The file's zone into _RULES_ZONE, empty outside one. The nearest
+# The file's zone into _RULES_ZONE, empty outside one, and the directory that
+# declared it into _RULES_ZONE_DIR. The nearest
 # .craft-rules.yml that declares a valid zone decides, and one without a zone,
 # or with an invalid one, lets the walk go on. It stops where
 # _rules_next_dir_up stops: the project root, "/", or a dirname that no
@@ -678,6 +680,7 @@ _rules_zone_in_dir() {
 _rules_zone_of() {
     local directory
     _RULES_ZONE=""
+    _RULES_ZONE_DIR=""
     _rules_dirname "$1"
     directory=$_RULES_DIRNAME
     while ! _rules_zone_in_dir "$directory"; do
@@ -686,6 +689,7 @@ _rules_zone_of() {
         [[ "$_RULES_DIRNAME" == "$directory" ]] && return 0
         directory=$_RULES_DIRNAME
     done
+    _RULES_ZONE_DIR=$directory
     return 0
 }
 
@@ -693,6 +697,14 @@ _rules_zone_of() {
 rules_zone_for_file() {
     _rules_zone_of "$1"
     [[ -n "$_RULES_ZONE" ]] && printf '%s\n' "$_RULES_ZONE"
+    return 0
+}
+
+# rules_zone_source_for_file <file>: the .craft-rules.yml whose zone decided
+# the file's zone, or nothing outside a zone.
+rules_zone_source_for_file() {
+    _rules_zone_of "$1"
+    [[ -n "$_RULES_ZONE" ]] && printf '%s\n' "$_RULES_ZONE_DIR/.craft-rules.yml"
     return 0
 }
 
