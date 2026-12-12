@@ -726,76 +726,60 @@ zone_run() { # <project> <global> <snippet>
     ( cd "$1" && bash -c "source '$ROOT_DIR/hooks/lib/rules-engine.sh'; rules_init '$1' '$2'; $3" 2>"$ZN_DIR/err" )
 }
 
-zone_project() { # <dir> <strictness>: the tree every zone case reads
-    local project="$1"
-    rm -rf "$project"
-    mkdir -p "$project/src/Legacy/Core" "$project/src/Legacy/Sub" "$project/src/Legacy/Util" \
-        "$project/src/Clean" "$project/src/Other" "$project/src/X" "$project/src/Dots" "$project/src/One"
-    printf 'strictness: %s\n' "$2" > "$project/.craft-config.yml"
-    printf 'zone: legacy\n' > "$project/src/Legacy/.craft-rules.yml"
-    printf 'zone: clean\n' > "$project/src/Legacy/Core/.craft-rules.yml"
-    printf 'rules:\n  PHP001: warn\n' > "$project/src/Legacy/Sub/.craft-rules.yml"
-    printf 'zone: clean\n' > "$project/src/Clean/.craft-rules.yml"
-    printf 'zone: legacyy\n' > "$project/src/X/.craft-rules.yml"
-    printf 'zone: ../../etc\n' > "$project/src/Dots/.craft-rules.yml"
-    printf 'zone: 1\n' > "$project/src/One/.craft-rules.yml"
+zone_sev() { # <project> <file> <rule>: the severity, no global config
+    zone_run "$1" "$ZN_NOGLOBAL" "rules_severity_for_file $2 $3"
+}
+
+# The tree every zone case reads, built once and copied per case.
+ZN_TEMPLATE="$ZN_DIR/template"
+mkdir -p "$ZN_TEMPLATE/src/Legacy/Util" "$ZN_TEMPLATE/src/Other"
+for zone_spec in "Legacy|zone: legacy" "Legacy/Core|zone: clean" "Legacy/Sub|rules:\n  PHP001: warn" \
+    "Clean|zone: clean" "X|zone: legacyy" "Dots|zone: ../../etc" "One|zone: 1"; do
+    mkdir -p "$ZN_TEMPLATE/src/${zone_spec%%|*}"
+    printf '%b\n' "${zone_spec#*|}" > "$ZN_TEMPLATE/src/${zone_spec%%|*}/.craft-rules.yml"
+done
+
+zone_project() { # <dir> <strictness>
+    rm -rf "$1"
+    cp -R "$ZN_TEMPLATE" "$1"
+    printf 'strictness: %s\n' "$2" > "$1/.craft-config.yml"
 }
 
 # Criteria 1, 2, 5 and 7: run once with whatever python3 has, and once more
-# with PyYAML forced away, because a zone the fallback parser cannot read is a
-# zone that exists on one machine and not on the next.
-zone_strict_cases() { # <label>
-    local label="$1" project="$ZN_DIR/core"
-    zone_project "$project" strict
-    assert_eq "[$label] a legacy zone under strict resolves PHP002 as moderate does" "warn" \
-        "$(zone_run "$project" "$ZN_NOGLOBAL" "rules_severity_for_file src/Legacy/A.php PHP002")"
-    assert_eq "[$label] a legacy zone keeps LAYER001 blocking" "block" \
-        "$(zone_run "$project" "$ZN_NOGLOBAL" "rules_severity_for_file src/Legacy/A.php LAYER001")"
-    assert_eq "[$label] a legacy zone keeps SEC001 blocking" "block" \
-        "$(zone_run "$project" "$ZN_NOGLOBAL" "rules_severity_for_file src/Legacy/A.php SEC001")"
-    zone_invalid_cases "$label" "$project"
-}
-
-zone_relaxed_cases() { # <label>
-    local label="$1" relaxed="$ZN_DIR/relaxed"
-    zone_project "$relaxed" relaxed
-    assert_eq "[$label] a clean zone under relaxed resolves PHP002 as strict does" "block" \
-        "$(zone_run "$relaxed" "$ZN_NOGLOBAL" "rules_severity_for_file src/Clean/A.php PHP002")"
-    assert_eq "[$label] a file outside any zone keeps the project strictness" "warn" \
-        "$(zone_run "$relaxed" "$ZN_NOGLOBAL" "rules_severity_for_file src/Other/A.php PHP002")"
-    printf 'strictness: relaxed\nzones:\n  legacy:\n    PHP001: block\n' > "$relaxed/.craft-config.yml"
-    assert_eq "[$label] a project profile entry holds in its zone" "block" \
-        "$(zone_run "$relaxed" "$ZN_NOGLOBAL" "rules_severity_for_file src/Legacy/A.php PHP001")"
-    assert_eq "[$label] and a file outside any zone is unaffected" "warn" \
-        "$(zone_run "$relaxed" "$ZN_NOGLOBAL" "rules_severity_for_file src/Other/A.php PHP001")"
-}
-
-zone_invalid_cases() { # <label> <project>
-    local label="$1" project="$2" bare
-    bare=$(zone_run "$project" "$ZN_NOGLOBAL" "rules_severity_for_file src/Other/A.php PHP002")
-    assert_eq "[$label] an invalid zone resolves as a directory with no .craft-rules.yml" "$bare" \
-        "$(zone_run "$project" "$ZN_NOGLOBAL" "rules_severity_for_file src/X/A.php PHP002")"
-    assert_contains "[$label] the refusal names the file" "src/X/.craft-rules.yml" "$(cat "$ZN_DIR/err")"
-    assert_contains "[$label] the refusal names the value" "legacyy" "$(cat "$ZN_DIR/err")"
-    assert_eq "[$label] an invalid zone is no zone" "" \
-        "$(zone_run "$project" "$ZN_NOGLOBAL" "rules_zone_for_file src/X/A.php")"
-    assert_eq "[$label] an invalid zone never reaches the rules store" "1" \
-        "$(zone_run "$project" "$ZN_NOGLOBAL" "rules_zone_for_file src/X/A.php >/dev/null; grep -rq legacyy \"\$_RULES_STORE\"; echo \$?")"
-}
-
-zone_core_cases() { # <label>
-    zone_strict_cases "$1"
-    zone_relaxed_cases "$1"
-}
-
-zone_core_cases "default parser"
-
-# PyYAML away: a yaml.py that refuses to import, first on PYTHONPATH.
+# with PyYAML forced away by a yaml.py that refuses to import, first on
+# PYTHONPATH: a zone the fallback parser cannot read is a zone that exists on
+# one machine and not on the next.
 mkdir -p "$ZN_DIR/no-pyyaml"
 printf 'raise ImportError("PyYAML forced away by the test")\n' > "$ZN_DIR/no-pyyaml/yaml.py"
 ZN_SAVED_PYTHONPATH="${PYTHONPATH-}"
-export PYTHONPATH="$ZN_DIR/no-pyyaml${PYTHONPATH:+:$PYTHONPATH}"
-zone_core_cases "no PyYAML"
+ZC="$ZN_DIR/core"
+ZR="$ZN_DIR/relaxed"
+for ZN_PARSER in "default parser" "no PyYAML"; do
+    [[ "$ZN_PARSER" == "no PyYAML" ]] && export PYTHONPATH="$ZN_DIR/no-pyyaml${ZN_SAVED_PYTHONPATH:+:$ZN_SAVED_PYTHONPATH}"
+    zone_project "$ZC" strict
+    assert_eq "[$ZN_PARSER] a legacy zone under strict resolves PHP002 as moderate does" "warn" \
+        "$(zone_sev "$ZC" src/Legacy/A.php PHP002)"
+    assert_eq "[$ZN_PARSER] a legacy zone keeps LAYER001 blocking" "block" "$(zone_sev "$ZC" src/Legacy/A.php LAYER001)"
+    assert_eq "[$ZN_PARSER] a legacy zone keeps SEC001 blocking" "block" "$(zone_sev "$ZC" src/Legacy/A.php SEC001)"
+
+    assert_eq "[$ZN_PARSER] an invalid zone resolves as a directory with no .craft-rules.yml" \
+        "$(zone_sev "$ZC" src/Other/A.php PHP002)" "$(zone_sev "$ZC" src/X/A.php PHP002)"
+    assert_contains "[$ZN_PARSER] the refusal names the file" "src/X/.craft-rules.yml" "$(cat "$ZN_DIR/err")"
+    assert_contains "[$ZN_PARSER] the refusal names the value" "legacyy" "$(cat "$ZN_DIR/err")"
+    assert_eq "[$ZN_PARSER] an invalid zone is no zone" "" \
+        "$(zone_run "$ZC" "$ZN_NOGLOBAL" "rules_zone_for_file src/X/A.php")"
+    assert_eq "[$ZN_PARSER] an invalid zone never reaches the rules store" "1" \
+        "$(zone_run "$ZC" "$ZN_NOGLOBAL" "rules_zone_for_file src/X/A.php >/dev/null; grep -rq legacyy \"\$_RULES_STORE\"; echo \$?")"
+
+    zone_project "$ZR" relaxed
+    assert_eq "[$ZN_PARSER] a clean zone under relaxed resolves PHP002 as strict does" "block" \
+        "$(zone_sev "$ZR" src/Clean/A.php PHP002)"
+    assert_eq "[$ZN_PARSER] a file outside any zone keeps the project strictness" "warn" \
+        "$(zone_sev "$ZR" src/Other/A.php PHP002)"
+    printf 'strictness: relaxed\nzones:\n  legacy:\n    PHP001: block\n' > "$ZR/.craft-config.yml"
+    assert_eq "[$ZN_PARSER] a project profile entry holds in its zone" "block" "$(zone_sev "$ZR" src/Legacy/A.php PHP001)"
+    assert_eq "[$ZN_PARSER] and a file outside any zone is unaffected" "warn" "$(zone_sev "$ZR" src/Other/A.php PHP001)"
+done
 assert_eq "[no PyYAML] the stub is what the parser meets" "ImportError" \
     "$(python3 -c 'import yaml' 2>&1 | grep -o ImportError | head -1)"
 export PYTHONPATH="$ZN_SAVED_PYTHONPATH"
@@ -888,14 +872,14 @@ assert_eq "no note outside a zone" "" \
     "$(zone_run "$ZP" "$ZN_NOGLOBAL" "rules_zone_note src/Other/A.php")"
 
 # Criterion 16: the fallback parser reads both forms PyYAML reads.
-zone_fallback() { # <file> <format function>
-    python3 -c "
+ZN_FALLBACK_PY='
 import importlib.util, json, sys
-spec = importlib.util.spec_from_file_location('yaml_parser', sys.argv[1])
+spec = importlib.util.spec_from_file_location("yaml_parser", sys.argv[1])
 mod = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mod)
-print(json.dumps(getattr(mod, sys.argv[3])(mod.parse_line_by_line(sys.argv[2])), sort_keys=True))
-" "$ROOT_DIR/hooks/lib/yaml-parser.py" "$1" "$2"
+print(json.dumps(getattr(mod, sys.argv[3])(mod.parse_line_by_line(sys.argv[2])), sort_keys=True))'
+zone_fallback() { # <file> <format function>
+    python3 -c "$ZN_FALLBACK_PY" "$ROOT_DIR/hooks/lib/yaml-parser.py" "$1" "$2"
 }
 printf 'zone: legacy\n' > "$ZN_DIR/zone-only.yml"
 assert_eq "fallback: a zone-only .craft-rules.yml" '{"zone": "legacy"}' \

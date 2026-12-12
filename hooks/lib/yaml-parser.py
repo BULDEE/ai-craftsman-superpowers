@@ -116,16 +116,14 @@ def _content_lines(file_path: str):
                 yield stripped, len(line) - len(stripped)
 
 
-def _parse_zone_line(
-    stripped: str, indent: int, profile: str | None, zones: dict,
-) -> str | None:
+def _parse_zone_line(line: tuple, profile: str, zones: dict) -> str:
     """One line inside `zones:`: a profile at indent 2, a short-form entry below it."""
+    stripped, indent = line
     if indent == 2:
         opened = re.match(r'^([^:\s]+):\s*$', stripped)
-        if not opened:
-            return None
-        name = _unquote(opened.group(1))
-        zones.setdefault(name, {})
+        name = _unquote(opened.group(1)) if opened else ""
+        if name:
+            zones.setdefault(name, {})
         return name
     entry = re.match(r'^([^:\s]+):\s+(\S+)\s*$', stripped)
     if profile and indent >= 4 and entry:
@@ -133,17 +131,22 @@ def _parse_zone_line(
     return profile
 
 
+def _next_zone_state(line: tuple, profile: str | None, zones: dict) -> str | None:
+    """None outside `zones:`, "" inside it before a profile, else the open profile."""
+    stripped, indent = line
+    if indent == 0:
+        return "" if stripped.rstrip() == "zones:" else None
+    if profile is None:
+        return None
+    return _parse_zone_line(line, profile, zones)
+
+
 def parse_zones_line_by_line(file_path: str) -> dict:
     """The `zones:` section, read in its own pass so the `rules:` reader is untouched."""
     zones: dict = {}
-    in_zones = False
     profile: str | None = None
-    for stripped, indent in _content_lines(file_path):
-        if indent == 0:
-            in_zones = stripped.rstrip() == "zones:"
-            profile = None
-        elif in_zones:
-            profile = _parse_zone_line(stripped, indent, profile, zones)
+    for line in _content_lines(file_path):
+        profile = _next_zone_state(line, profile, zones)
     return zones
 
 
@@ -162,11 +165,8 @@ def parse_line_by_line(file_path: str) -> dict:
         )
 
     _flush_rule(rules, current_rule, current_rule_props)
-    if rules:
-        result["rules"] = rules
-    zones = parse_zones_line_by_line(file_path)
-    if zones:
-        result["zones"] = zones
+    sections = {"rules": rules, "zones": parse_zones_line_by_line(file_path)}
+    result.update({key: value for key, value in sections.items() if value})
     return result
 
 
@@ -221,14 +221,7 @@ def format_config(raw: dict) -> dict:
     if "strictness" in raw:
         output["strictness"] = raw["strictness"]
 
-    rules = raw.get("rules", {})
-    formatted_rules: dict = {}
-
-    for rule_id, value in rules.items():
-        entry = _format_rule_entry(rule_id, value)
-        if entry is not None:
-            formatted_rules[rule_id] = entry
-
+    formatted_rules = _format_config_rules(raw.get("rules", {}))
     if formatted_rules:
         output["rules"] = formatted_rules
 
@@ -239,38 +232,56 @@ def format_config(raw: dict) -> dict:
     return output
 
 
+def _format_config_rules(rules: dict) -> dict:
+    formatted_rules: dict = {}
+    for rule_id, value in rules.items():
+        entry = _format_rule_entry(rule_id, value)
+        if entry is not None:
+            formatted_rules[rule_id] = entry
+    return formatted_rules
+
+
 def _format_zones(zones: object) -> dict:
     """Profile name to short-form entries. The engine validates every name and value."""
     if not isinstance(zones, dict):
         return {}
-    formatted: dict = {}
-    for profile, entries in zones.items():
-        if isinstance(entries, dict):
-            formatted[str(profile)] = {
-                str(rule_id): severity
-                for rule_id, severity in entries.items()
-                if isinstance(severity, str)
-            }
-    return formatted
+    return {
+        str(profile): _short_form_entries(entries)
+        for profile, entries in zones.items()
+        if isinstance(entries, dict)
+    }
+
+
+def _short_form_entries(entries: dict) -> dict:
+    return {
+        str(rule_id): severity
+        for rule_id, severity in entries.items()
+        if isinstance(severity, str)
+    }
 
 
 def format_rules(raw: dict) -> dict:
     """Format parsed YAML into rules mode output (directory overrides)."""
-    rules = raw.get("rules", {})
-    formatted = {}
-
-    for rule_id, value in rules.items():
-        if isinstance(value, str):
-            formatted[rule_id] = value
-        elif isinstance(value, dict) and "severity" in value:
-            formatted[rule_id] = value["severity"]
-
+    formatted = _format_dir_rules(raw.get("rules", {}))
     output: dict = {"rules": formatted} if formatted else {}
     # Passed through as text, whatever YAML typed it: `zone: 1` must reach the
     # engine to be refused aloud, and the engine is the one validator.
     if raw.get("zone") is not None:
         output["zone"] = str(raw["zone"])
     return output
+
+
+def _format_dir_rules(rules: dict) -> dict:
+    severities = {rule_id: _dir_rule_severity(value) for rule_id, value in rules.items()}
+    return {rule_id: severity for rule_id, severity in severities.items() if severity is not None}
+
+
+def _dir_rule_severity(value: object) -> str | None:
+    if isinstance(value, str):
+        return value
+    if isinstance(value, dict):
+        return value.get("severity")
+    return None
 
 
 def parse_yaml(file_path: str) -> dict:
