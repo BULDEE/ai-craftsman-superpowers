@@ -864,6 +864,7 @@ test_quick_setup() {
 
     run_subtest "Quick setup tests pass" "$SCRIPT_DIR/core/test-quick-setup.sh" || true
     run_subtest "Setup config command tests pass" "$SCRIPT_DIR/core/test-setup-config.sh" || true
+    run_subtest "Setup handoff tests pass" "$SCRIPT_DIR/core/test-setup-handoff.sh" || true
 }
 
 # Test: Challenge skill (size and its two rare paths, inline again)
