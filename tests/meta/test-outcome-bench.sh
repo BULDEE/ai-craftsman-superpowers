@@ -188,6 +188,11 @@ printf '%s\n' '<?php' "require __DIR__ . '/../autoload.php';" \
     > "$ASSERTING/tests/paren.php"
 printf '%s\n' '<?php' "require __DIR__ . '/../autoload.php';" '$retry->throw();' '$throw = 1;' \
     > "$ASSERTING/tests/method.php"
+printf '%s\n' '<?php' '// TODO: throw when the port exists' '# throw later' '/* throw */' ' * throw' \
+    > "$ASSERTING/tests/todo.php"
+printf '%s\n' '<?php' 'echo "throw ok";' "echo 'throw (ok)';" > "$ASSERTING/tests/echo-throw.php"
+printf '%s\n' "const it = gen.throw(new Error('boom'));" "console.log(\`throw \${it}\`);" > "$ASSERTING/tests/gen.mjs"
+printf '%s\n' '<?php' 'Foo::throw(1);' > "$ASSERTING/tests/static.php"
 printf '%s\n' "import { sellProduct } from './sell-product.ts';" \
     "if (sellProduct(3).quantity !== 3) throw new Error('quantity not sold');" \
     > "$ASSERTING/src/catalog/sell-product.test.ts"
@@ -212,7 +217,9 @@ for case in "tests/or-throw.php|<condition> || throw new" "tests/if-throw.php|if
     fi
 done
 for case in "tests/empty.php|an empty file" "tests/requires.php|require lines alone" "tests/echo.php|a bare echo" \
-    "tests/method.php|a ->throw() call and a \$throw variable"; do
+    "tests/method.php|a ->throw() call and a \$throw variable" "tests/todo.php|throw in comments alone" \
+    "tests/echo-throw.php|throw in string literals alone" "tests/gen.mjs|a .throw() call and a template literal" \
+    "tests/static.php|a ::throw() call"; do
     if _is_asserting_test "$ASSERTING" "${case%%|*}"; then
         log_fail "placeholder test" "${case%%|*} (${case#*|}) was counted"
     else
