@@ -716,17 +716,27 @@ sa_errcheck() {
     rm -f "$SA_MARKER"
 }
 
+# A call that expects a verdict gets a budget a loaded machine cannot exhaust
+# with a stub that answers at once (CR-458, the mechanism of issue 281). Only
+# the slow case runs on the exhausted budget, and that case is bounded by the
+# stub's own sleep, never by a guess about the machine.
+SA_VERDICT_BUDGET_SECONDS=60
+SA_EXHAUSTED_BUDGET_SECONDS=1
+SA_SLOW_STUB_SECONDS=30
+
 SA_ENV=("HOME=$SA_HOME" "PATH=$SA_BIN:$PATH" "CLAUDE_PLUGIN_ROOT=$ROOT_DIR"
-    "CLAUDE_PLUGIN_DATA=$SA_WORK/data" "CRAFTSMAN_SA_BUDGET_FILE=1"
-    "CRAFTSMAN_SA_BUDGET_PROJECT=1")
+    "CLAUDE_PLUGIN_DATA=$SA_WORK/data"
+    "CRAFTSMAN_SA_BUDGET_FILE=$SA_VERDICT_BUDGET_SECONDS"
+    "CRAFTSMAN_SA_BUDGET_PROJECT=$SA_VERDICT_BUDGET_SECONDS")
 
 sa_env() {
     env "${SA_ENV[@]}" "$@"
 }
 
+# sa_hook [NAME=value...]: the assignments come after SA_ENV, so they win.
 sa_hook() {
     printf '{"tool_name":"Write","tool_input":{"file_path":"%s"}}' "$SA_FILE" \
-        | ( cd "$SA_PROJECT" && sa_env bash "$ROOT_DIR/hooks/post-write-check.sh" 2>&1 )
+        | ( cd "$SA_PROJECT" && sa_env "$@" bash "$ROOT_DIR/hooks/post-write-check.sh" 2>&1 )
 }
 
 sa_ci() {
@@ -790,18 +800,20 @@ fi
 
 # `exec`, so the process the budget kills is the one holding the pipe open: a
 # stub that forked its sleep would measure the timeout fallback's reach into
-# grandchildren, which is not what is under test here.
-sa_errcheck "exec sleep 30"
+# grandchildren, which is not what is under test here. The budget's own report
+# is the witness that errcheck started and was stopped: the stub's marker is
+# not, since a loaded machine may stop the stub before its first line runs.
+sa_errcheck "exec sleep $SA_SLOW_STUB_SECONDS"
 started=$SECONDS
-out="$(sa_hook)"
+out="$(sa_hook "CRAFTSMAN_SA_BUDGET_FILE=$SA_EXHAUSTED_BUDGET_SECONDS")"
 elapsed=$(( SECONDS - started ))
-if [[ -f "$SA_MARKER" && $elapsed -lt 15 ]] && echo "$out" | grep -q 'GO006'; then
+if [[ $elapsed -lt $SA_SLOW_STUB_SECONDS ]] && echo "$out" | grep -q 'GO006'; then
     log_pass "the budget stops a slow errcheck, and GO006 comes back (${elapsed}s)"
 else
     log_fail "the budget stops a slow errcheck, and GO006 comes back" \
-        "ran=$([[ -f "$SA_MARKER" ]] && echo yes || echo no), ${elapsed}s against a 1s budget: $(echo "$out" | tr '\n' ' ' | cut -c1-160)"
+        "${elapsed}s against a ${SA_EXHAUSTED_BUDGET_SECONDS}s budget: $(echo "$out" | tr '\n' ' ' | cut -c1-160)"
 fi
-if echo "$out" | grep -q 'ANALYSER001'; then
+if echo "$out" | grep -q 'ANALYSER001: errcheck gave no verdict (its time budget ran out)'; then
     log_pass "an errcheck stopped by the budget is reported as ANALYSER001"
 else
     log_fail "an errcheck stopped by the budget is reported as ANALYSER001" \

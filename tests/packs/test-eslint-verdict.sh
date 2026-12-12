@@ -123,6 +123,14 @@ CYCLE_FILE="$SRC_DIR/a.ts"
 
 ARGV_LOG="$PROJECT_DIR/argv.log"
 
+# A call that expects a verdict gets a budget a loaded machine cannot exhaust
+# with a stub that answers at once (CR-458, the mechanism of issue 281). Only
+# the slow case runs on the exhausted budget, and that case is bounded by the
+# stub's own sleep, never by a guess about the machine.
+VERDICT_BUDGET_SECONDS=60
+EXHAUSTED_BUDGET_SECONDS=1
+SLOW_STUB_SECONDS=30
+
 # --- ESLint stub --------------------------------------------------------------
 # Refuses every formatter ESLint 9 removed, with the message ESLint 9.39.5
 # prints, on the stream it prints it on. A stub that answered whatever it was
@@ -175,7 +183,7 @@ case "$(basename "$TARGET")" in
         printf 'Oops! Something went wrong! :(\n\nESLint: 9.39.5\n\nTypeError: Cannot read properties of undefined\n' >&2
         exit 2 ;;
     slow.ts)
-        exec sleep 30 ;;
+        exec sleep "$SLOW_STUB_SECONDS" ;;
     *)
         printf '[{"filePath":"%s","messages":[],"suppressedMessages":[],"errorCount":0,"fatalErrorCount":0,"warningCount":0}]\n' "$TARGET"
         exit 0 ;;
@@ -245,7 +253,7 @@ install_depcruise_stub() {
     chmod +x "$BIN_DIR/depcruise"
 }
 
-export ARGV_LOG
+export ARGV_LOG SLOW_STUB_SECONDS
 install_eslint_stub
 install_depcruise_stub
 cd "$PROJECT_DIR" || exit 1
@@ -421,10 +429,14 @@ fi
 echo ""
 echo "--- E. A crash or a timeout is reported, never passed as clean ---"
 
-budget_hook() {
+file_hook_with_budgets() {
     printf '{"tool_name":"Write","tool_input":{"file_path":"%s"}}' "$1" \
-        | CRAFTSMAN_SA_BUDGET_FILE=1 CRAFTSMAN_SA_BUDGET_PROJECT=1 \
+        | CRAFTSMAN_SA_BUDGET_FILE="$2" CRAFTSMAN_SA_BUDGET_PROJECT="$3" \
             bash "$ROOT_DIR/hooks/post-write-check.sh" 2>/dev/null
+}
+
+verdict_hook() {
+    file_hook_with_budgets "$1" "$VERDICT_BUDGET_SECONDS" "$VERDICT_BUDGET_SECONDS"
 }
 
 ci_rules_and_exit() {
@@ -433,7 +445,7 @@ ci_rules_and_exit() {
     printf '%s exit=%s' "$(printf '%s' "$report" | grep -oE '"rule":"[A-Z0-9-]+"' | cut -d'"' -f4 | sort -u | tr '\n' ' ')" "$status"
 }
 
-CRASH_HOOK=$(budget_hook "$SRC_DIR/crash.ts")
+CRASH_HOOK=$(verdict_hook "$SRC_DIR/crash.ts")
 if echo "$CRASH_HOOK" | grep -q 'ANALYSER001' && echo "$CRASH_HOOK" | grep -q 'eslint'; then
     log_pass "an ESLint crash reaches the hook output as ANALYSER001, naming the tool"
 else
@@ -455,16 +467,17 @@ else
 fi
 
 started=$SECONDS
-SLOW_HOOK=$(budget_hook "$SRC_DIR/slow.ts")
+SLOW_HOOK=$(file_hook_with_budgets "$SRC_DIR/slow.ts" "$EXHAUSTED_BUDGET_SECONDS" "$VERDICT_BUDGET_SECONDS")
 elapsed=$(( SECONDS - started ))
-if echo "$SLOW_HOOK" | grep -q 'ANALYSER001' && [[ $elapsed -lt 15 ]]; then
-    log_pass "an ESLint run stopped by the budget is reported (${elapsed}s against 1s)"
+if echo "$SLOW_HOOK" | grep -q 'ANALYSER001.*eslint.*its time budget ran out' \
+    && [[ $elapsed -lt $SLOW_STUB_SECONDS ]]; then
+    log_pass "an ESLint run stopped by the budget is reported (${elapsed}s against ${EXHAUSTED_BUDGET_SECONDS}s)"
 else
     log_fail "an ESLint run stopped by the budget is reported" \
         "${elapsed}s, got '$(echo "$SLOW_HOOK" | tr '\n' ' ' | cut -c1-200)'"
 fi
 
-DEPCRASH_HOOK=$(budget_hook "$SRC_DIR/depcrash.ts")
+DEPCRASH_HOOK=$(verdict_hook "$SRC_DIR/depcrash.ts")
 if echo "$DEPCRASH_HOOK" | grep -q 'ANALYSER001' && echo "$DEPCRASH_HOOK" | grep -q 'dependency-cruiser'; then
     log_pass "a dependency-cruiser failure is reported the same way"
 else
@@ -474,23 +487,23 @@ fi
 
 # The other direction, on the same harness: exit 1 is ESLint's verdict with
 # findings, and a clean run is a verdict too. Neither is a failure to analyse.
-if echo "$(budget_hook "$BAD_FILE")" | grep -q 'ANALYSER001'; then
+if echo "$(verdict_hook "$BAD_FILE")" | grep -q 'ANALYSER001'; then
     log_fail "a finding's exit 1 is a verdict, not a crash" \
         "ANALYSER001 came out beside ESLINT001 - every file with a finding would also read as unanalysed"
 else
     log_pass "a finding's exit 1 is a verdict, not a crash"
 fi
-if [[ -z "$(budget_hook "$CLEAN_FILE")" ]]; then
+if [[ -z "$(verdict_hook "$CLEAN_FILE")" ]]; then
     log_pass "a clean run stays silent"
 else
-    log_fail "a clean run stays silent" "got '$(budget_hook "$CLEAN_FILE" | tr '\n' ' ' | cut -c1-200)'"
+    log_fail "a clean run stays silent" "got '$(verdict_hook "$CLEAN_FILE" | tr '\n' ' ' | cut -c1-200)'"
 fi
 
 # Consent still comes first: without trust_project_tools nothing of the
 # project's runs, so nothing crashed and there is nothing to report.
 printf 'stack: fullstack\n' > "$HOME/.claude/.craft-config.yml"
 : > "$ARGV_LOG"
-UNTRUSTED_HOOK=$(budget_hook "$SRC_DIR/crash.ts")
+UNTRUSTED_HOOK=$(verdict_hook "$SRC_DIR/crash.ts")
 if [[ ! -s "$ARGV_LOG" ]] && ! echo "$UNTRUSTED_HOOK" | grep -q 'ANALYSER001'; then
     log_pass "untrusted, the project's ESLint never runs and nothing is reported for it"
 else
