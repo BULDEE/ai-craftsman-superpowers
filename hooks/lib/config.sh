@@ -262,6 +262,17 @@ config_sentry_org() {
     return 0
 }
 
+# The CLI that answers a semantic review, `review: backend:` in the global
+# file, empty when it names none. Global only, like `sentry_org` (CR-454): a
+# repository may not decide which CLI receives the content under review.
+config_review_backend() {
+    local file
+    file=$(config_global_file)
+    [[ -n "$file" && -f "$file" ]] || return 0
+    _config_parse_nested_yml_value "review" "backend" "$file"
+    return 0
+}
+
 # Parse external pack paths from the USER'S OWN global config.
 # Returns one path per line (resolves ~ to $HOME).
 #

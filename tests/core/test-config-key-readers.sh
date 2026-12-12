@@ -42,7 +42,6 @@ SETUP_WALKTHROUGH="$ROOT_DIR/skills/setup/references/interactive-walkthrough.md"
 CONSUMERS='v|hooks/lib/config.sh|config_validate()
 packs|hooks/lib/config.sh|config_external_packs()
 rules|hooks/lib/yaml-parser.py|"rules:"
-review|hooks/lib/haiku-verify.sh|_config_resolve_nested "review"
 zones|hooks/lib/yaml-parser.py|"zones:"'
 
 CHECKER=$(cat <<'PY'

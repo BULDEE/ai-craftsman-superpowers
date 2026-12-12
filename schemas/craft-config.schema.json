@@ -104,13 +104,14 @@
     "sentry_org": { "type": "string" },
     "review": {
       "type": "object",
-      "description": "Which CLI answers a semantic review (agent hooks).",
+      "description": "Which CLI answers a semantic review (agent hooks). Read from the global ~/.claude/.craft-config.yml only, never a project file: a repository may not choose which CLI receives the content under review.",
+      "$comment": "global config only",
       "properties": {
         "backend": {
           "type": "string",
           "enum": ["auto", "claude-cli", "codex-cli", "grok-cli", "none"],
           "default": "auto",
-          "description": "CRAFTSMAN_REVIEW_BACKEND decides first, then this key in the project .craft-config.yml, then in the global ~/.claude/.craft-config.yml, then auto. auto picks claude-cli when `claude` is on PATH, else codex-cli, else grok-cli, else none. An unknown value behaves as auto."
+          "description": "CRAFTSMAN_REVIEW_BACKEND decides first, then this key in the global ~/.claude/.craft-config.yml, then auto. auto picks claude-cli when `claude` is on PATH, else codex-cli, else grok-cli, else none. An unknown value behaves as auto."
         }
       },
       "additionalProperties": false
