@@ -859,6 +859,7 @@ test_hotspot_analysis() {
     log_info "Testing hotspot analysis tool (functional)"
 
     run_subtest "Hotspot analysis tests pass" "$SCRIPT_DIR/core/test-hotspot-analysis.sh" || true
+    run_subtest "A legacy zone prints its next step and progress, read-only" "$SCRIPT_DIR/core/test-legacy-zone.sh" || true
 }
 
 # Test: Quick setup (content validation)
