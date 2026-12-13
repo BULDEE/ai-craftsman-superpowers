@@ -67,6 +67,16 @@ TOOL_NAME=""
 # Only check source files, as declared by the loaded packs. A patch is
 # filtered per file below, since it may name several languages at once.
 pack_loader_init
+# No registry is not "no pack claims this file": without one the gate cannot
+# tell which files are source, so it judges none (CR-473: a python3 that did
+# not run took the silent pass below on a file it refuses). Refused like the
+# placement helper's crash further down, with the reason.
+if lang_registry_unbuilt; then
+    REGISTRY_WHY=$(lang_registry_unbuilt_reason)
+    echo "🚫 BLOCKED by AI Craftsman - the pre-write gate could not build its language registry (${REGISTRY_WHY}), so it cannot judge this write. Retry the write once; if it repeats, the gate needs attention, not the write." >&2
+    jq -n --arg why "$REGISTRY_WHY" '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: ("the pre-write gate could not build its language registry (" + $why + "), so it cannot judge this write; retry once, then report the gate")}}'
+    exit 2
+fi
 LANG_ID=""
 if [[ -n "$FILE_PATH" ]]; then
     LANG_ID=$(lang_for_file "$FILE_PATH")

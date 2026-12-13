@@ -1151,4 +1151,45 @@ tooling_refused "$TOOL_DIR"
 tooling_parity "$TOOL_DIR"
 rm -rf "$TOOL_DIR"
 
+# --- An unbuilt registry is not an empty claim (CR-473) ------------------------
+# No pack loaded is a legitimate empty registry, and packs that loaded with a
+# python3 that does not run are a registry that could not be built: the write
+# hooks pass the first in silence and refuse the second.
+unbuilt_state() { # <PATH> <pack.yml>...: "<unbuilt>|<reason>"
+    local search_path="$1"
+    shift
+    (
+        source "$ROOT_DIR/hooks/lib/lang-registry.sh"
+        _CRAFTSMAN_CACHE_DIR=""
+        PATH="$search_path"
+        lang_registry_init "$@"
+        if lang_registry_unbuilt; then
+            printf 'yes|%s' "$(lang_registry_unbuilt_reason)"
+        else
+            printf 'no|'
+        fi
+    )
+}
+UNBUILT_STUB=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-unbuilt.XXXXXX")
+printf '#!/bin/sh\nexit 127\n' > "$UNBUILT_STUB/python3"
+chmod +x "$UNBUILT_STUB/python3"
+SYMFONY_MANIFEST="$ROOT_DIR/packs/symfony/pack.yml"
+if [[ "$(unbuilt_state "$PATH")" == "no|" ]]; then
+    log_pass "no pack loaded is an empty registry, not an unbuilt one"
+else
+    log_fail "unbuilt with no pack" "got $(unbuilt_state "$PATH")"
+fi
+if [[ "$(unbuilt_state "$PATH" "$SYMFONY_MANIFEST")" == "no|" ]]; then
+    log_pass "a pack loaded with a working python3 builds the registry"
+else
+    log_fail "unbuilt with python3" "got $(unbuilt_state "$PATH" "$SYMFONY_MANIFEST")"
+fi
+state=$(unbuilt_state "$UNBUILT_STUB:$PATH" "$SYMFONY_MANIFEST")
+if [[ "$state" == "yes|python3 exits 127 when started"* ]]; then
+    log_pass "a pack loaded with a python3 that exits 127 is an unbuilt registry, and the reason names it"
+else
+    log_fail "unbuilt with a broken python3" "got $state"
+fi
+rm -rf "$UNBUILT_STUB"
+
 test_summary

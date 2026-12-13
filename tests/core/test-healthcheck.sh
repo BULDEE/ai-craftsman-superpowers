@@ -36,6 +36,24 @@ else
     log_fail "hc_check_system_deps should report ok: ${_HC_STATUSES[0]}"
 fi
 
+# Test: a python3 that is on PATH and does not start is reported (CR-473).
+# `command -v` found it, so a version manager's stand-in with no version
+# selected passed this check while every hook that needs python3 ran blind.
+HC_PY_STUB=$(mktemp -d "/tmp/craftsman-test-hc-py.XXXXXX")
+printf '#!/bin/sh\nexit 127\n' > "$HC_PY_STUB/python3"
+chmod +x "$HC_PY_STUB/python3"
+HC_SAVED_PATH="$PATH"
+PATH="$HC_PY_STUB:$PATH"
+_HC_NAMES=(); _HC_STATUSES=(); _HC_MESSAGES=(); _HC_PASS=0; _HC_TOTAL=0
+hc_check_system_deps
+PATH="$HC_SAVED_PATH"
+rm -rf "$HC_PY_STUB"
+if [[ "${_HC_STATUSES[0]}" == "error" && "${_HC_MESSAGES[0]}" == *"python3"*"exit 127"* ]]; then
+    log_pass "hc_check_system_deps reports a python3 that exits non-zero: ${_HC_MESSAGES[0]}"
+else
+    log_fail "hc_check_system_deps should report a python3 that does not start: ${_HC_STATUSES[0]} ${_HC_MESSAGES[0]}"
+fi
+
 # Test: hc_check_node should pass (node available)
 _HC_NAMES=(); _HC_STATUSES=(); _HC_MESSAGES=(); _HC_PASS=0; _HC_TOTAL=0
 hc_check_node

@@ -36,16 +36,26 @@ _hc_record() {
 
 # --- Individual checks ---
 
+# python3 is started, not looked for: a version manager's stand-in with no
+# version selected is on PATH and exits 127, and every write hook that needs
+# it judged nothing while this check said ok (CR-473).
 hc_check_system_deps() {
-    local missing=""
-    command -v python3 >/dev/null 2>&1 || missing="${missing} python3"
+    local missing="" broken="" python_status=0
+    if command -v python3 >/dev/null 2>&1; then
+        python3 -c '' >/dev/null 2>&1 || python_status=$?
+        [[ "$python_status" -eq 0 ]] || broken="python3 does not start (exit ${python_status})"
+    else
+        missing="${missing} python3"
+    fi
     command -v jq >/dev/null 2>&1 || missing="${missing} jq"
     command -v sqlite3 >/dev/null 2>&1 || missing="${missing} sqlite3"
 
-    if [[ -z "$missing" ]]; then
+    if [[ -z "$missing" && -z "$broken" ]]; then
         _hc_record "system" "ok" "python3 jq sqlite3"
+    elif [[ -z "$missing" ]]; then
+        _hc_record "system" "error" "$broken"
     else
-        _hc_record "system" "error" "missing:${missing}"
+        _hc_record "system" "error" "missing:${missing}${broken:+, ${broken}}"
     fi
 }
 
