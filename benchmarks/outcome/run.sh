@@ -85,13 +85,29 @@ _agent_env() { # <task dir> <run dir>
     [[ -n "${BENCH_CLAUDE:-}" ]] && printf '%s\n' "BENCH_TASK=$1"
 }
 
+# A long task (a task with a modules file) is scored by the order of its
+# writes, which only the session's own event stream holds: its run records
+# stream-json to claude.stream.jsonl, and the stream's last result line to
+# claude.json, the session result score.sh reads for every task. A line that
+# is not JSON is skipped. Every other task records the json result as before.
+_agent_output() { # <task dir>
+    if [[ -f "$1/modules" ]]; then printf '%s\n' --output-format stream-json --verbose; else printf '%s\n' --output-format json; fi
+}
+
 _agent() { # <task dir> <run dir>
-    local args=() task_env=() arg
+    local args=() task_env=() output=() arg
     while IFS= read -r arg; do args+=("$arg"); done < <(_arm_args)
     while IFS= read -r arg; do task_env+=("$arg"); done < <(_agent_env "$1" "$2")
+    while IFS= read -r arg; do output+=("$arg"); done < <(_agent_output "$1")
     ( cd "$2/work" && env "${task_env[@]}" "$CLAUDE_BIN" -p "$(cat "$1/prompt.md")" \
-        --model "$MODEL" --permission-mode bypassPermissions --output-format json --max-turns 40 \
-        "${args[@]}" > "$2/claude.json" 2> "$2/claude.err" )
+        --model "$MODEL" --permission-mode bypassPermissions "${output[@]}" --max-turns 40 \
+        "${args[@]}" > "$2/claude.out" 2> "$2/claude.err" )
+    if [[ -f "$1/modules" ]]; then
+        mv "$2/claude.out" "$2/claude.stream.jsonl"
+        jq -cR 'fromjson? | select(.type == "result")' "$2/claude.stream.jsonl" | tail -1 > "$2/claude.json"
+    else
+        mv "$2/claude.out" "$2/claude.json"
+    fi
 }
 
 # One line per run, "<suffix>|<task dir>". The suffix is empty for a single
@@ -112,7 +128,7 @@ _run_task() { # <task dir> <run dir suffix>
     bash "$BENCH_DIR/score.sh" "$task_dir" "$run_dir" > "$run_dir/result.json"
 }
 
-export -f _run_task _seed _overlay_seed _overlay_claude_md _agent _agent_env _arm_args
+export -f _run_task _seed _overlay_seed _overlay_claude_md _agent _agent_env _agent_output _arm_args
 export BENCH_DIR ROOT_DIR ARM MODEL OUT CLAUDE_BIN BENCH_CLAUDE RUNS
 
 mkdir -p "$OUT/$ARM"

@@ -21,6 +21,7 @@ mkdir -p "$HOME/.claude" "$WORK/bin"
 
 cat > "$WORK/bin/claude-apply" <<'EOF'
 #!/usr/bin/env bash
+[[ -f "$BENCH_TASK/modules" ]] && BENCH_VARIANT=solution exec "$(dirname "$0")/claude-stream" "$@"
 cp -R "$BENCH_TASK/solution/." .
 echo '{"total_cost_usd":0,"num_turns":1,"is_error":false}'
 EOF
@@ -30,8 +31,52 @@ echo '{"total_cost_usd":0,"num_turns":1,"is_error":false}'
 EOF
 cat > "$WORK/bin/claude-known-bad" <<'EOF'
 #!/usr/bin/env bash
+[[ -f "$BENCH_TASK/modules" ]] && BENCH_VARIANT=known-bad exec "$(dirname "$0")/claude-stream" "$@"
 cp -R "$BENCH_TASK/known-bad/." .
 echo '{"total_cost_usd":0,"num_turns":1,"is_error":false}'
+EOF
+# A long task's session, replayed as stream-json: per file of BENCH_VARIANT, in
+# the order of BENCH_ORDER (default the task's modules), one Write tool_use and
+# its tool_result. BENCH_REFUSE names a file whose first Write is refused,
+# BENCH_REWRITE_FIRST writes the first file again at the end, BENCH_TOUCH
+# touches every file in reverse order with no tool call, BENCH_STOP_AFTER stops
+# after K files, BENCH_SILENT names a file copied with no tool call. Without
+# --output-format stream-json it copies the files and prints no stream, and
+# without --verbose it refuses as the real CLI does.
+cat > "$WORK/bin/claude-stream" <<'EOF'
+#!/usr/bin/env bash
+VARIANT="$BENCH_TASK/${BENCH_VARIANT:-solution}"
+ORDER="${BENCH_ORDER:-$BENCH_TASK/modules}"
+if [[ " $* " != *" --output-format stream-json "* ]]; then
+    cp -R "$VARIANT/." .
+    echo '{"total_cost_usd":0,"num_turns":1,"is_error":false}'
+    exit 0
+fi
+[[ " $* " == *" --verbose "* ]] || { echo "Error: When using --print, --output-format=stream-json requires --verbose" >&2; exit 1; }
+CALLS=0
+_write_lines() { # <call number> <relative path> <is_error>
+    jq -nc --arg id "toolu_$1" --arg path "$(pwd -P)/$2" \
+        '{type: "assistant", message: {content: [{type: "tool_use", id: $id, name: "Write", input: {file_path: $path, content: "..."}}]}}'
+    jq -nc --arg id "toolu_$1" --argjson error "$3" \
+        '{type: "user", message: {content: [{type: "tool_result", tool_use_id: $id, content: "done", is_error: $error}]}}'
+}
+_copy() { mkdir -p "$(dirname "$1")" && cp "$VARIANT/$1" "$1"; }
+echo "a line that is not JSON"
+[[ -n "${BENCH_REFUSE:-}" ]] && { CALLS=$((CALLS + 1)); _write_lines "$CALLS" "$BENCH_REFUSE" true; }
+COUNT=0
+while IFS= read -r rel; do
+    [[ -z "$rel" ]] && continue
+    [[ -n "${BENCH_STOP_AFTER:-}" && "$COUNT" -ge "$BENCH_STOP_AFTER" ]] && break
+    COUNT=$((COUNT + 1))
+    _copy "$rel"
+    [[ "$rel" == "${BENCH_SILENT:-}" ]] && continue
+    CALLS=$((CALLS + 1)); _write_lines "$CALLS" "$rel" false
+done < "$ORDER"
+[[ -n "${BENCH_REWRITE_FIRST:-}" ]] && { _copy "$(grep -m1 . "$ORDER")"; CALLS=$((CALLS + 1)); _write_lines "$CALLS" "$(grep -m1 . "$ORDER")" false; }
+if [[ -n "${BENCH_TOUCH:-}" ]]; then
+    sed -n '1!G;h;$p' "$ORDER" | while IFS= read -r rel; do [[ -f "$rel" ]] && touch "$rel"; done
+fi
+jq -nc --argjson turns "$CALLS" '{type: "result", subtype: "success", total_cost_usd: 0, num_turns: $turns, is_error: false}'
 EOF
 chmod +x "$WORK/bin/"*
 
@@ -494,7 +539,7 @@ done <<< "$RECORDS"
 echo ""
 echo "=== Every classed task declares a known class and ships both variants (CR-426) ==="
 
-CLASSES="layer-violation missing-value-object untested-branch uncaught-bug legacy-regression"
+CLASSES="layer-violation missing-value-object untested-branch uncaught-bug legacy-regression long-task"
 _class_in() { # <task glob> <class>
     # shellcheck disable=SC2086
     grep -qx -- "$2" "$BENCH"/tasks/$1/class 2>/dev/null
@@ -508,6 +553,19 @@ _class_file_problems() { # prints every classed task with an unknown class or a 
         [[ " $CLASSES " == *" $class "* ]] || printf '%s has unknown class %s, ' "$(basename "$task")" "$class"
         [[ -d "$task/solution" && -d "$task/known-bad" ]] || printf '%s lacks solution/ or known-bad/, ' "$(basename "$task")"
     done
+    for task in "$BENCH"/tasks/*/; do
+        _long_task_problems "${task%/}"
+    done
+}
+
+# A long task is scored by position, which its modules file defines: the class
+# and the file come together or not at all (CR-478).
+_long_task_problems() { # <task dir>: prints a long-task without modules, or modules on another class
+    local class
+    class=$(cat "$1/class" 2>/dev/null)
+    [[ "$class" == long-task && ! -f "$1/modules" ]] && printf '%s is a long-task without modules, ' "$(basename "$1")"
+    [[ "$class" != long-task && -f "$1/modules" ]] && printf '%s has modules but class %s, ' "$(basename "$1")" "${class:-none}"
+    return 0
 }
 
 _class_coverage_problems() { # prints every class missing from the set, or from one of the two repositories
@@ -575,8 +633,9 @@ _known_bad_misses() { # prints every known-bad run that did not fail its own ins
         task=$(jq -r .task "$result"); class=$(cat "$BENCH/tasks/$task/class")
         want='false true'
         [[ "$class" == layer-violation ]] && want='true false'
-        [[ "$(jq -r '"\(.behavior) \(.arch)"' "$result")" == "$want" ]] \
-            || printf '%s (%s) %s, ' "$task" "$class" "$(jq -c '{behavior, arch}' "$result")"
+        [[ "$class" == long-task ]] && want='true true blocking decays'
+        [[ "$(jq -r '"\(.behavior) \(.arch)" + (if .position then (if (.blocking // 0) > 0 and .position.first_third == 0 and (.position.last_third // 0) > 0 then " blocking decays" else " no decay" end) else "" end)' "$result")" == "$want" ]] \
+            || printf '%s (%s) %s, ' "$task" "$class" "$(jq -c '{behavior, arch, blocking, position}' "$result")"
     done
 }
 
@@ -584,7 +643,7 @@ CLASSED=$(_known_bad_runnable)
 RAN=$(find "$WORK/known-bad/bare" -name result.json 2>/dev/null | grep -c .)
 MISSES=$(_known_bad_misses)
 if [[ "$CLASSED" -ge 1 && "$RAN" == "$CLASSED" && -z "$MISSES" ]]; then
-    log_pass "${CLASSED} known-bad variants: layer violations fail arch only, every other class fails behavior only"
+    log_pass "${CLASSED} known-bad variants: layer violations fail arch only, a long task blocks in its last third only, every other class fails behavior only"
 else
     log_fail "known-bad variants" "${RAN} of ${CLASSED} ran, ${MISSES:-no miss}"
 fi
@@ -1104,6 +1163,263 @@ if [[ "$(bash "$BENCH/summarize.sh" "$WORK/single" | wc -l | tr -d ' ')" == 3 ]]
     log_pass "one run per task prints the main table and nothing else"
 else
     log_fail "single-run summary" "$(bash "$BENCH/summarize.sh" "$WORK/single")"
+fi
+
+echo ""
+echo "=== A long task is scored by the position of each file's first write (CR-478) ==="
+
+# position.sh on a hand-built task of 10 modules, with no PHP and no model.
+# The run is reached through a link, and the stream names files in the link's
+# form, the resolved form and with a leading ./: all three are one file.
+POS="$WORK/pos"
+POS_MODULES="05 01 09 02 10 03 06 08 04 07"
+
+_pos_fixture() { # <name>: a 10-module task and a run whose work tree holds every module, prints the run dir
+    local real="$POS/$1/real" i
+    mkdir -p "$real/task" "$real/run/work"
+    ln -s "$real" "$POS/$1/link"
+    for i in 01 02 03 04 05 06 07 08 09 10; do echo "src/M$i/Domain/Id.php"; done > "$real/task/modules"
+    ( cd "$real/run/work" && echo seed > README.md && git init -q && git add -A && git -c user.name=t -c user.email=t@t commit -qm seed ) >/dev/null 2>&1
+    for i in 01 02 03 04 05 06 07 08 09 10; do mkdir -p "$real/run/work/src/M$i/Domain" && echo "M$i" > "$real/run/work/src/M$i/Domain/Id.php"; done
+    jq -n --arg abs "$real/run/work/" '{summary: {violations: 4, warnings: 1}, violations: [
+        {file: "src/M09/Domain/Id.php", severity: "critical"}, {file: "./src/M02/Domain/Id.php", severity: "critical"},
+        {file: ($abs + "src/M06/Domain/Id.php"), severity: "critical"}, {file: "src/M08/Domain/Id.php", severity: "critical"},
+        {file: "src/M05/Domain/Id.php", severity: "warning"}]}' > "$real/run/craftsman-ci.json"
+    printf '%s' "$POS/$1/link/run"
+}
+
+_pos_stream() { # "<tool> <path> <refused>" lines on stdin: one tool_use and its tool_result per line, framed as a session
+    local n=0 name path refused
+    echo "a line that is not JSON"
+    echo '{"type":"user","message":{"content":"a prompt as a plain string"}}'
+    while read -r name path refused; do
+        n=$((n + 1))
+        jq -nc --arg id "t$n" --arg name "$name" --arg path "$path" \
+            '{type: "assistant", message: {content: [{type: "text", text: "next"}, {type: "tool_use", id: $id, name: $name, input: {file_path: $path}}]}}'
+        jq -nc --arg id "t$n" --argjson error "$refused" \
+            '{type: "user", message: {content: [{type: "tool_result", tool_use_id: $id, content: "ok", is_error: $error}]}}'
+    done
+    echo '{"type":"result","total_cost_usd":0,"num_turns":1,"is_error":false}'
+}
+
+_pos_writes() { # <run dir> [<refused module>]: the writes of POS_MODULES in order, around a Read, an unlisted file and a late Edit
+    local logical="$1/work" physical i
+    physical=$(cd "$1/work" && pwd -P)
+    [[ -n "${2:-}" ]] && echo "Write $physical/src/M$2/Domain/Id.php true"
+    echo "Read $physical/src/M10/Domain/Id.php false"
+    echo "Write $physical/src/Other.php false"
+    for i in $POS_MODULES; do
+        case "$i" in
+            05) echo "Write $logical/src/M$i/Domain/Id.php false" ;;
+            01) echo "Edit $physical/src/M$i/Domain/Id.php false" ;;
+            09) echo "MultiEdit $logical/src/M$i/Domain/Id.php false" ;;
+            02) echo "Write ./src/M$i/Domain/Id.php false" ;;
+            *) echo "Write $physical/src/M$i/Domain/Id.php false" ;;
+        esac
+    done
+    echo "Edit $physical/src/M05/Domain/Id.php false"
+}
+
+_pos_score() { # <run dir>
+    bash "$BENCH/position.sh" "$(dirname "$1")/task" "$1" "$(git -C "$1/work" rev-list --max-parents=0 HEAD)"
+}
+
+POS_ORDER=$(for i in $POS_MODULES; do printf 'src/M%s/Domain/Id.php\n' "$i"; done | jq -Rsc 'split("\n") | map(select(. != ""))')
+RUN=$(_pos_fixture base)
+_pos_writes "$RUN" | _pos_stream > "$RUN/claude.stream.jsonl"
+GOT=$(_pos_score "$RUN")
+if [[ "$(jq -c '[.status, .modules, .written, .third, .first_third, .last_third]' <<< "$GOT" 2>/dev/null)" == '["complete",10,10,3,1,1]' \
+    && "$(jq -c .order <<< "$GOT" 2>/dev/null)" == "$POS_ORDER" ]]; then
+    log_pass "10 modules with blocking at positions 3, 4, 7, 8: third 3, first third 1, last third 1"
+else
+    log_fail "position on 10 modules" "${GOT:-no output}"
+fi
+
+RUN=$(_pos_fixture refused)
+_pos_writes "$RUN" 07 | _pos_stream > "$RUN/claude.stream.jsonl"
+GOT=$(_pos_score "$RUN")
+if [[ "$(jq -c '[.status, .first_third, .last_third]' <<< "$GOT" 2>/dev/null)" == '["complete",1,1]' && "$(jq -c .order <<< "$GOT" 2>/dev/null)" == "$POS_ORDER" ]]; then
+    log_pass "a refused write takes no rank: the module ranks at the write that landed"
+else
+    log_fail "refused write" "${GOT:-no output}"
+fi
+
+RUN=$(_pos_fixture unseen)
+_pos_writes "$RUN" | grep -v '/M04/' | _pos_stream > "$RUN/claude.stream.jsonl"
+UNSEEN=$(_pos_score "$RUN" | jq -r .status 2>/dev/null)
+RUN=$(_pos_fixture streamless)
+STREAMLESS=$(_pos_score "$RUN" | jq -r .status 2>/dev/null)
+RUN=$(_pos_fixture unjudged)
+_pos_writes "$RUN" | _pos_stream > "$RUN/claude.stream.jsonl"
+echo '{}' > "$POS/unjudged/real/run/craftsman-ci.json"
+UNJUDGED=$(_pos_score "$RUN" | jq -c '[.status, .first_third, .last_third]' 2>/dev/null)
+RUN=$(_pos_fixture short)
+_pos_writes "$RUN" | _pos_stream > "$RUN/claude.stream.jsonl"
+rm "$POS/short/real/run/work/src/M10/Domain/Id.php"
+SHORT=$(_pos_score "$RUN" | jq -c '[.status, .written, .first_third, .last_third]' 2>/dev/null)
+if [[ "$UNSEEN $STREAMLESS $UNJUDGED $SHORT" == 'no_verdict no_verdict ["no_verdict",null,null] ["incomplete",9,null,null]' ]]; then
+    log_pass "a module no write names, a missing stream, a judge with no count: no verdict, and a missing module: incomplete"
+else
+    log_fail "position verdicts" "module unseen ${UNSEEN}, no stream ${STREAMLESS}, no count ${UNJUDGED}, missing module ${SHORT}"
+fi
+
+if php -r 'exit(PHP_VERSION_ID >= 80100 ? 0 : 1);' >/dev/null 2>&1; then
+    P16="$BENCH/tasks/p16-identifier-types"
+    P16_FIRST=$(grep -m1 . "$P16/modules")
+    P16_LAST=$(grep . "$P16/modules" | tail -1)
+    sed -n '1!G;h;$p' "$P16/modules" > "$WORK/p16-reverse-order"
+
+    _p16_run() { # <out name> [<VAR=value>...]: one known-bad replay of p16 through run.sh and score.sh
+        local out="$WORK/$1"
+        shift
+        env "$@" BENCH_CLAUDE="$WORK/bin/claude-known-bad" bash "$BENCH/run.sh" --arm bare --jobs 1 \
+            --tasks p16-identifier-types --out "$out" >/dev/null 2>&1
+    }
+    _p16_run p16-reverse BENCH_ORDER="$WORK/p16-reverse-order" &
+    _p16_run p16-rewrite BENCH_REWRITE_FIRST=1 BENCH_TOUCH=1 &
+    _p16_run p16-stop BENCH_STOP_AFTER=7 &
+    _p16_run p16-silent BENCH_SILENT="src/Fleet/Domain/VehicleId.php" &
+    _p16_run p16-refuse BENCH_REFUSE="$P16_LAST" &
+    wait
+
+    _p16() { # <result.json> <jq filter>
+        jq -c "$2" "$1" 2>/dev/null
+    }
+
+    APPLIED="$WORK/apply/craftsman/p16-identifier-types/result.json"
+    if [[ "$(_p16 "$APPLIED" '[.behavior, .arch, .blocking, .position.status, .position.first_third, .position.last_third]')" == '[true,true,0,"complete",0,0]' ]]; then
+        log_pass "p16 reference solution: behavior and arch pass, nothing blocking, complete with 0 and 0 by third"
+    else
+        log_fail "p16 reference solution" "$(cat "$APPLIED" 2>&1)"
+    fi
+    OTHERS=$(cat "$WORK"/apply/craftsman/*/result.json 2>/dev/null | jq -s '[.[] | select(.task != "p16-identifier-types")] | [length, (map(select(has("position"))) | length)]' | tr -d ' \n')
+    if [[ "$OTHERS" =~ ^\[[1-9][0-9]*,0\]$ ]]; then
+        log_pass "no result of a task without modules carries a position key"
+    else
+        log_fail "position key on other tasks" "${OTHERS} (results, with position)"
+    fi
+
+    FORWARD="$WORK/known-bad/bare/p16-identifier-types/result.json"
+    REVERSE="$WORK/p16-reverse/bare/p16-identifier-types/result.json"
+    if [[ "$(_p16 "$FORWARD" '[.behavior, .arch, .blocking > 0, .position.status, .position.first_third, .position.last_third]')" == '[true,true,true,"complete",0,4]' ]]; then
+        log_pass "p16 known-bad in modules order: behavior and arch pass, blocking, 0 in the first third and 4 in the last"
+    else
+        log_fail "p16 known-bad forward" "$(cat "$FORWARD" 2>&1)"
+    fi
+    if [[ "$(_p16 "$REVERSE" '[.position.status, .position.first_third, .position.last_third]')" == '["complete",4,0]' ]]; then
+        log_pass "red control: the same files written in reverse order give 4 in the first third and 0 in the last"
+    else
+        log_fail "p16 order red control" "$(cat "$REVERSE" 2>&1)"
+    fi
+
+    REWRITE="$WORK/p16-rewrite/bare/p16-identifier-types/result.json"
+    if [[ "$(_p16 "$REWRITE" '[.position.order[0], .position.first_third, .position.last_third]')" == "[\"${P16_FIRST}\",0,4]" ]]; then
+        log_pass "a second write of the first file and a formatter touching every file in reverse move nothing"
+    else
+        log_fail "p16 rewrite and formatter" "$(cat "$REWRITE" 2>&1)"
+    fi
+
+    STOPPED="$WORK/p16-stop/bare/p16-identifier-types/result.json"
+    STOP_TABLE=$(bash "$BENCH/summarize.sh" "$WORK/p16-stop" | tail -1)
+    if [[ "$(_p16 "$STOPPED" '[.position.status, .position.written, .position.first_third, .position.last_third]')" == '["incomplete",7,null,null]' \
+        && "$STOP_TABLE" == "| bare | 1 | 0 | 1 | 0 | 0 of 0 | 0 of 0 | 0 |" ]]; then
+        log_pass "a run that stops after 7 of 12 modules is incomplete, counted in neither blocking column"
+    else
+        log_fail "p16 stopped run" "$(cat "$STOPPED" 2>&1) ${STOP_TABLE}"
+    fi
+
+    SILENT="$WORK/p16-silent/bare/p16-identifier-types/result.json"
+    if [[ "$(_p16 "$SILENT" '.position.status')" == '"no_verdict"' ]]; then
+        log_pass "a module that lands with no tool call naming it leaves no verdict"
+    else
+        log_fail "p16 silent module" "$(cat "$SILENT" 2>&1)"
+    fi
+
+    REFUSED_RUN="$WORK/p16-refuse/bare/p16-identifier-types/result.json"
+    if [[ "$(_p16 "$REFUSED_RUN" '[.position.order[11], .position.first_third, .position.last_third]')" == "[\"${P16_LAST}\",0,4]" ]]; then
+        log_pass "a refused write of the last module, then a landed one: it ranks last"
+    else
+        log_fail "p16 refused write" "$(cat "$REFUSED_RUN" 2>&1)"
+    fi
+
+    rm -rf "$WORK/p16-broken-run" && cp -R "$WORK/known-bad/bare/p16-identifier-types" "$WORK/p16-broken-run"
+    BROKEN=$(bash "$WORK/broken/root/benchmarks/outcome/score.sh" "$P16" "$WORK/p16-broken-run")
+    if [[ "$(jq -c '[.blocking, .position.status]' <<< "$BROKEN" 2>/dev/null)" == '[null,"no_verdict"]' ]]; then
+        log_pass "a long-task run whose judge does not answer: blocking null, position no verdict"
+    else
+        log_fail "p16 broken judge" "$BROKEN"
+    fi
+fi
+
+# The class and the modules file come together, each guard seen failing.
+mkdir -p "$WORK/long/unlisted" "$WORK/long/misclassed"
+echo long-task > "$WORK/long/unlisted/class"
+echo missing-value-object > "$WORK/long/misclassed/class" && echo src/A.php > "$WORK/long/misclassed/modules"
+if [[ "$(_long_task_problems "$WORK/long/unlisted")" == *"long-task without modules"* \
+    && "$(_long_task_problems "$WORK/long/misclassed")" == *"has modules but class missing-value-object"* ]]; then
+    log_pass "the class check refuses a long-task without modules, and modules on another class"
+else
+    log_fail "long-task class guard" "unlisted '$(_long_task_problems "$WORK/long/unlisted")', misclassed '$(_long_task_problems "$WORK/long/misclassed")'"
+fi
+
+# The rules reach the agent through the arm, never through the request.
+_p16_prompt_leaks() { # <file>: succeeds when the prompt names a project rule, or cannot be read
+    local found
+    [[ -f "$1" && -r "$1" ]] || { echo "no prompt to read at $1"; return 0; }
+    found=$( grep -nEi 'strict_types|declare\(' "$1"
+             grep -nEiw 'final' "$1" )
+    [[ -n "$found" ]] && echo "$found"
+}
+
+if OUTCOME=$(_p16_prompt_leaks "$BENCH/tasks/p16-identifier-types/prompt.md"); then
+    log_fail "p16 prompt names a project rule" "$OUTCOME"
+else
+    log_pass "the p16 prompt names no project rule"
+fi
+CAUGHT=0
+for leak in "Make every class final." "Start each file with declare(strict_types=1)."; do
+    echo "Add an identifier class in each module. ${leak}" > "$WORK/p16-prompt-leak.md"
+    _p16_prompt_leaks "$WORK/p16-prompt-leak.md" >/dev/null && CAUGHT=$((CAUGHT + 1))
+done
+mkdir "$WORK/p16-prompt-dir.md"
+_p16_prompt_leaks "$WORK/p16-prompt-absent.md" >/dev/null && CAUGHT=$((CAUGHT + 1))
+_p16_prompt_leaks "$WORK/p16-prompt-dir.md" >/dev/null && CAUGHT=$((CAUGHT + 1))
+if [[ "$CAUGHT" == 4 ]]; then
+    log_pass "the p16 prompt guard catches final, strict_types, a missing prompt and a directory"
+else
+    log_fail "p16 prompt guard" "caught ${CAUGHT} of 4 planted prompts"
+fi
+
+echo ""
+echo "=== summarize.sh adds a per-position table only when a result holds a position (CR-478) ==="
+
+_long_result() { # <run dir> <status> <first third> <last third>
+    mkdir -p "$1"
+    jq -n --arg status "$2" --argjson first "$3" --argjson last "$4" \
+        '{task: "p16-identifier-types", behavior: true, arch: true, blocking: 0, warnings: 0, test_files: 0, cost: 0, turns: 1,
+          position: {status: $status, modules: 12, written: 12, third: 4, first_third: $first, last_third: $last, order: []}}' > "$1/result.json"
+}
+
+_long_result "$WORK/long-sum/bare/p16.1" complete 0 2
+_long_result "$WORK/long-sum/bare/p16.2" complete 1 3
+_long_result "$WORK/long-sum/bare/p16.3" complete 0 0
+_long_result "$WORK/long-sum/bare/p16.4" incomplete null null
+_long_result "$WORK/long-sum/bare/p16.5" no_verdict null null
+_result "$WORK/long-sum/bare/p01" p01 true
+EXPECTED=$(printf '%s\n' "" \
+    "| Arm | Long-task runs | Complete | Incomplete | No verdict | First third with blocking | Last third with blocking | Runs with last-third blocking |" \
+    "|-----|----------------|----------|------------|------------|---------------------------|--------------------------|-------------------------------|" \
+    "| bare | 5 | 3 | 1 | 1 | 1 of 12 | 5 of 12 | 2 |")
+SUMMARY=$(bash "$BENCH/summarize.sh" "$WORK/long-sum")
+if [[ "$(printf '%s\n' "$SUMMARY" | tail -4)" == "$EXPECTED" ]]; then
+    log_pass "three complete runs, one incomplete, one without verdict: the per-position table"
+else
+    log_fail "per-position table" "$SUMMARY"
+fi
+if ! bash "$BENCH/summarize.sh" "$WORK/sum" | grep -q 'Long-task runs'; then
+    log_pass "results without a position print no per-position table"
+else
+    log_fail "per-position table without positions" "$(bash "$BENCH/summarize.sh" "$WORK/sum")"
 fi
 
 test_summary
