@@ -8,6 +8,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- An instinct you approve now reaches the model (CR-475, #343). Approving one
+  in `/craftsman:metrics` wrote a learned skill and changed nothing a session
+  saw: the skill loads only when the model picks it from the skill listing,
+  and none was invoked in 30 days of the maintainer's sessions. Every session of the
+  project now starts with one line per approved instinct, in the words of its
+  rule: `Learned, approved 2026-12-10: TS001, no any - use a precise type or
+  unknown (react pack).` An instinct you promoted to global is listed in every
+  project, as `Learned (global), ...`. At most five lines, newest approval
+  first, then one line with the number left out. Candidates, rejected
+  instincts and other projects' approvals are not listed, and deleting the
+  learned skill still retires the instinct: it leaves the list too. The lines
+  sit in the head of the session text, so a tight
+  `context_budget: session_start_max_chars` drops the correction trends and
+  cuts the command table before it reaches them, and a budget of 0 still
+  injects nothing. Without python3 or a metrics database the session text is
+  what it was (`instincts.py approved-lines`,
+  `tests/core/test-session-start.sh`, `tests/core/test-instincts.sh`).
 - An advisory finding is shown once per file and rule in a session (CR-471,
   #336). `hooks/post-write-check.sh` sent every non-blocking finding to you and
   to the model on every write of the file, for as long as it stood: measured

@@ -208,6 +208,19 @@ if $HAS_PYTHON3; then
     fi
 fi
 
+# Approved instincts (CR-475): an approval reached no session, so the learning
+# loop ended at a human decision the model never saw. Each live approved
+# instinct is one line in its rule's words (instinct_skills.approved_lines,
+# capped at APPROVED_LINES_MAX). Only on a database that exists: instincts.py
+# creates the schema on the path it is given. Any failure leaves the block out.
+APPROVED_INSTINCTS=""
+if $HAS_PYTHON3 && [[ -n "$METRICS_DB" && -f "$METRICS_DB" ]]; then
+    APPROVED_INSTINCTS=$(python3 "${SCRIPT_DIR}/lib/instincts.py" approved-lines \
+        "$METRICS_DB" "$(metrics_project_hash)" 2>/dev/null) || APPROVED_INSTINCTS=""
+fi
+APPROVED_BLOCK=""
+[[ -n "$APPROVED_INSTINCTS" ]] && APPROVED_BLOCK=$'\n\n'"${APPROVED_INSTINCTS}"
+
 # Skills approved before 4.9.1 went to .claude/skills/craftsman-learned/, a
 # depth Claude Code never loads (see instincts.py). Name them and the move,
 # rather than let an approved instinct stay a file nobody reads.
@@ -264,9 +277,11 @@ ROUTING=$(routing_table 2>/dev/null || echo "")
 
 # =============================================================================
 # Context budget assembly (ADR-0021). Priority when over budget:
-# core status + warnings + write ladder > pending instincts > routing table >
-# trends. Trends are dropped first, then the routing table is truncated. The
-# write ladder (CR-353) is part of the head, so no budget cut reaches it.
+# core status + warnings + approved instincts + write ladder > pending
+# instincts > routing table > trends. Trends are dropped first, then the
+# routing table is truncated. The write ladder (CR-353) and the approved
+# instincts (CR-475, at most APPROVED_LINES_MAX lines plus one) are part of
+# the head, so no budget cut reaches them.
 # =============================================================================
 BUDGET=$(config_session_start_max_chars)
 # Ponytail gap CG-7: the reviewer learns what the agent did not verify, the
@@ -280,7 +295,7 @@ assemble_msg() {
     local out="${MSG}"
     [[ "$include_trends" == "yes" && -n "$CORRECTION_TRENDS" ]] && out="${out} | Learning: ${CORRECTION_TRENDS}"
     [[ -n "$PENDING_INSTINCTS" ]] && out="${out} | ${PENDING_INSTINCTS}"
-    out="${out}${WARNINGS} | ${RESIDUAL_RISK}"$'\n\n'"${LADDER}"
+    out="${out}${WARNINGS} | ${RESIDUAL_RISK}${APPROVED_BLOCK}"$'\n\n'"${LADDER}"
     [[ -n "$routing_text" ]] && out="${out}
 
 ${routing_text}"

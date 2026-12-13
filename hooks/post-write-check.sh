@@ -673,9 +673,10 @@ add_warning() {
 # The fourth tier has no implementation ON PURPOSE. A semantic judgment must
 # enter through a path with no wiring to CRITICAL_VIOLATIONS, so that no
 # manifest, .craft-config.yml or later refactor can promote it into a blocking
-# verdict. That function was written and then removed: it had no caller, since
-# instincts are surfaced at SessionStart and the model tier waits on the
-# evaluation harness. Shipping the seam before the tier is speculative
+# verdict. That function was written and then removed: it had no caller.
+# Approved instincts are surfaced at SessionStart as lines of their rule's
+# wording (CR-475), and the model tier still waits on the evaluation harness.
+# Shipping the seam before the tier is speculative
 # generality, and doctrine does not rot the way unused code does. Whoever wires
 # the model tier writes that path then, and the constraint is recorded here and
 # in the ADR rather than in a function nobody calls.

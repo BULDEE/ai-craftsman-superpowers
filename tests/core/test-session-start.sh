@@ -415,6 +415,231 @@ check_wrapper_reject_stale() {
 }
 check_wrapper_reject_stale
 
+# --- Approved instincts reach the session context (CR-475) --------------------
+#
+# The learning loop ended at a human approval no session ever saw: SessionStart
+# counted pending candidates and said nothing of what the user had approved.
+# Each live approved instinct is now one line of the context, in its rule's
+# words, in the head the budget cut never reaches.
+
+# approved_context <home> [extra env...]: SessionStart's additionalContext.
+approved_context() {
+    local home="$1"
+    shift
+    ( cd "$home/repo" && echo '{}' | env HOME="$home" CLAUDE_PLUGIN_DATA="$home/data" "$@" \
+        bash "$ROOT_DIR/hooks/session-start.sh" 2>/dev/null ) \
+        | jq -r '.hookSpecificOutput.additionalContext // empty'
+}
+
+# approve_row <project hash> <rule> <reviewed_at> [status]
+approve_row() {
+    sqlite3 "$INSTINCT_DB" "INSERT INTO instincts (project_hash, rule, status, reviewed_at)
+                            VALUES ('$1', '$2', '${4:-approved}', '$3');"
+}
+
+# learned_skill <skills dir> <name>: a learned skill on disk.
+learned_skill() {
+    mkdir -p "$1/$2" && printf -- '---\nname: %s\n---\n' "$2" > "$1/$2/SKILL.md"
+}
+
+TS001_SKILL=learned-ts001-no-any-use-a-precise-type-or-unknown
+
+# approved_ts001 <home>: a fixture with TS001 approved and its skill on disk.
+approved_ts001() {
+    instinct_fixture "$1"
+    approve_row "$INSTINCT_HASH" TS001 '2026-12-10 09:30:00'
+    learned_skill "$1/repo/.claude/skills" "$TS001_SKILL"
+}
+
+check_approved_instinct_listed() {
+    local home ctx
+    home=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-approved-listed.XXXXXX")
+    approved_ts001 "$home"
+    ctx=$(approved_context "$home")
+    assert_contains "an approved instinct of the project is in the context, in its rule's words" "$ctx" \
+        "Learned, approved 2026-12-10: TS001, no any - use a precise type or unknown"
+    rm -rf "$home"
+}
+check_approved_instinct_listed
+
+check_unlisted_instincts_absent() {
+    local home ctx learned
+    home=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-approved-absent.XXXXXX")
+    # TS003 through the fixture: a candidate with no evidence is withdrawn by
+    # SessionStart's own refresh before the lookup runs.
+    instinct_fixture "$home" TS003
+    approve_row "$INSTINCT_HASH" TS001 '2026-12-10 09:30:00'
+    approve_row "$INSTINCT_HASH" PHP001 '2026-12-09 09:30:00' rejected
+    approve_row otherhash NEST001 '2026-12-09 09:30:00'
+    approve_row otherhash PARAM001 '2026-12-09 09:30:00'
+    learned_skill "$home/repo/.claude/skills" "$TS001_SKILL"
+    learned_skill "$home/repo/.claude/skills" learned-ts003
+    learned_skill "$home/repo/.claude/skills" learned-php001
+    learned_skill "$home/other/.claude/skills" learned-nest001
+    # Another project's approval whose skill sits here too (a copied
+    # .claude/skills): only this project's approval lists it.
+    learned_skill "$home/repo/.claude/skills" learned-param001
+    ctx=$(approved_context "$home")
+    learned=$(printf '%s\n' "$ctx" | grep '^Learned')
+    assert_contains "the listed instinct is there" "$learned" "TS001"
+    assert_not_contains "a candidate is not listed" "$learned" "TS003"
+    assert_not_contains "a rejected instinct is not listed" "$learned" "PHP001"
+    assert_not_contains "another project's approval is not listed" "$learned" "NEST001"
+    assert_not_contains "another project's approval is not listed, even with a skill here" "$learned" "PARAM001"
+    rm -rf "$home"
+}
+check_unlisted_instincts_absent
+
+check_deleted_skill_retires_instinct() {
+    local home ctx learned
+    home=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-approved-retired.XXXXXX")
+    instinct_fixture "$home"
+    approve_row "$INSTINCT_HASH" TS001 '2026-12-10 09:30:00'
+    approve_row "$INSTINCT_HASH" TS003 '2026-12-09 09:30:00'
+    learned_skill "$home/repo/.claude/skills" learned-ts003
+    ctx=$(approved_context "$home")
+    learned=$(printf '%s\n' "$ctx" | grep '^Learned')
+    assert_contains "a live approved instinct is listed" "$learned" "TS003"
+    assert_not_contains "an approved instinct whose skill was deleted is retired" "$learned" "TS001"
+    rm -rf "$home"
+}
+check_deleted_skill_retires_instinct
+
+check_global_instinct_in_any_project() {
+    local home ctx
+    home=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-approved-global.XXXXXX")
+    instinct_fixture "$home"
+    approve_row projecta PY001 '2026-12-08 09:30:00'
+    approve_row projectb PY001 '2026-12-10 09:30:00'
+    learned_skill "$home/.claude/skills" learned-global-py001
+    ctx=$(approved_context "$home")
+    assert_contains "a promoted instinct is listed in a project that never approved it" "$ctx" \
+        "^Learned (global), approved 2026-12-10: PY001"
+    rm -rf "$home"
+}
+check_global_instinct_in_any_project
+
+check_approved_instincts_capped() {
+    local home ctx learned day rule dates more
+    home=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-approved-cap.XXXXXX")
+    instinct_fixture "$home"
+    day=1
+    for rule in TS001 TS002 TS003 PHP001 PHP002 PY002 GO001; do
+        approve_row "$INSTINCT_HASH" "$rule" "2026-12-0${day} 09:30:00"
+        learned_skill "$home/repo/.claude/skills" "learned-$(printf '%s' "$rule" | tr '[:upper:]' '[:lower:]')"
+        day=$((day + 1))
+    done
+    ctx=$(approved_context "$home")
+    learned=$(printf '%s\n' "$ctx" | grep -E '^Learned(, | \(global\), )approved')
+    dates=$(printf '%s\n' "$learned" | grep -oE '2026-12-0[0-9]' | tr '\n' ' ')
+    more=$(printf '%s\n' "$ctx" | grep -A1 -F "$(printf '%s\n' "$learned" | tail -1)" | tail -1)
+    if [[ "$(printf '%s\n' "$learned" | grep -c .)" == 5 && "$dates" == "2026-12-07 2026-12-06 2026-12-05 2026-12-04 2026-12-03 " \
+        && "$more" == "Learned: 2 more approved instinct(s) not listed - the user can run /craftsman:metrics to see them." ]]; then
+        log_pass "seven approved instincts give the five newest, then the count left out"
+    else
+        log_fail "approved instincts capped at five" "dates=$dates more=$more"
+    fi
+    rm -rf "$home"
+}
+check_approved_instincts_capped
+
+check_approved_instincts_survive_budget() {
+    local home ctx
+    home=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-approved-budget.XXXXXX")
+    approved_ts001 "$home"
+    printf 'context_budget:\n  session_start_max_chars: 600\n' > "$home/.claude/.craft-config.yml"
+    ctx=$(approved_context "$home")
+    if [[ "$ctx" == *"Learned, approved 2026-12-10: TS001"* && "$ctx" == *"$LADDER"* && "$ctx" != *"CRAFTSMAN COMMANDS"* ]]; then
+        log_pass "under a 600-char budget the menu goes and the approved instinct and the ladder stay"
+    else
+        log_fail "approved instinct under budget" "instinct or ladder cut, or the menu survived"
+    fi
+    rm -rf "$home"
+}
+check_approved_instincts_survive_budget
+
+# A python3 wrapper that records every call, so the test sees whether the
+# hook asked for the lines, not only that none came back.
+check_no_database_unchanged() {
+    local home out rc real
+    home=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-approved-nodb.XXXXXX")
+    mkdir -p "$home/.claude" "$home/repo" "$home/data" "$home/bin"
+    ( cd "$home/repo" && git init -q ) >/dev/null 2>&1
+    real=$(command -v python3)
+    printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s/calls"\nexec "%s" "$@"\n' "$home" "$real" > "$home/bin/python3"
+    chmod +x "$home/bin/python3"
+    chmod 500 "$home/data"
+    out=$( cd "$home/repo" && echo '{}' | HOME="$home" CLAUDE_PLUGIN_DATA="$home/data" PATH="$home/bin:$PATH" \
+        bash "$ROOT_DIR/hooks/session-start.sh" 2>/dev/null ); rc=$?
+    chmod 700 "$home/data"
+    if [[ "$rc" == 0 && ! -e "$home/data/metrics.db" ]] && jq -e . >/dev/null 2>&1 <<< "$out" \
+        && ! grep -q '^Learned' <<< "$(jq -r '.hookSpecificOutput.additionalContext // empty' <<< "$out")" \
+        && ! grep -q 'approved-lines' "$home/calls" 2>/dev/null; then
+        log_pass "with no database SessionStart exits 0, prints JSON and never asks for approved instincts"
+    else
+        log_fail "no database" "rc=$rc db=$(ls "$home/data") calls=$(grep -c approved-lines "$home/calls" 2>/dev/null)"
+    fi
+    rm -rf "$home"
+}
+check_no_database_unchanged
+
+# unchanged_under <description> <home> <bin dir>: SessionStart with <bin dir>
+# first on PATH exits 0, prints JSON and carries no Learned line.
+unchanged_under() {
+    local out rc
+    out=$( cd "$2/repo" && echo '{}' | HOME="$2" CLAUDE_PLUGIN_DATA="$2/data" PATH="$3:$PATH" \
+        bash "$ROOT_DIR/hooks/session-start.sh" 2>/dev/null ); rc=$?
+    if [[ "$rc" == 0 ]] && jq -e . >/dev/null 2>&1 <<< "$out" \
+        && ! grep -q '^Learned' <<< "$(jq -r '.hookSpecificOutput.additionalContext // empty' <<< "$out")"; then
+        log_pass "$1"
+    else
+        log_fail "$1" "rc=$rc out=${out:0:300}"
+    fi
+}
+
+# A python3 that never starts: a version manager's stand-in (CR-473).
+check_broken_python_unchanged() {
+    local home
+    home=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-approved-nopy.XXXXXX")
+    approved_ts001 "$home"
+    mkdir -p "$home/bin"
+    printf '#!/bin/sh\nexit 127\n' > "$home/bin/python3"
+    chmod +x "$home/bin/python3"
+    unchanged_under "a python3 that does not start leaves SessionStart as it was, exit 0 and JSON" "$home" "$home/bin"
+    rm -rf "$home"
+}
+check_broken_python_unchanged
+
+# approved-lines writing half a result, then failing on this call alone.
+check_failing_lines_left_out() {
+    local home
+    home=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-approved-crash.XXXXXX")
+    approved_ts001 "$home"
+    mkdir -p "$home/bin"
+    printf '#!/bin/sh\ncase "$*" in *approved-lines*) echo "Learned, approved 2026-12-10: HALF001"; exit 1;; esac\nexec "%s" "$@"\n' \
+        "$(command -v python3)" > "$home/bin/python3"
+    chmod +x "$home/bin/python3"
+    unchanged_under "approved-lines failing after a partial output leaves no Learned line" "$home" "$home/bin"
+    rm -rf "$home"
+}
+check_failing_lines_left_out
+
+check_zero_budget_still_off() {
+    local home out
+    home=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-approved-zero.XXXXXX")
+    approved_ts001 "$home"
+    printf 'context_budget:\n  session_start_max_chars: 0\n' > "$home/.claude/.craft-config.yml"
+    out=$( cd "$home/repo" && echo '{}' | HOME="$home" CLAUDE_PLUGIN_DATA="$home/data" bash "$ROOT_DIR/hooks/session-start.sh" 2>/dev/null )
+    if [[ -z "$(jq -r '.hookSpecificOutput.additionalContext // empty' <<< "$out")" \
+        && -n "$(jq -r '.systemMessage // empty' <<< "$out")" ]]; then
+        log_pass "a budget of 0 still injects nothing, approved instincts included"
+    else
+        log_fail "zero budget with an approved instinct" "out=${out:0:200}"
+    fi
+    rm -rf "$home"
+}
+check_zero_budget_still_off
+
 # Test: an event Claude Code does not have, declared in hooks.json, is named in
 # the banner, sorted and comma-joined; the shipped hooks.json names none. The
 # hook reads hooks.json beside itself, so it runs here from a directory of
