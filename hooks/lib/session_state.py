@@ -24,12 +24,15 @@ Commands:
                                                                      --landed also replaces what is on disk,
                                                                      --advisory=<json> replaces the advisory findings
     detect-patterns <state_path>                                   - Detect cross-file patterns
-    pre-compact <state_path>                                       - Print the compaction summary instructions for open items
+    pre-compact <state_path>                                       - Print the compaction summary instructions for open items,
+                                                                     and forget the advisory findings said
     get-previous-violations <state_path> <file> [--with-advisory]  - Get previously blocked rules for a file,
                                                                      and on a second line its advisory ones
     read-session-metrics <state_path>                              - Read the subagent count and the agent types
     take-unseen-techniques <state_path> <rule>...                  - Print the rules whose technique this session
                                                                      has not shown, and record them as shown
+    take-advisory-news <state_path> <file> <rule>=<count>...       - Print the file's advisory rules this session
+                                                                     has not said at that count, and record them
     set-verified                                                   - Set verified=true (auto-resolves path via bridge file)
 """
 
@@ -153,6 +156,27 @@ def handle_take_unseen_techniques(arguments: list[str]) -> None:
     write_state_atomically(state_path, state)
     for rule in unseen:
         print(rule)
+
+
+# The advisory rules of a file that are news to this session, in argument
+# order, each given as <rule>=<count> (CR-471): a rule never said on the file,
+# or one the file now holds more findings of than when it was last said. What
+# is printed is recorded as said with its count, and a count that dropped
+# keeps the higher one, so a finding fixed and put back is not news.
+def _parse_rule_counts(pairs: list[str]) -> dict:
+    return {rule: int(count) for rule, count in (pair.rsplit('=', 1) for pair in pairs)}
+
+
+def handle_take_advisory_news(arguments: list[str]) -> None:
+    state_path, file_key, counts = arguments[0], arguments[1], _parse_rule_counts(arguments[2:])
+    state = read_state(state_path)
+    said = state.setdefault('advisory_said', {}).setdefault(file_key, {})
+    news = [rule for rule, count in counts.items() if count > said.get(rule, 0)]
+    if not news:
+        return
+    said.update({rule: counts[rule] for rule in news})
+    write_state_atomically(state_path, state)
+    print('\n'.join(news))
 
 
 def handle_write(arguments: list[str]) -> None:
@@ -342,7 +366,16 @@ def _compaction_instructions(state: dict) -> str:
 
 
 def handle_pre_compact(arguments: list[str]) -> None:
-    instructions = _compaction_instructions(read_state(arguments[0]) or {})
+    """Print the summary instructions, and forget the advisory findings said.
+
+    The summary keeps what the instructions name and no hook message, so after
+    a compaction the model has not heard any advisory finding: the next write
+    of each file says it again (CR-471).
+    """
+    state = read_state(arguments[0]) or {}
+    instructions = _compaction_instructions(state)
+    if state.pop('advisory_said', None) is not None:
+        write_state_atomically(arguments[0], state)
     if instructions:
         print(instructions[:9000])
 
@@ -437,6 +470,7 @@ COMMAND_HANDLERS = {
     'hold': handle_hold,
     'take-held': handle_take_held,
     'take-unseen-techniques': handle_take_unseen_techniques,
+    'take-advisory-news': handle_take_advisory_news,
     'write': handle_write,
     'merge': handle_merge,
     'append': handle_append,

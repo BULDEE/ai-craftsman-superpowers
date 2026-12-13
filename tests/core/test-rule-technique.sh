@@ -67,7 +67,9 @@ else
     log_fail "shared state written" "techniques_shown landed in session-state.json"
 fi
 
-OUT=$(write_hook s1 src/Invoice.php)
+# Another file: the same file again says nothing in this session (CR-471).
+sed 's/class Invoice/class Order/' "$WORK/p/src/Invoice.php" > "$WORK/p/src/Order.php"
+OUT=$(write_hook s1 src/Order.php)
 if [[ "$OUT" == *"PARAM001"* && "$OUT" != *"Technique for PARAM001:"* ]]; then
     log_pass "a later PARAM001 in the same session carries the finding alone"
 else

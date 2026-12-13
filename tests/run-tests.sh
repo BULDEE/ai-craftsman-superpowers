@@ -707,6 +707,7 @@ test_craftsman_ci() {
     run_subtest "Git hook gate tests pass" "$SCRIPT_DIR/ci/test-git-hooks.sh" || true
     run_subtest "Untested-logic advisory tests pass" "$SCRIPT_DIR/core/test-untested-logic.sh" || true
     run_subtest "Rule technique tests pass" "$SCRIPT_DIR/core/test-rule-technique.sh" || true
+    run_subtest "Advisory finding said once per file and rule" "$SCRIPT_DIR/core/test-advisory-once.sh" || true
     run_subtest "Reuse-map advisory tests pass" "$SCRIPT_DIR/core/test-reuse-map.sh" || true
     run_subtest "Domain primitive advisory tests pass" "$SCRIPT_DIR/core/test-domain-primitive.sh" || true
 }

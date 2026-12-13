@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- An advisory finding is shown once per file and rule in a session (CR-471,
+  #336). `hooks/post-write-check.sh` sent every non-blocking finding to you and
+  to the model on every write of the file, for as long as it stood: measured
+  over 30 days, one finding was said 4.7 times in the same session on average.
+  The first write that raises a rule on a file still sends its lines. A later
+  write of that file sends nothing for the rule unless the file now holds more
+  findings of it than when it was last said, and a write whose every line is
+  withheld prints no `WARNINGS` block at all. A blocking violation is said on
+  every write, as before. A compaction forgets what was said: the `PreCompact`
+  hook clears the record, so the next write of each file says it again.
+  Recording does not change: every finding still reaches the metrics database
+  and the session state on every write, and correction detection reads them as
+  before. The record lives in the session's own state file
+  (`advisory_said`, `session_state.py take-advisory-news`). With no session id
+  or no python3, every line is sent, and `ci/craftsman-ci.sh` still reports
+  every finding (`tests/core/test-advisory-once.sh`).
+
 ## [4.31.0] - 2026-12-12
 
 ### Added

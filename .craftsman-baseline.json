@@ -387,6 +387,7 @@
 {"complexity":2,"ignores":0,"instrument":3,"max_fn_lines":17,"path":"tests/core/reuse_map_test.py","reason":"CR-411: the reuse map's unit tests, marked when the repaired gate first judged it (#218)"},
 {"complexity":1,"ignores":0,"instrument":3,"max_fn_lines":23,"path":"tests/core/runtime_paths_test.py","reason":"4.12.0: bindings of ended sessions are swept with the session files"},
 {"complexity":2,"ignores":0,"instrument":3,"max_fn_lines":14,"path":"tests/core/test-acceptance-report.sh","reason":"verdicts table and its two human writers (#44, learning-loop review CR-7)"},
+{"complexity":1,"ignores":0,"instrument":3,"max_fn_lines":14,"path":"tests/core/test-advisory-once.sh","reason":"CR-471: an advisory finding is said once per file and rule in a session (#336)"},
 {"complexity":3,"ignores":0,"instrument":3,"max_fn_lines":8,"path":"tests/core/test-agent-hooks.sh","reason":"CR-173/CR-174: witnesses for the exact-path fix witness, subagent severity parity (ignore, warn, block) and untracked files in the final review"},
 {"complexity":0,"ignores":0,"instrument":3,"max_fn_lines":3,"path":"tests/core/test-assert-helpers.sh","reason":"4.13.0: shared assertions judged on a text larger than a pipe buffer"},
 {"complexity":10,"ignores":0,"instrument":3,"max_fn_lines":26,"path":"tests/core/test-attempt-revert.sh","reason":"CR-176 (M10): every documented way to throw an attempt away runs on a throwaway repository and must keep the user's uncommitted and untracked work"},
