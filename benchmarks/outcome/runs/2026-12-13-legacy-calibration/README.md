@@ -3,9 +3,17 @@
 The bare calibration the calibration plan asks for before any paired run:
 the two `legacy-regression` tasks CR-469 added, `p15-small-order-fee` and
 `t16-express-world-cents`, the bare arm alone, five runs each. Both put the
-trap in a consumer the prompt does not name. Every figure below is computed
-from the `result.json` files in this folder, except where a line says it was
-measured elsewhere.
+trap in a consumer the prompt does not name.
+
+The `## Run` table, the budget and the environment facts under it are the
+run record the maintainer reported in issue #335, taken from the launching
+terminal, not computed from the files here: commit, commands, model, Claude
+Code version, jobs, turn cap, start, end, budget, `CRAFTSMAN_DISABLED_HOOKS`
+and `CLAUDE_EFFORT`. Two lines there are computed: the total cost, the sum of
+`cost` over the 10 `result.json` files, and the `error` and `judge_error`
+line. Every figure from `## Per arm and per task` on is computed from the
+`result.json` files in this folder, except where a line says it was measured
+elsewhere.
 
 ## Run
 
