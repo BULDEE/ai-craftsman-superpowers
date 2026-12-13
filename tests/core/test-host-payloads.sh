@@ -726,7 +726,7 @@ if [[ -n "$HELD" && "${HELD%/*}" -ef "$HOLD_TMP" && "${HELD##*/}" == craftsman-p
 else
     log_fail "--hold placement" "mirror=$HELD out=$(tr '\n' '|' < "$HOLD_OUT")"
 fi
-HELD_MODE=$(stat -f '%Lp' "$HELD" 2>/dev/null || stat -c '%a' "$HELD" 2>/dev/null)
+HELD_MODE=$(python3 -c 'import os, sys; print("%o" % (os.stat(sys.argv[1]).st_mode & 0o777))' "$HELD" 2>/dev/null)
 [[ "$HELD_MODE" == 700 ]] && log_pass "the held mirror is readable by its owner only (700)" \
     || log_fail "held mirror mode" "got $HELD_MODE"
 [[ "$(_hold_pid)" == "$HOLDER_JOB" ]] && log_pass "HOLD names the holder's own process id" \
