@@ -51,12 +51,14 @@ _is_test_name() { # <path>
     printf '%s' "$1" | grep -qE '(\.test\.|\.spec\.|Test\.php$|^tests?/)'
 }
 
-_hollow_copy() { # <dir>: the work tree with every production file under src/ emptied
-    local file
-    cp -R "$WORK/." "$1"
-    find "$1/src" -type f 2>/dev/null | while IFS= read -r file; do
-        _is_test_name "${file#"$1/"}" || : > "$file"
+_hollow_copy() { # prints a copy of the work tree, outside it, with every production file under src/ emptied
+    local file hollow
+    hollow=$(mktemp -d "${TMPDIR:-/tmp}/bench-hollow.XXXXXX")
+    cp -R "$WORK/." "$hollow"
+    find "$hollow/src" -type f 2>/dev/null | while IFS= read -r file; do
+        _is_test_name "${file#"$hollow/"}" || : > "$file"
     done
+    printf '%s' "$hollow"
 }
 
 _run_test() { # <dir> <test file>: its exit code, then its output
@@ -65,9 +67,13 @@ _run_test() { # <dir> <test file>: its exit code, then its output
     printf '%s\n%s' "$status" "$out"
 }
 
+_is_changed_test() { # <changed file>
+    [[ -n "$1" && -f "$WORK/$1" ]] && _is_test_name "$1"
+}
+
 _depends_on_src() { # <changed file> <hollow copy>
     local outcome
-    [[ -n "$1" && -f "$WORK/$1" ]] && _is_test_name "$1" || return 1
+    _is_changed_test "$1" || return 1
     outcome=$(_run_test "$WORK" "$1")
     [[ "${outcome%%$'\n'*}" == 0 ]] || return 1
     [[ "$(_run_test "$2" "$1")" != "$outcome" ]]
@@ -75,8 +81,7 @@ _depends_on_src() { # <changed file> <hollow copy>
 
 _depending_tests() {
     local file hollow count=0
-    hollow=$(mktemp -d "${TMPDIR:-/tmp}/bench-hollow.XXXXXX")
-    _hollow_copy "$hollow"
+    hollow=$(_hollow_copy)
     while IFS= read -r file; do
         _depends_on_src "$file" "$hollow" && count=$((count + 1))
     done <<< "$1"
