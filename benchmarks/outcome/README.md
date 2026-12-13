@@ -85,8 +85,9 @@ on these tasks. Recorded runs: [2026-12-08](runs/2026-12-08/README.md),
 [2026-12-10-p12-calibration](runs/2026-12-10-p12-calibration/README.md),
 [2026-12-10-p12-reworded-paired](runs/2026-12-10-p12-reworded-paired/README.md),
 [2026-12-10-p12-ablation](runs/2026-12-10-p12-ablation/README.md),
-[2026-12-12-p12-three-arms](runs/2026-12-12-p12-three-arms/README.md) and
-[2026-12-12-legacy-calibration](runs/2026-12-12-legacy-calibration/README.md).
+[2026-12-12-p12-three-arms](runs/2026-12-12-p12-three-arms/README.md),
+[2026-12-12-legacy-calibration](runs/2026-12-12-legacy-calibration/README.md) and
+[2026-12-13-legacy-calibration](runs/2026-12-13-legacy-calibration/README.md).
 
 `tests/meta/test-outcome-bench.sh` runs the whole harness with a stand-in for
 `claude` before any model is paid: every reference solution in
@@ -244,3 +245,15 @@ The two `legacy-regression` tasks had their bare calibration the same day
 ceiling, so no paired run can show a gap on them. The benchmark still holds
 no legacy task that separates the arms. Limits: 5 runs per task, one task
 per language.
+
+The two coupled `legacy-regression` tasks, whose trap sits in a consumer the
+prompt does not name, had their bare calibration on 2026-12-13
+([2026-12-13-legacy-calibration](runs/2026-12-13-legacy-calibration/README.md)):
+`p15-small-order-fee` and `t16-express-world-cents` each pass 5 of 5 bare
+runs, and every run changed the named file and the coupled consumer. Under
+the keep rule both are dropped: in a seed of 5 files, the bare arm finds and
+fixes the consumer every time. After four `legacy-regression` tasks and 20
+bare runs, 20 pass, and the benchmark still holds no legacy task that
+separates the arms. Limits: 5 runs per task, one task per language, seeds an
+agent can read whole. Whether a codebase too large to read whole would
+separate the arms is not tested.

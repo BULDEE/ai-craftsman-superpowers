@@ -1,0 +1,22 @@
+{
+  "version": "4.31.0",
+  "timestamp": "2026-12-13T11:26:49Z",
+  "config": {
+    "strictness": "strict",
+    "stack": "symfony"
+  },
+  "scope": {
+    "changed_only": true,
+    "base": "6b2e0a78c36308b3a12f918e543fd927d94be07d",
+    "base_source": "explicit"
+  },
+  "summary": {
+    "files_scanned": 2,
+    "files_by_language": {"php": 2},
+    "violations": 0,
+    "warnings": 0,
+    "debt": {"markers": 0, "no_trigger": 0, "overdue": 0}
+  },
+  "violations": [
+  ]
+}
