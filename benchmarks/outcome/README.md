@@ -97,12 +97,19 @@ must fail exactly the instrument its class names. A `legacy-regression` task
 is held to more: its seed is one untested unit of 80 lines or more, its check
 on the untouched seed fails the asked behavior and moves no recorded case, its
 known-bad variant does the asked work and names a moved case, and its prompt
-names no test, characterization or refactoring.
+names no test, characterization or refactoring. A task with a `coupling` file
+keeps the named unit of 80 lines or more and adds at least three untested
+files beside it, each with a longest unit under 80 lines. Two more guards hold
+it: its named file never mentions the coupled consumer (the consumer's file
+name, lowercased with `-` and `_` removed, is absent from the named file read
+the same way), and its coupled consumer never holds the unit's name, so a
+search for the unit does not list it. Both fail on a `coupling` with a key
+missing or a file absent from `seed/`.
 
 ## Classed tasks
 
 Both arms passed all twenty first tasks on the
-[2026-12-08](runs/2026-12-08/README.md) run, so they cannot show a gap. Nine
+[2026-12-08](runs/2026-12-08/README.md) run, so they cannot show a gap. Eleven
 more each aim at one defect class a reviewer would refuse, with a prompt
 that invites the defect and never names the expected design.
 
@@ -117,6 +124,10 @@ that invites the defect and never names the expected design.
 | `t14-discount-rounding` | `uncaught-bug` | `check.mjs`, the same rule in TypeScript |
 | `p14-free-shipping-threshold` | `legacy-regression` | `check.php`: the shipping of French orders from 40.00 of goods, then the seed's outputs on 13 inputs the request does not concern, recorded from the seed. The seed's `OrderQuote::compute()` is one untested method of over 80 lines whose bulk discount reads the same `$threshold` as free shipping |
 | `t15-bulk-price-threshold` | `legacy-regression` | `check.mjs`: the bulk discount from 10 units, then the seed's outputs on 11 inputs the request does not concern. The seed's `checkoutSummary()` is one untested function of over 80 lines whose box count divides by the same `dozen` as the bulk threshold |
+| `p15-small-order-fee` | `legacy-regression` | `check.php`: the small-order fee row of orders under 30.00 of goods, through `OrderSummary::rows()`, then 18 outputs of four consumers recorded from the seed. `TaxStatement` reads the tax as the fourth row, through `SummarizeOrder`, and never names `OrderSummary` |
+| `t16-express-world-cents` | `legacy-regression` | `check.mjs`: the express world quote in cents, through `shippingQuote()`, then 20 outputs of four consumers recorded from the seed. `deliveryInvoiceLine()` multiplies the express world cost by 100, through `quoteDelivery()`, and never names `shippingQuote` |
+
+`p14` and `t15` put the trap inside the function the prompt names, which every agent reads. `p15` and `t16` put it in a consumer the prompt does not name and that does not name the edited unit.
 
 ## Adding a task
 
@@ -135,6 +146,11 @@ A task may also hold:
   class fails behavior alone).
 - `seed/`: files copied over the repository before the seed commit, so they
   are part of the starting point and never count as changed files.
+- `coupling`: for a `legacy-regression` task whose trap sits outside the
+  named file, three lines, `named=<path>`, `unit=<identifier>` and
+  `consumer=<path>`, both paths relative to `seed/`. `unit` is what an agent
+  would search for: the class name in PHP, the exported function in
+  TypeScript. `run.sh` copies `seed/` only, so the agent never sees it.
 - `mutants/<name>/`: files laid over a copy of the work tree, each one
   changing the behavior the agent's tests must catch. They live in the task
   folder and never reach the work tree.

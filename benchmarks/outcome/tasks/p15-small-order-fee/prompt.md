@@ -1,0 +1,1 @@
+Orders under 30.00 EUR of goods now pay a 2.50 EUR small-order fee. In `OrderSummary::rows()` in `src/Billing/Domain/OrderSummary.php`, add it as a `['small order fee', 250]` row right after the `shipping` row, add it to the `total`, and do not tax it. The goods are the `goods` row, before any discount. An order from 30.00 EUR of goods, or with nothing billable, gets no fee row.

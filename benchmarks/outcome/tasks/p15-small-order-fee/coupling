@@ -1,0 +1,3 @@
+named=src/Billing/Domain/OrderSummary.php
+unit=OrderSummary
+consumer=src/Billing/Presentation/TaxStatement.php
