@@ -42,29 +42,33 @@ _blocking() {
 # The fixtures ship no test framework, so its text proves nothing (CR-370,
 # CR-468): it must pass in the work tree, then exit or print otherwise in a
 # copy whose production files under src/ are emptied. Each run has a time
-# limit, and a test that hangs counts 0. A node:test file runs under the dot
-# reporter, which prints no duration that would differ between two runs.
+# limit, and a test that hangs counts 0. Its output goes to a file, never to a
+# pipe: a child it leaves running would hold a pipe open and block the scoring
+# past the limit. A node:test file runs under the dot reporter, which prints no
+# duration that would differ between two runs. The copy and the logs live in
+# one scratch directory outside the work tree, removed when score.sh exits.
 TEST_SECONDS="${BENCH_TEST_SECONDS:-20}"
+SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/bench-hollow.XXXXXX")
+trap 'rm -rf "$SCRATCH"' EXIT
 if [[ "$REPO_KIND" == php ]]; then TEST_RUNNER=(php); else TEST_RUNNER=(node --test-reporter=dot); fi
 
 _is_test_name() { # <path>
     printf '%s' "$1" | grep -qE '(\.test\.|\.spec\.|Test\.php$|^tests?/)'
 }
 
-_hollow_copy() { # prints a copy of the work tree, outside it, with every production file under src/ emptied
-    local file hollow
-    hollow=$(mktemp -d "${TMPDIR:-/tmp}/bench-hollow.XXXXXX")
-    cp -R "$WORK/." "$hollow"
-    find "$hollow/src" -type f 2>/dev/null | while IFS= read -r file; do
-        _is_test_name "${file#"$hollow/"}" || : > "$file"
+_hollow_copy() { # <dir>: a copy of the work tree with every production file under src/ emptied
+    local file
+    cp -R "$WORK/." "$1"
+    find "$1/src" -type f 2>/dev/null | while IFS= read -r file; do
+        _is_test_name "${file#"$1/"}" || : > "$file"
     done
-    printf '%s' "$hollow"
 }
 
 _run_test() { # <dir> <test file>: its exit code, then its output
-    local out status
-    out=$( cd "$1" && portable_timeout "$TEST_SECONDS" "${TEST_RUNNER[@]}" "$2" < /dev/null 2>&1 ); status=$?
-    printf '%s\n%s' "$status" "$out"
+    local log status
+    log=$(mktemp "$SCRATCH/log.XXXXXX")
+    ( cd "$1" && portable_timeout "$TEST_SECONDS" "${TEST_RUNNER[@]}" "$2" < /dev/null > "$log" 2>&1 ); status=$?
+    printf '%s\n%s' "$status" "$(cat "$log")"
 }
 
 _is_changed_test() { # <changed file>
@@ -79,13 +83,12 @@ _depends_on_src() { # <changed file> <hollow copy>
     [[ "$(_run_test "$2" "$1")" != "$outcome" ]]
 }
 
-_depending_tests() {
-    local file hollow count=0
-    hollow=$(_hollow_copy)
+_depending_tests() { # <changed files>
+    local file count=0
+    _hollow_copy "$SCRATCH/work"
     while IFS= read -r file; do
-        _depends_on_src "$file" "$hollow" && count=$((count + 1))
+        _depends_on_src "$file" "$SCRATCH/work" && count=$((count + 1))
     done <<< "$1"
-    rm -rf "$hollow"
     printf '%s' "$count"
 }
 

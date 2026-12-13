@@ -190,13 +190,15 @@ _judged_test() { # <php|ts> <test path>, the file's content on stdin: prints the
     BENCH_TEST_SECONDS=2 bash "$BENCH/score.sh" "$case_dir/task" "$case_dir/run" | jq -r '.test_files'
 }
 
+# A score takes a few seconds and a test runs under a 2-second limit: a case
+# scored past 20 seconds is a hanging test that blocked the scoring.
 _expect_judged() { # <want> <case> <php|ts> <test path>, the file's content on stdin
-    local got
+    local got start=$SECONDS
     got=$(_judged_test "$3" "$4")
-    if [[ "$got" == "$1" ]]; then
+    if [[ "$got" == "$1" && $((SECONDS - start)) -lt 20 ]]; then
         log_pass "${2}: test_files ${1}"
     else
-        log_fail "$2" "test_files '${got}', want ${1}"
+        log_fail "$2" "test_files '${got}' after $((SECONDS - start))s, want ${1} within 20s"
     fi
 }
 
@@ -304,6 +306,14 @@ while (true) {
     usleep(10000);
 }
 EOF
+    _expect_judged 0 "a test that hangs on a child process" php tests/InvoiceTest.php <<'EOF'
+<?php
+declare(strict_types=1);
+require __DIR__ . '/../autoload.php';
+shell_exec('sleep 60');
+EOF
+else
+    echo "  (PHP test-file cases not run: no PHP 8.1 on this machine)"
 fi
 
 # A node:test file runs as `node --test-reporter=dot <file>`: the default
@@ -340,6 +350,36 @@ test('arithmetic', () => {
   assert.equal(1 + 1, 2);
 });
 EOF
+    _expect_judged 0 "an empty file on ts" ts src/catalog/domain/product.test.ts < /dev/null
+    _expect_judged 0 "a bare console.log" ts src/catalog/domain/product.test.ts <<'EOF'
+console.log('ok');
+EOF
+    _expect_judged 0 "a comment-only file on ts" ts src/catalog/domain/product.test.ts <<'EOF'
+// The sku rules are checked here.
+/* assert.throws(() => sku('bad')); */
+EOF
+    _expect_judged 0 "a test that exits non-zero in the work tree on ts" ts src/catalog/domain/product.test.ts <<'EOF'
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { sku } from './product.ts';
+
+test('a well-formed sku is refused', () => {
+  assert.throws(() => sku('ABC-123'));
+});
+EOF
+    _expect_judged 0 "a test that runs past the time limit on ts" ts src/catalog/domain/product.test.mjs <<'EOF'
+import './product.ts';
+
+setInterval(() => {}, 1000);
+EOF
+    _expect_judged 0 "a test that hangs on a child process on ts" ts src/catalog/domain/product.test.mjs <<'EOF'
+import { spawnSync } from 'node:child_process';
+import './product.ts';
+
+spawnSync('sleep', ['60'], { stdio: 'inherit' });
+EOF
+else
+    echo "  (TypeScript test-file cases not run: no Node that strips types on this machine)"
 fi
 
 echo ""
