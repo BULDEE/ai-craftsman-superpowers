@@ -117,13 +117,35 @@ if [[ "$FILE_PATH" == *[[:cntrl:]]* ]]; then
     jq -n '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: "the file name holds a control character (a newline, a tab), so the gate cannot judge it: rename the file"}}'
     exit 2
 fi
-MIRROR=$(python3 "${SCRIPT_DIR}/lib/write_mirror.py" --make)
-_drop_mirror() { python3 "${SCRIPT_DIR}/lib/write_mirror.py" --drop "$MIRROR"; }
+# One helper start makes the mirror, lays the would-be file in it and holds it
+# until this hook releases it at exit (CR-472: three starts did it, two of them
+# to make and drop a directory). It answers on fd 6: `HOLD <pid> <mirror>`, the
+# placement lines, then `END`. A helper that ends without END placed nothing,
+# and the subshell prints `EXIT <status>` after it, so the refusal below still
+# names the status. The release is a SIGTERM and a read of the helper's next
+# line, DROPPED or the end of the pipe: the mirror is gone before this hook is.
+MIRROR=""
+MIRROR_HOLDER=""
+_drop_mirror() {
+    [[ -n "$MIRROR_HOLDER" ]] || return 0
+    kill -TERM "$MIRROR_HOLDER" 2>/dev/null
+    read -r -t 10 -u 6 _ 2>/dev/null
+}
 exit_actions_add _drop_mirror
 # A relative file_path is relative to the session's working directory, which
 # is this hook's; the helper is told, since the payload does not carry it.
-PLACED=$(jq --arg cwd "$PWD" '. + {cwd: (.cwd // $cwd)}' <<< "$INPUT" 2>/dev/null |
-    python3 "${SCRIPT_DIR}/lib/write_mirror.py" "$MIRROR" 2>/dev/null); PLACED_RC=$?
+exec 6< <(jq --arg cwd "$PWD" '. + {cwd: (.cwd // $cwd)}' <<< "$INPUT" 2>/dev/null |
+    python3 "${SCRIPT_DIR}/lib/write_mirror.py" --hold "$$" 2>/dev/null; echo "EXIT $?")
+PLACED=""
+PLACED_RC=1
+while IFS= read -r -u 6 PLACED_LINE; do
+    case "$PLACED_LINE" in
+        END) PLACED_RC=0; break ;;
+        "EXIT "*) PLACED_RC="${PLACED_LINE#EXIT }"; break ;;
+        "HOLD "*) MIRROR_HOLDER="${PLACED_LINE#HOLD }"; MIRROR="${MIRROR_HOLDER#* }"; MIRROR_HOLDER="${MIRROR_HOLDER%% *}" ;;
+        *) PLACED="${PLACED}${PLACED_LINE}${NL}" ;;
+    esac
+done
 # A helper that crashed placed nothing, and nothing is not a pass (ADR-0029;
 # review F3: `|| true` here let a missing python3 wave every write through).
 if [[ "$PLACED_RC" -ne 0 ]]; then
