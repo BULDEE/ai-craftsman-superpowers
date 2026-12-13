@@ -564,6 +564,8 @@
 {"complexity":0,"ignores":0,"instrument":3,"max_fn_lines":3,"path":"tests/packs/test-structural-parity.sh","reason":"CR-411: the structural parity golden master, marked when the repaired gate first judged it (#218)"},
 {"complexity":3,"ignores":0,"instrument":3,"max_fn_lines":10,"path":"tests/packs/test-structural.sh"},
 {"complexity":3,"ignores":0,"instrument":3,"max_fn_lines":7,"path":"tests/packs/test-symfony.sh","reason":"CR-407: php005_case (complexity 0 to 3, 7 lines) is the table helper for the cases that PHP005 reads the catch body, not the line after the catch, and PHP004 counts once per file (#165, 6c78ba0, 43994ae): one helper for every fires or silent case."},
+{"complexity":1,"ignores":0,"instrument":3,"max_fn_lines":8,"path":"tests/perf/command-count.sh"},
+{"complexity":4,"ignores":0,"instrument":3,"max_fn_lines":14,"path":"tests/perf/command_count_farm.py"},
 {"complexity":1,"ignores":0,"instrument":3,"max_fn_lines":7,"path":"tests/perf/latency-verdict.sh"},
 {"complexity":2,"ignores":0,"instrument":3,"max_fn_lines":22,"path":"tests/perf/test-hook-latency.sh","reason":"CR-179: Darwin ceilings set from thirty macOS runner readings, guarded against masking a 50 percent regression"},
 {"complexity":3,"ignores":0,"instrument":3,"max_fn_lines":13,"path":"tests/perf/test-latency-verdict.sh"},

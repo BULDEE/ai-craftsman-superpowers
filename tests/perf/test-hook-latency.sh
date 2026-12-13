@@ -24,6 +24,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(dirname "$(dirname "$SCRIPT_DIR")")"
 source "$SCRIPT_DIR/../lib/test-helpers.sh"
 source "$SCRIPT_DIR/latency-verdict.sh"
+source "$SCRIPT_DIR/command-count.sh"
 
 RUNS="${CRAFTSMAN_PERF_RUNS:-7}"
 REPORT_ONLY=false
@@ -489,6 +490,22 @@ measure_hook "Bash call, nothing changed" "$C_BIAS" \
 measure_hook "Bash call, a non-source file changed" "$C_POST" \
     "cd '$PROJECT' && printf '%s' '$BASH_PRE_PAYLOAD' | bash '$ROOT_DIR/hooks/shell-write-mark.sh' >/dev/null 2>&1 && echo x >> notes.txt && printf '%s' '$BASH_POST_PAYLOAD' | bash '$ROOT_DIR/hooks/post-write-check.sh' >/dev/null 2>&1"
 
+# What the two write hooks start, by name (CR-472). A ratio says a hook got
+# slower and nothing of why, and an interpreter start is the largest single
+# cost in one: pre-write started python3 five times for one write, three of
+# them to make, fill and drop one mirror. Counted once each, on the smallest
+# input, after the timed runs warmed every cache the hooks keep. The guard is a
+# count, not a time, so it holds on any machine.
+PYTHON_STARTS_CEILING=3
+COUNT_DIR="$WORK/count"
+mkdir -p "$COUNT_DIR"
+command_count_init
+PRE_COMMANDS="$(command_count "$PROJECT" "$PRE_PAYLOAD" "$ROOT_DIR/hooks/pre-write-check.sh")"
+POST_COMMANDS="$(command_count "$PROJECT" "$POST_PAYLOAD" "$ROOT_DIR/hooks/post-write-check.sh")"
+echo ""
+echo "pre-write-check.sh:  $(command_count_summary "$PRE_COMMANDS")"
+echo "post-write-check.sh: $(command_count_summary "$POST_COMMANDS")"
+
 echo ""
 if [[ "$CALIBRATION_MEMORY" == "absent" ]]; then
     echo "calibration memory: none yet, threshold is the ${CALIBRATION_QUIET_MS}ms fallback"
@@ -504,6 +521,34 @@ echo ""
 
 if [[ "$REPORT_ONLY" == true ]]; then
     exit 0
+fi
+
+# judge_python_starts <label> <names>: no name counted is no verdict, since a
+# stand-in that never ran would read as a hook that starts nothing.
+judge_python_starts() {
+    local starts
+    starts="$(grep -cx python3 <<< "$2")"
+    if ! grep -q . <<< "$2"; then
+        log_fail "$1 had its commands counted" "the stand-ins logged nothing, so no count was taken"
+    elif [[ "$starts" -le "$PYTHON_STARTS_CEILING" ]]; then
+        log_pass "$1 starts python3 at most ${PYTHON_STARTS_CEILING} times on the smallest input (${starts})"
+    else
+        log_fail "$1 starts python3 at most ${PYTHON_STARTS_CEILING} times on the smallest input" \
+            "$(command_count_summary "$2")"
+    fi
+}
+judge_python_starts "pre-write-check.sh" "$PRE_COMMANDS"
+judge_python_starts "post-write-check.sh" "$POST_COMMANDS"
+
+# The count guard, seen red in the same run: one start over the ceiling,
+# counted through the same stand-ins, must be refused.
+OVER_SCRIPT="$WORK/over-python-starts.sh"
+printf 'for _ in $(seq 1 %s); do python3 -c pass; done\n' "$((PYTHON_STARTS_CEILING + 1))" > "$OVER_SCRIPT"
+OVER_VERDICT="$(judge_python_starts "self-check" "$(command_count "$PROJECT" "" "$OVER_SCRIPT")" 2>&1; echo "failures=$TESTS_FAILED")"
+if [[ "$OVER_VERDICT" == *"failures=$((TESTS_FAILED + 1))" && "$OVER_VERDICT" == *"$((PYTHON_STARTS_CEILING + 1)) python3 starts"* ]]; then
+    log_pass "the python3 count guard refuses a script that starts it $((PYTHON_STARTS_CEILING + 1)) times"
+else
+    log_fail "the python3 count guard refuses one start over its ceiling" "got: $(printf '%s' "$OVER_VERDICT" | tr '\n' ' ')"
 fi
 
 row=0
