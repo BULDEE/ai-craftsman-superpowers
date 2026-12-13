@@ -25,41 +25,47 @@ MODULES=$(grep . "$TASK_DIR/modules" | jq -Rsc 'split("\n") | map(select(. != ""
 LOGICAL=$(cd "$WORK" && pwd -L)/
 PHYSICAL=$(cd "$WORK" && pwd -P)/
 
+# A path the stream or the judge names, relative to the work tree: in the
+# work tree's logical form, its resolved form, or with a leading ./.
+REL='def rel: (if startswith($logical) then .[($logical | length):] elif startswith($physical) then .[($physical | length):] else . end) | ltrimstr("./");'
+
+# Every landed write in stream order, first write of each listed module only.
+# A tool_use is a write unless a tool_result with its id says is_error: a
+# write the tool or a hook refused did not land. A line that is not JSON is
+# skipped.
+WRITES="$REL"'
+    def blocks: .message.content | if type == "array" then .[] | objects else empty end;
+    [split("\n")[] | fromjson? | objects] as $events
+    | [$events[] | select(.type == "user") | blocks | select(.type == "tool_result" and .is_error == true) | .tool_use_id] as $refused
+    | [$events[] | select(.type == "assistant") | blocks
+        | select(.type == "tool_use" and (.name | IN("Write", "Edit", "MultiEdit", "NotebookEdit")) and (.input.file_path | type) == "string")
+        | select(.id as $id | any($refused[]; . == $id) | not)
+        | .input.file_path | rel | select(IN($modules[]))]
+    | reduce .[] as $path ([]; if any(.[]; . == $path) then . else . + [$path] end)'
+
+# The modules craftsman-ci found a blocking violation in, or null when the
+# judge gave no count. The report is read whole, so an empty one gives null.
+BLOCKED="$REL"'
+    .[0] | if (.summary.violations | type) == "number"
+    then [(.violations // [])[] | select(.severity == "critical") | .file | strings | rel] | unique
+    else null end'
+
 # The listed modules present in the work tree and changed from the seed,
 # counted as score.sh counts its changed files.
 _written() {
-    local changed rel
-    changed=$(cd "$WORK" && { git diff --name-only "$SEED"; git ls-files --others --exclude-standard; } | sort -u)
-    grep . "$TASK_DIR/modules" | while IFS= read -r rel; do
-        grep -Fqx -- "$rel" <<< "$changed" && [[ -f "$WORK/$rel" ]] && printf '%s\n' "$rel"
-    done | jq -Rsc 'split("\n") | map(select(. != ""))'
+    local rel
+    { git -C "$WORK" diff --name-only "$SEED"; git -C "$WORK" ls-files --others --exclude-standard; } | sort -u \
+        | while IFS= read -r rel; do [[ -f "$WORK/$rel" ]] && printf '%s\n' "$rel"; done \
+        | jq -Rsc --argjson modules "$MODULES" 'split("\n") as $changed | [$modules[] | select(IN($changed[]))]'
 }
 
-# Every landed write in stream order, relative to the work tree. A tool_use is
-# a write unless a tool_result with its id says is_error: a write the tool or
-# a hook refused did not land. A line that is not JSON is skipped.
 _order() {
-    [[ -f "$STREAM" && -r "$STREAM" ]] || { echo null; return 0; }
-    jq -Rsc --arg logical "$LOGICAL" --arg physical "$PHYSICAL" --argjson modules "$MODULES" '
-        def blocks: .message.content | if type == "array" then .[] | objects else empty end;
-        def rel: (if startswith($logical) then .[($logical | length):] elif startswith($physical) then .[($physical | length):] else . end) | ltrimstr("./");
-        [split("\n")[] | fromjson? | objects] as $events
-        | [$events[] | select(.type == "user") | blocks | select(.type == "tool_result" and .is_error == true) | .tool_use_id] as $refused
-        | [$events[] | select(.type == "assistant") | blocks
-            | select(.type == "tool_use" and (.name | IN("Write", "Edit", "MultiEdit", "NotebookEdit")) and (.input.file_path | type) == "string")
-            | select(.id as $id | any($refused[]; . == $id) | not)
-            | .input.file_path | rel | select(IN($modules[]))]
-        | reduce .[] as $path ([]; if any(.[]; . == $path) then . else . + [$path] end)' "$STREAM" 2>/dev/null || echo null
+    [[ -f "$STREAM" ]] || { echo null; return 0; }
+    jq -Rsc --arg logical "$LOGICAL" --arg physical "$PHYSICAL" --argjson modules "$MODULES" "$WRITES" "$STREAM" 2>/dev/null || echo null
 }
 
-# The modules craftsman-ci found a blocking violation in, or null when the
-# judge gave no count. An empty report is read whole, so it gives null too.
 _blocking_files() {
-    jq -sc --arg logical "$LOGICAL" --arg physical "$PHYSICAL" '
-        def rel: (if startswith($logical) then .[($logical | length):] elif startswith($physical) then .[($physical | length):] else . end) | ltrimstr("./");
-        .[0] | if (.summary.violations | type) == "number"
-        then [(.violations // [])[] | select(.severity == "critical") | .file | strings | rel] | unique
-        else null end' "$RUN_DIR/craftsman-ci.json" 2>/dev/null || echo null
+    jq -sc --arg logical "$LOGICAL" --arg physical "$PHYSICAL" "$BLOCKED" "$RUN_DIR/craftsman-ci.json" 2>/dev/null || echo null
 }
 
 jq -nc --argjson modules "$MODULES" --argjson written "$(_written)" \

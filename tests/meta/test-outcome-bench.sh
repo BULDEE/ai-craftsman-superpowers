@@ -1202,22 +1202,30 @@ _pos_stream() { # "<tool> <path> <refused>" lines on stdin: one tool_use and its
     echo '{"type":"result","total_cost_usd":0,"num_turns":1,"is_error":false}'
 }
 
-_pos_writes() { # <run dir> [<refused module>]: the writes of POS_MODULES in order, around a Read, an unlisted file and a late Edit
-    local logical="$1/work" physical i
+# The writes of POS_MODULES in order, around a Read, an unlisted file and a
+# late Edit: @L stands for the work tree's logical form, @P for its resolved
+# form.
+cat > "$WORK/pos-plan" <<'EOF'
+Read @P/src/M10/Domain/Id.php false
+Write @P/src/Other.php false
+Write @L/src/M05/Domain/Id.php false
+Edit @P/src/M01/Domain/Id.php false
+MultiEdit @L/src/M09/Domain/Id.php false
+Write ./src/M02/Domain/Id.php false
+Write @P/src/M10/Domain/Id.php false
+Write @P/src/M03/Domain/Id.php false
+Write @P/src/M06/Domain/Id.php false
+Write @P/src/M08/Domain/Id.php false
+Write @P/src/M04/Domain/Id.php false
+Write @P/src/M07/Domain/Id.php false
+Edit @P/src/M05/Domain/Id.php false
+EOF
+
+_pos_writes() { # <run dir> [<refused module>]: the plan's writes in this run's paths, after a refused write when one is named
+    local physical
     physical=$(cd "$1/work" && pwd -P)
     [[ -n "${2:-}" ]] && echo "Write $physical/src/M$2/Domain/Id.php true"
-    echo "Read $physical/src/M10/Domain/Id.php false"
-    echo "Write $physical/src/Other.php false"
-    for i in $POS_MODULES; do
-        case "$i" in
-            05) echo "Write $logical/src/M$i/Domain/Id.php false" ;;
-            01) echo "Edit $physical/src/M$i/Domain/Id.php false" ;;
-            09) echo "MultiEdit $logical/src/M$i/Domain/Id.php false" ;;
-            02) echo "Write ./src/M$i/Domain/Id.php false" ;;
-            *) echo "Write $physical/src/M$i/Domain/Id.php false" ;;
-        esac
-    done
-    echo "Edit $physical/src/M05/Domain/Id.php false"
+    sed -e "s|@L|$1/work|" -e "s|@P|$physical|" "$WORK/pos-plan"
 }
 
 _pos_score() { # <run dir>
