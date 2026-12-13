@@ -444,12 +444,17 @@ learned_skill() {
 
 TS001_SKILL=learned-ts001-no-any-use-a-precise-type-or-unknown
 
+# approved_ts001 <home>: a fixture with TS001 approved and its skill on disk.
+approved_ts001() {
+    instinct_fixture "$1"
+    approve_row "$INSTINCT_HASH" TS001 '2026-12-10 09:30:00'
+    learned_skill "$1/repo/.claude/skills" "$TS001_SKILL"
+}
+
 check_approved_instinct_listed() {
     local home ctx
     home=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-approved-listed.XXXXXX")
-    instinct_fixture "$home"
-    approve_row "$INSTINCT_HASH" TS001 '2026-12-10 09:30:00'
-    learned_skill "$home/repo/.claude/skills" "$TS001_SKILL"
+    approved_ts001 "$home"
     ctx=$(approved_context "$home")
     assert_contains "an approved instinct of the project is in the context, in its rule's words" "$ctx" \
         "Learned, approved 2026-12-10: TS001, no any - use a precise type or unknown"
@@ -541,9 +546,7 @@ check_approved_instincts_capped
 check_approved_instincts_survive_budget() {
     local home ctx
     home=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-approved-budget.XXXXXX")
-    instinct_fixture "$home"
-    approve_row "$INSTINCT_HASH" TS001 '2026-12-10 09:30:00'
-    learned_skill "$home/repo/.claude/skills" "$TS001_SKILL"
+    approved_ts001 "$home"
     printf 'context_budget:\n  session_start_max_chars: 600\n' > "$home/.claude/.craft-config.yml"
     ctx=$(approved_context "$home")
     if [[ "$ctx" == *"Learned, approved 2026-12-10: TS001"* && "$ctx" == *"$LADDER"* && "$ctx" != *"CRAFTSMAN COMMANDS"* ]]; then
@@ -580,46 +583,51 @@ check_no_database_unchanged() {
 }
 check_no_database_unchanged
 
-# Two broken python3: one that never starts (a version manager's stand-in,
-# CR-473) and one that writes half a result then fails on this call alone.
+# unchanged_under <description> <home> <bin dir>: SessionStart with <bin dir>
+# first on PATH exits 0, prints JSON and carries no Learned line.
+unchanged_under() {
+    local out rc
+    out=$( cd "$2/repo" && echo '{}' | HOME="$2" CLAUDE_PLUGIN_DATA="$2/data" PATH="$3:$PATH" \
+        bash "$ROOT_DIR/hooks/session-start.sh" 2>/dev/null ); rc=$?
+    if [[ "$rc" == 0 ]] && jq -e . >/dev/null 2>&1 <<< "$out" \
+        && ! grep -q '^Learned' <<< "$(jq -r '.hookSpecificOutput.additionalContext // empty' <<< "$out")"; then
+        log_pass "$1"
+    else
+        log_fail "$1" "rc=$rc out=${out:0:300}"
+    fi
+}
+
+# A python3 that never starts: a version manager's stand-in (CR-473).
 check_broken_python_unchanged() {
-    local home out rc ctx real
+    local home
     home=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-approved-nopy.XXXXXX")
-    instinct_fixture "$home"
-    approve_row "$INSTINCT_HASH" TS001 '2026-12-10 09:30:00'
-    learned_skill "$home/repo/.claude/skills" "$TS001_SKILL"
-    mkdir -p "$home/bin" "$home/crash"
+    approved_ts001 "$home"
+    mkdir -p "$home/bin"
     printf '#!/bin/sh\nexit 127\n' > "$home/bin/python3"
-    real=$(command -v python3)
-    printf '#!/bin/sh\ncase "$*" in *approved-lines*) echo "Learned, approved 2026-12-10: HALF001"; exit 1;; esac\nexec "%s" "$@"\n' \
-        "$real" > "$home/crash/python3"
-    chmod +x "$home/bin/python3" "$home/crash/python3"
-    out=$( cd "$home/repo" && echo '{}' | HOME="$home" CLAUDE_PLUGIN_DATA="$home/data" PATH="$home/bin:$PATH" \
-        bash "$ROOT_DIR/hooks/session-start.sh" 2>/dev/null ); rc=$?
-    ctx=$(jq -r '.hookSpecificOutput.additionalContext // empty' <<< "$out" 2>/dev/null)
-    if [[ "$rc" == 0 ]] && jq -e . >/dev/null 2>&1 <<< "$out" && ! grep -q '^Learned' <<< "$ctx"; then
-        log_pass "a python3 that does not start leaves SessionStart as it was, exit 0 and JSON"
-    else
-        log_fail "python3 that does not start" "rc=$rc out=${out:0:200}"
-    fi
-    out=$( cd "$home/repo" && echo '{}' | HOME="$home" CLAUDE_PLUGIN_DATA="$home/data" PATH="$home/crash:$PATH" \
-        bash "$ROOT_DIR/hooks/session-start.sh" 2>/dev/null ); rc=$?
-    ctx=$(jq -r '.hookSpecificOutput.additionalContext // empty' <<< "$out" 2>/dev/null)
-    if [[ "$rc" == 0 ]] && jq -e . >/dev/null 2>&1 <<< "$out" && ! grep -q '^Learned' <<< "$ctx"; then
-        log_pass "approved-lines failing after a partial output leaves no Learned line"
-    else
-        log_fail "approved-lines failing after a partial output" "rc=$rc ctx has: $(grep '^Learned' <<< "$ctx")"
-    fi
+    chmod +x "$home/bin/python3"
+    unchanged_under "a python3 that does not start leaves SessionStart as it was, exit 0 and JSON" "$home" "$home/bin"
     rm -rf "$home"
 }
 check_broken_python_unchanged
 
+# approved-lines writing half a result, then failing on this call alone.
+check_failing_lines_left_out() {
+    local home
+    home=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-approved-crash.XXXXXX")
+    approved_ts001 "$home"
+    mkdir -p "$home/bin"
+    printf '#!/bin/sh\ncase "$*" in *approved-lines*) echo "Learned, approved 2026-12-10: HALF001"; exit 1;; esac\nexec "%s" "$@"\n' \
+        "$(command -v python3)" > "$home/bin/python3"
+    chmod +x "$home/bin/python3"
+    unchanged_under "approved-lines failing after a partial output leaves no Learned line" "$home" "$home/bin"
+    rm -rf "$home"
+}
+check_failing_lines_left_out
+
 check_zero_budget_still_off() {
     local home out
     home=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-approved-zero.XXXXXX")
-    instinct_fixture "$home"
-    approve_row "$INSTINCT_HASH" TS001 '2026-12-10 09:30:00'
-    learned_skill "$home/repo/.claude/skills" "$TS001_SKILL"
+    approved_ts001 "$home"
     printf 'context_budget:\n  session_start_max_chars: 0\n' > "$home/.claude/.craft-config.yml"
     out=$( cd "$home/repo" && echo '{}' | HOME="$home" CLAUDE_PLUGIN_DATA="$home/data" bash "$ROOT_DIR/hooks/session-start.sh" 2>/dev/null )
     if [[ -z "$(jq -r '.hookSpecificOutput.additionalContext // empty' <<< "$out")" \

@@ -218,6 +218,8 @@ if $HAS_PYTHON3 && [[ -n "$METRICS_DB" && -f "$METRICS_DB" ]]; then
     APPROVED_INSTINCTS=$(python3 "${SCRIPT_DIR}/lib/instincts.py" approved-lines \
         "$METRICS_DB" "$(metrics_project_hash)" 2>/dev/null) || APPROVED_INSTINCTS=""
 fi
+APPROVED_BLOCK=""
+[[ -n "$APPROVED_INSTINCTS" ]] && APPROVED_BLOCK=$'\n\n'"${APPROVED_INSTINCTS}"
 
 # Skills approved before 4.9.1 went to .claude/skills/craftsman-learned/, a
 # depth Claude Code never loads (see instincts.py). Name them and the move,
@@ -293,9 +295,7 @@ assemble_msg() {
     local out="${MSG}"
     [[ "$include_trends" == "yes" && -n "$CORRECTION_TRENDS" ]] && out="${out} | Learning: ${CORRECTION_TRENDS}"
     [[ -n "$PENDING_INSTINCTS" ]] && out="${out} | ${PENDING_INSTINCTS}"
-    out="${out}${WARNINGS} | ${RESIDUAL_RISK}"
-    [[ -n "$APPROVED_INSTINCTS" ]] && out="${out}"$'\n\n'"${APPROVED_INSTINCTS}"
-    out="${out}"$'\n\n'"${LADDER}"
+    out="${out}${WARNINGS} | ${RESIDUAL_RISK}${APPROVED_BLOCK}"$'\n\n'"${LADDER}"
     [[ -n "$routing_text" ]] && out="${out}
 
 ${routing_text}"
