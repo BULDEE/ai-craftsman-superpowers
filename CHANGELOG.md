@@ -30,9 +30,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   would-be file in it, `--drop` to remove it. `write_mirror.py --hold <pid>`
   does the three in one process: it makes the private mirror under TMPDIR,
   lays the file in it, answers on a pipe, and holds the mirror until the hook
-  sends SIGTERM at exit (or until the hook's process ends), then removes it
-  and nothing else and says DROPPED, which the hook waits for. `--make` and
-  `--drop` are gone, the Hermes write gate's placement call does not change.
+  sends SIGTERM at exit, then removes it and nothing else and says DROPPED,
+  which the hook waits for. The holder never signals a process it did not
+  start: it learns that a hook killed before its exit actions has ended
+  through `os.getpgid`, which sends nothing, and never through
+  `os.kill(pid, 0)`, which on Windows ends the target through
+  TerminateProcess. Where `getpgid` does not exist (Windows), it does not ask
+  and holds until the hook releases it. `--make` and `--drop` are gone, the
+  Hermes write gate's placement call does not change. The hold was verified
+  on macOS (Darwin 27.2, arm64, bash 3.2.57, Python 3.15.2 and 3.9.6) and on
+  Linux (Ubuntu 24.04 in the `craftsman-suite-ubuntu` container, aarch64, bash
+  5.2.21, Python 3.12.3). It was not run on Windows: there, only the absence
+  of a signal is tested, with the platform simulated
+  (`tests/core/test-host-payloads.sh`).
   Measured with `bash tests/perf/test-hook-latency.sh --report` on one laptop,
   same session: pre-write 527.7 ms to 450.2 ms fastest of 7, 2.88x to 2.52x
   the calibration. The report now prints the `python3` starts and the
