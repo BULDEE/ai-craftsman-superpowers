@@ -52,6 +52,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   python3 more than 3 times on its smallest input, a guard it watches refuse
   4 starts in the same run.
 
+### Fixed
+- The write gate no longer passes in silence when `python3` does not run
+  (CR-473, #341). With a `python3` that exits non-zero (a version manager's
+  stand-in with no version selected) or no `python3` on PATH, the language
+  registry was never built, and `hooks/pre-write-check.sh` and
+  `hooks/post-write-check.sh` took the exit meant for a file no pack claims:
+  exit 0, nothing on stdout or stderr, on a file they block. What you see now:
+  the pre-write gate refuses every write, exit 2, with a deny that reads "the
+  pre-write gate could not build its language registry (python3 exits 127
+  when started (/path/to/python3))" or "(python3 is not on PATH)". The
+  post-write hook says, exit 2, that the file was not judged, with the same
+  reason. Fix `python3`, or select a version, and writes are judged again.
+  With a working `python3` nothing changes: a file no loaded pack claims still
+  passes in silence, and the hooks start `python3` exactly as often as before,
+  since the failure is read from the registry build they already make
+  (`lang_registry_unbuilt`, `tests/core/test-hooks.sh`,
+  `tests/core/test-lang-registry.sh`). `/craftsman:healthcheck` starts
+  `python3` instead of only finding it on PATH, and reports one that does not
+  start as an error, `python3 does not start (exit 127)`
+  (`tests/core/test-healthcheck.sh`).
+
 ## [4.31.0] - 2026-12-12
 
 ### Added
