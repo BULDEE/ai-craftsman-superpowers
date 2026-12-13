@@ -179,6 +179,43 @@ _technique_lines() {
     done
 }
 
+# An advisory finding is said once per file and rule in a session, and again
+# only when the file holds more findings of the rule than when it was last said
+# (CR-471): every write repeated every standing finding, 4.7 times per session
+# on average, and nothing showed the fourth copy added to the first. A blocking
+# write is left alone (its message carries no advisory line), and with no
+# session id, no python3 or a state that cannot be read, every line is sent.
+# The PreCompact hook forgets what was said (session_state.py pre-compact).
+_withhold_advisory_said() {
+    _advisory_withholding_applies || return 0
+    local news
+    # shellcheck disable=SC2046 # one <rule>=<count> word per rule, ids carry no space
+    news=$(python3 "$SCRIPT_DIR/lib/session_state.py" take-advisory-news "$SESSION_STATE" \
+        "$(_pending_key "$FILE_PATH")" $(_advisory_rule_counts) 2>/dev/null) || return 0
+    _keep_advisory_news "$news"
+}
+
+_advisory_withholding_applies() {
+    $HAS_PYTHON3 && [[ -n "${CRAFTSMAN_SESSION_ID:-}" && -n "$SESSION_STATE" ]] \
+        && [[ $CRITICAL_COUNT -eq 0 && $WARNING_COUNT -gt 0 ]]
+}
+
+_advisory_rule_counts() {
+    echo -e "$WARNING_VIOLATIONS" | awk -F: 'NF > 1 { count[$1]++ } END { for (rule in count) print rule "=" count[rule] }'
+}
+
+_keep_advisory_news() { # <rules that are news, one per line>
+    local line kept="" kept_count=0
+    while IFS= read -r line; do
+        [[ -n "$line" ]] || continue
+        grep -qxF "${line%%:*}" <<< "$1" || continue
+        kept="${kept}${line//\\/\\\\}\n"
+        ((kept_count++)) || true
+    done <<< "$(echo -e "$WARNING_VIOLATIONS")"
+    WARNING_VIOLATIONS="$kept"
+    WARNING_COUNT=$kept_count
+}
+
 # Detect cross-file patterns: same rule in 3+ files → suggest project-wide fix
 #
 # Filtered through the rules engine on the way out, like every other emitter.
@@ -800,6 +837,9 @@ _check_corrections "$FILE_PATH"
 if [[ -n "$PENDING_BEFORE" || -n "$ADVISORY_BEFORE" || $CRITICAL_COUNT -gt 0 || $WARNING_COUNT -gt 0 ]]; then
     _settle_session_state "$FILE_PATH"
 fi
+# What the model hears, not what is recorded: settled above, so the withheld
+# lines are already in the metrics queue and the session state.
+_withhold_advisory_said
 # Kept out of CRITICAL_VIOLATIONS and WARNING_VIOLATIONS: those are read line
 # by line as "RULE: message", and a technique line there is a phantom rule.
 TECHNIQUE_LINES=$(_technique_lines)
