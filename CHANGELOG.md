@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- The outcome benchmark has a long task, scored by position (CR-478, #346).
+  `p16-identifier-types` asks for an identifier class in each of 12 modules,
+  in sequence, so an instruction has room to decay. A task with a `modules`
+  file records the session's stream (`--output-format stream-json`), and the
+  new `benchmarks/outcome/position.sh` ranks each module by its first landed
+  `Write` or `Edit` call, then counts the modules craftsman-ci blocks in the
+  first and in the last third. A run that wrote fewer modules is incomplete,
+  and a run whose order or verdict cannot be read has no verdict: neither is
+  ever counted clean. `summarize.sh` adds a per-position table only when a
+  result holds a position, so every recorded run prints what it printed. No
+  paid run was made: the benchmark README gives the cost estimate for the
+  calibration and the three arms, and keeps the 40-turn cap
+  (`tests/meta/test-outcome-bench.sh`).
+
 ### Changed
 - An instinct you approve now reaches the model (CR-475, #343). Approving one
   in `/craftsman:metrics` wrote a learned skill and changed nothing a session
