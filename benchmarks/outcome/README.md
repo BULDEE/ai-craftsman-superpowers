@@ -37,20 +37,30 @@ quality: the behavior and arch checks are the independent part.
 "Runs with a test" counts the runs whose changed files hold at least one test
 whose outcome depends on the production code. A changed file is a test when
 its path holds `.test.` or `.spec.`, ends in `Test.php`, or starts with
-`tests/`. `score.sh` runs it, `php <file>` on the PHP repository and
+`test/` or `tests/`. `score.sh` runs it, `php <file>` on the PHP repository and
 `node --test-reporter=dot <file>` on the TypeScript one, from the root of the
 run's work tree, under a 20-second limit. It counts when it exits 0 there and,
 run again in a copy of the work tree whose production files under `src/` are
 emptied (test files kept), its exit code or its output differs. A `node:test`
 file runs its tests when started directly: the dot reporter prints no
 duration, which would differ between any two runs. A test that hangs counts
-0, and the copy lives outside the work tree and is removed. No text of the
-file is read, so a plain script counts as much as a framework test, and a
-characterization test, which passes on the seed by design, counts too. The
-limit: a test that calls production code and checks nothing still counts.
+0, its output goes to a file so a child it leaves running cannot block the
+scoring, and the copy lives outside the work tree and is removed when
+`score.sh` exits. No text of the file is read, so a plain script counts as
+much as a framework test, and a characterization test, which passes on the
+seed by design, counts too.
+
+The rule has two limits. A test that calls production code and checks nothing
+still counts: on the TypeScript repository a file that only imports a named
+export counts, since the emptied module no longer provides it. And a test
+whose output differs between any two runs counts whatever it checks: output
+that carries the run's directory (a PHP warning prints the file's path, the
+copy lives elsewhere) or a value such as `microtime()` or
+`memory_get_usage()`.
 
 The PHP runs recorded before CR-468 were counted by reading the file's text
-for `assert(`, `expect(` or `$this->assert`. The fixtures ship no test
+for `assert` followed by letters and `(` (`assert(`, `assertSame(`),
+`assert.`, `expect(` or `$this->assert`. The fixtures ship no test
 framework, so their "no test" readings may undercount: on
 [2026-12-12-p12-three-arms](runs/2026-12-12-p12-three-arms/README.md), 18
 runs added a test file and none was counted. Those records stay as measured.
