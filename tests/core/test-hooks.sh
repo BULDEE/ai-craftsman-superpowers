@@ -1645,6 +1645,107 @@ else
 fi
 
 # =============================================================================
+# A python3 that does not run is a gate that cannot run (CR-473)
+#
+# Without python3 the language registry is never built, lang_for_file answers
+# no language, and both write hooks took the exit meant for a file no pack
+# claims: exit 0, nothing on stdout or stderr, on a file they block. The same
+# file, three times: a working python3, a stand-in first on PATH that exits
+# 127 (a version manager's shim with no version selected), and a PATH that
+# holds every other command and no python3.
+# =============================================================================
+echo ""
+echo "=== A python3 that does not run (CR-473) ==="
+
+PYGONE_DIR=$(mktemp -d "/tmp/craftsman-pygone.XXXXXX")
+mkdir -p "$PYGONE_DIR/home" "$PYGONE_DIR/tmp" "$PYGONE_DIR/stub" "$PYGONE_DIR/nopy" "$PYGONE_DIR/project/src/Domain"
+printf '#!/bin/sh\nexit 127\n' > "$PYGONE_DIR/stub/python3"
+chmod +x "$PYGONE_DIR/stub/python3"
+IFS=':' read -r -a _pygone_path_dirs <<< "$PATH"
+for _pygone_dir in "${_pygone_path_dirs[@]}"; do
+    [[ -d "$_pygone_dir" ]] || continue
+    for _pygone_cmd in "$_pygone_dir"/*; do
+        _pygone_name="${_pygone_cmd##*/}"
+        [[ "$_pygone_name" == "python3" || -e "$PYGONE_DIR/nopy/$_pygone_name" ]] && continue
+        [[ -f "$_pygone_cmd" && -x "$_pygone_cmd" ]] && ln -s "$_pygone_cmd" "$PYGONE_DIR/nopy/$_pygone_name"
+    done
+done
+# The pre-write gate judges a new file: one already on disk with the same
+# findings is its own baseline (CR-306) and is reported, not refused.
+PYGONE_FILE="$PYGONE_DIR/project/src/Domain/User.php"
+PYGONE_NEW="$PYGONE_DIR/project/src/Domain/Account.php"
+PYGONE_CONTENT='<?php
+namespace App\Domain;
+class User {
+    private string $name;
+    public function setName(string $name): void { $this->name = $name; }
+}'
+printf '%s\n' "$PYGONE_CONTENT" > "$PYGONE_FILE"
+
+# <hook> <PATH> <payload>: "<exit>|<stdout>|<stderr>", under an isolated HOME,
+# TMPDIR and plugin data so no cache from another run answers for python3.
+_pygone_run() {
+    local data out err status
+    data=$(mktemp -d "$PYGONE_DIR/data.XXXXXX")
+    out=$(cd "$PYGONE_DIR/project" && printf '%s' "$3" | env HOME="$PYGONE_DIR/home" TMPDIR="$PYGONE_DIR/tmp" \
+        CLAUDE_PLUGIN_DATA="$data" PATH="$2" bash "$ROOT_DIR/hooks/$1" 2>"$PYGONE_DIR/stderr")
+    status=$?
+    err=$(cat "$PYGONE_DIR/stderr")
+    printf '%s|%s|%s' "$status" "$out" "$err"
+}
+PYGONE_PRE=$(jq -n --arg fp "$PYGONE_NEW" --arg c "$PYGONE_CONTENT" '{tool_name: "Write", tool_input: {file_path: $fp, content: $c}}')
+PYGONE_POST=$(jq -n --arg fp "$PYGONE_FILE" '{tool_name: "Write", tool_input: {file_path: $fp}}')
+
+result=$(_pygone_run pre-write-check.sh "$PATH" "$PYGONE_PRE")
+if [[ "${result%%|*}" == "2" && "$result" == *PHP002* ]]; then
+    log_pass "CR-473: with a working python3, pre-write refuses the file on its findings"
+else
+    log_fail "CR-473 pre-write baseline" "expected exit 2 naming PHP002, got: ${result:0:300}"
+fi
+result=$(_pygone_run post-write-check.sh "$PATH" "$PYGONE_POST")
+if [[ "${result%%|*}" == "2" && "$result" == *PHP002* ]]; then
+    log_pass "CR-473: with a working python3, post-write reports the file's findings"
+else
+    log_fail "CR-473 post-write baseline" "expected exit 2 naming PHP002, got: ${result:0:300}"
+fi
+
+for _pygone_case in "stub|$PYGONE_DIR/stub:$PATH|a stand-in python3 that exits 127" "nopy|$PYGONE_DIR/nopy|no python3 on PATH"; do
+    IFS='|' read -r _pygone_label _pygone_path _pygone_what <<< "$_pygone_case"
+    result=$(_pygone_run pre-write-check.sh "$_pygone_path" "$PYGONE_PRE")
+    _pygone_out="${result#*|}"
+    _pygone_out="${_pygone_out%%|*}"
+    _pygone_reason=$(jq -r '.hookSpecificOutput.permissionDecisionReason // empty' <<< "$_pygone_out" 2>/dev/null)
+    if [[ "${result%%|*}" == "2" && "$_pygone_reason" == *python3* ]]; then
+        log_pass "CR-473: ${_pygone_what}, pre-write refuses the write with a deny that names python3"
+    else
+        log_fail "CR-473 pre-write ${_pygone_label}" "expected exit 2 and a deny naming python3, got: ${result:0:300}"
+    fi
+    result=$(_pygone_run post-write-check.sh "$_pygone_path" "$PYGONE_POST")
+    if [[ "${result%%|*}" == "2" && "${result##*|}" == *python3* && "${result##*|}" == *"not judged"* ]]; then
+        log_pass "CR-473: ${_pygone_what}, post-write says the file was not judged and names python3"
+    else
+        log_fail "CR-473 post-write ${_pygone_label}" "expected exit 2 and a 'not judged' message naming python3, got: ${result:0:300}"
+    fi
+done
+
+# A file no loaded pack claims keeps passing in silence with a working python3.
+PYGONE_TXT="$PYGONE_DIR/project/notes.txt"
+printf 'notes\n' > "$PYGONE_TXT"
+result=$(_pygone_run pre-write-check.sh "$PATH" "$(jq -n --arg fp "$PYGONE_TXT" '{tool_name: "Write", tool_input: {file_path: $fp, content: "notes"}}')")
+if [[ "$result" == "0||" ]]; then
+    log_pass "CR-473: with a working python3, a file no pack claims passes pre-write in silence"
+else
+    log_fail "CR-473 pre-write unclaimed" "expected exit 0 and no output, got: ${result:0:300}"
+fi
+result=$(_pygone_run post-write-check.sh "$PATH" "$(jq -n --arg fp "$PYGONE_TXT" '{tool_name: "Write", tool_input: {file_path: $fp}}')")
+if [[ "$result" == "0||" ]]; then
+    log_pass "CR-473: with a working python3, a file no pack claims passes post-write in silence"
+else
+    log_fail "CR-473 post-write unclaimed" "expected exit 0 and no output, got: ${result:0:300}"
+fi
+rm -rf "$PYGONE_DIR"
+
+# =============================================================================
 # Cleanup & Summary
 # =============================================================================
 rm -rf "$PREWRITE_DIR"

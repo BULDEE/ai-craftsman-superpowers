@@ -355,6 +355,15 @@ pack_loader_init
 SESSION_STATE=$(session_file session-state.json)
 FILE_PATH=$(echo "$INPUT" | jq -r '.tool_input.file_path // empty' 2>/dev/null)
 
+# No registry is not "no pack claims this file": the write has landed and was
+# not judged, which is said, loudly (CR-473: a python3 that did not run ended
+# this hook with exit 0 and no output on a file it reports).
+if lang_registry_unbuilt; then
+    REGISTRY_WHY=$(lang_registry_unbuilt_reason)
+    echo "🚫 AI Craftsman could not build its language registry (${REGISTRY_WHY}): ${FILE_PATH:-the files this command changed} was not judged. Fix python3, then run the validation on it explicitly." >&2
+    exit 2
+fi
+
 # A Codex apply_patch names its files inside `tool_input.command`, any number
 # of them, and has no `file_path`; reading that field alone validated nothing
 # after a patch landed (audit CR-117, C1). A shell command names none at all:

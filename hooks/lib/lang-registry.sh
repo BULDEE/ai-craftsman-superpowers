@@ -163,10 +163,12 @@ lang_registry_init() {
     # memoised answer.
     _LANG_FOR_FILE_KEY=""
     _LANG_FOR_FILE_VALUE=""
+    _LANG_REGISTRY_UNBUILT=false
 
     [[ $# -eq 0 ]] && { _LANG_REGISTRY_FILE=""; return 0; }
     _LANG_REGISTRY_FILE=$(_lang_registry_build_cache "registry" "$@")
     _lang_registry_hold "$_LANG_REGISTRY_FILE"
+    _lang_registry_ready || _LANG_REGISTRY_UNBUILT=true
     # Exported so the Python tools (structural metrics, ratchet, hotspots,
     # codemap) read the same registry as the shell, rather than each carrying
     # its own list of extensions. They run as separate processes, so an
@@ -210,6 +212,32 @@ lang_extension_is_known() {
 # with no rows names no protected config (CR-204 F5).
 _lang_registry_ready() {
     [[ -n "$_LANG_REGISTRY_FILE" && -s "$_LANG_REGISTRY_FILE" ]]
+}
+
+# lang_registry_unbuilt: packs were loaded and no registry came of them.
+# "No pack claims this file" and "the registry could not be built" both make
+# lang_for_file answer nothing; the write hooks took the first one's silent
+# pass for both when python3 did not run (CR-473). Read from the build the
+# hook already made: the steady path starts no extra process.
+_LANG_REGISTRY_UNBUILT=false
+lang_registry_unbuilt() {
+    [[ "$_LANG_REGISTRY_UNBUILT" == true ]]
+}
+
+# lang_registry_unbuilt_reason: why, for the refusal. It starts python3, so
+# only a hook already on its way to refusing asks it.
+lang_registry_unbuilt_reason() {
+    local python_status=0
+    if ! command -v python3 >/dev/null 2>&1; then
+        printf '%s' "python3 is not on PATH"
+        return 0
+    fi
+    python3 -c '' >/dev/null 2>&1 || python_status=$?
+    if [[ "$python_status" -ne 0 ]]; then
+        printf 'python3 exits %s when started (%s)' "$python_status" "$(command -v python3)"
+        return 0
+    fi
+    printf '%s' "the pack manifests could not be compiled by python3"
 }
 
 # lang_for_file <path> → language id, empty when no loaded pack claims it.
