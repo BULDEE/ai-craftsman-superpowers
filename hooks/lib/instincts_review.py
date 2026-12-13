@@ -22,16 +22,21 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from instinct_skills import (_evidence_contexts, _resolve_skills_dir, _rule_info,  # noqa: E402
-                             _skill_for, _untrusted, informative_context, skill_name)
+                             _skill_for, _untrusted, counted_path, informative_context, skill_name)
 from instincts import _connect, refresh_candidates  # noqa: E402
+
+# The refusal breakdown the pane shows, on evidence rows only, as the counts
+# read them (CR-479): a refusal recorded outside the project is none here.
+_REFUSALS = (
+    "SELECT COALESCE(SUM(action = 'ignored'), 0), COALESCE(SUM(action = 'scoped'), 0),"
+    " MAX(CASE WHEN action = 'fixed' THEN timestamp END)"
+    " FROM corrections WHERE project_hash = ? AND rule = ? AND evidence_path({files}) IS NOT NULL"
+)
 
 
 def _refusals(conn: sqlite3.Connection, project_hash: str, rule: str) -> dict:
     ignored, scoped, last_fixed = conn.execute(
-        "SELECT COALESCE(SUM(action = 'ignored'), 0), COALESCE(SUM(action = 'scoped'), 0),"
-        " MAX(CASE WHEN action = 'fixed' THEN timestamp END)"
-        " FROM corrections WHERE project_hash = ? AND rule = ?",
-        (project_hash, rule),
+        _REFUSALS.format(files=counted_path(conn)), (project_hash, rule)
     ).fetchone()
     return {"ignored": ignored, "scoped": scoped, "last_fixed": last_fixed or ""}
 
