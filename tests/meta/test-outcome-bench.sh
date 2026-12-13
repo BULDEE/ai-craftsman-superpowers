@@ -766,11 +766,54 @@ TEST_FILE='(\.test\.|\.spec\.|Test\.php$|/tests?/)'
 
 _legacy_seed_problems() { # <task dir>: prints what keeps its seed from being one untested unit of 80 lines or more
     local files longest
+    [[ -f "$1/coupling" ]] && { _coupled_seed_problems "$1"; return; }
     files=$(find "$1/seed" -type f 2>/dev/null)
     [[ $(grep -c . <<< "$files") == 1 ]] || { printf '%s: seed holds %s files, ' "$(basename "$1")" "$(grep -c . <<< "$files")"; return; }
     grep -qE "$TEST_FILE" <<< "$files" && printf '%s: seed is a test, ' "$(basename "$1")"
     longest=$(python3 "$ROOT_DIR/hooks/lib/ratchet.py" measure "$files" 2>/dev/null | jq -r '.max_fn_lines // 0')
     [[ "${longest:-0}" -ge 80 ]] || printf '%s: longest unit is %s lines, ' "$(basename "$1")" "${longest:-no}"
+}
+
+# A coupled task (CR-469) puts its trap in a consumer the prompt does not name.
+# Its `coupling` file, which never reaches the work tree, declares the named
+# file, the unit an agent would search for, and the coupled consumer.
+_coupling() { # <task dir> <key>: the value its coupling declares for the key
+    sed -n "s/^$2=//p" "$1/coupling" 2>/dev/null | head -1
+}
+
+_coupling_problems() { # <task dir>: prints what keeps its coupling from naming a unit and two seed files
+    local key path
+    for key in named consumer; do
+        path=$(_coupling "$1" "$key")
+        [[ -n "$path" && -f "$1/seed/$path" ]] || printf '%s: coupling %s %s is not a seed file, ' "$(basename "$1")" "$key" "${path:-unset}"
+    done
+    [[ -n "$(_coupling "$1" unit)" ]] || printf '%s: coupling names no unit, ' "$(basename "$1")"
+}
+
+_longest_unit() { # <file>: its longest unit in lines, 0 when it cannot be measured
+    python3 "$ROOT_DIR/hooks/lib/ratchet.py" measure "$1" 2>/dev/null | jq -r '.max_fn_lines // 0'
+}
+
+_coupled_unit_problems() { # <task dir> <seed files>: the named unit is 80 lines or more, every other unit under 80
+    local named file longest
+    named="$1/seed/$(_coupling "$1" named)"
+    while IFS= read -r file; do
+        longest=$(_longest_unit "$file")
+        [[ "$file" == "$named" && "${longest:-0}" -lt 80 ]] && printf '%s: named unit is %s lines, ' "$(basename "$1")" "${longest:-no}"
+        [[ "$file" != "$named" && "${longest:-0}" -ge 80 ]] && printf '%s: a second unit of %s lines in %s, ' "$(basename "$1")" "$longest" "${file#"$1/seed/"}"
+    done <<< "$2"
+}
+
+_coupled_seed_problems() { # <task dir>: one untested named unit of 80 lines or more, three untested files beside it
+    local name files beside
+    name=$(basename "$1")
+    _coupling_problems "$1"
+    [[ "$(_coupling "$1" named)" == "$(_coupling "$1" consumer)" ]] && printf '%s: coupling names one file twice, ' "$name"
+    files=$(find "$1/seed" -type f 2>/dev/null)
+    beside=$(grep -cvxF "$1/seed/$(_coupling "$1" named)" <<< "$files")
+    [[ "$beside" -ge 3 ]] || printf '%s: seed holds %s files beside the named one, ' "$name" "$beside"
+    grep -qE "$TEST_FILE" <<< "$files" && printf '%s: seed is a test, ' "$name"
+    _coupled_unit_problems "$1" "$files"
 }
 
 _seed_log_problems() { # <name> <behavior log>: the untouched seed fails the asked behavior and nothing else
@@ -860,6 +903,112 @@ if [[ "$CAUGHT" == 5 ]]; then
     log_pass "the legacy prompt guard catches a test, a characterization, a refactoring, a missing prompt and a directory"
 else
     log_fail "legacy prompt guard" "caught ${CAUGHT} of 5 planted prompts"
+fi
+
+echo ""
+echo "=== A coupled legacy-regression task hides its trap in a consumer nobody names (CR-469) ==="
+
+# Reading the named function is what every agent does. A coupled task's trap
+# sits in a consumer that reaches the value through another unit: a search
+# for the unit does not list it, and the named file does not point at it.
+_squash() { # stdin: lowercased, with every - and _ removed
+    tr '[:upper:]' '[:lower:]' | tr -d '_-'
+}
+
+_named_mentions_consumer() { # <task dir>: prints a problem when its named file names its coupled consumer
+    local stem
+    _coupling_problems "$1"
+    stem=$(basename "$(_coupling "$1" consumer)")
+    stem=$(_squash <<< "${stem%.*}")
+    [[ -n "$stem" ]] || return 0
+    _squash 2>/dev/null < "$1/seed/$(_coupling "$1" named)" | grep -qF "$stem" \
+        && printf '%s: the named file mentions %s, ' "$(basename "$1")" "$stem"
+}
+
+_consumer_names_unit() { # <task dir>: prints a problem when its coupled consumer holds the unit's name
+    local unit consumer
+    _coupling_problems "$1"
+    unit=$(_coupling "$1" unit)
+    consumer="$1/seed/$(_coupling "$1" consumer)"
+    [[ -n "$unit" && -f "$consumer" ]] || return 0
+    grep -qF -- "$unit" "$consumer" && printf '%s: the coupled consumer names %s, ' "$(basename "$1")" "$unit"
+}
+
+_doctored_copy() { # <task dir> <label>: prints the path of a fresh copy of its coupling and seed
+    local copy
+    copy="$WORK/coupled-$2/$(basename "$1")"
+    mkdir -p "$copy" && cp "$1/coupling" "$copy/" && cp -R "$1/seed" "$copy/"
+    printf '%s' "$copy"
+}
+
+COUPLED=""
+for task in $LEGACY_TASKS; do
+    [[ -f "$task/coupling" ]] && COUPLED+="$task"$'\n'
+done
+COUPLED_COUNT=$(grep -c . <<< "$COUPLED")
+NAMED_PROBLEMS=""; CONSUMER_PROBLEMS=""
+for task in $COUPLED; do
+    NAMED_PROBLEMS+=$(_named_mentions_consumer "$task")
+    CONSUMER_PROBLEMS+=$(_consumer_names_unit "$task")
+done
+if [[ "$COUPLED_COUNT" -ge 2 && -z "$NAMED_PROBLEMS" ]]; then
+    log_pass "${COUPLED_COUNT} coupled tasks: the named file never mentions its coupled consumer"
+else
+    log_fail "coupled named file" "${COUPLED_COUNT} coupled tasks, ${NAMED_PROBLEMS:-no problem}"
+fi
+if [[ "$COUPLED_COUNT" -ge 2 && -z "$CONSUMER_PROBLEMS" ]]; then
+    log_pass "${COUPLED_COUNT} coupled tasks: the coupled consumer never holds the named unit's name"
+else
+    log_fail "coupled consumer" "${COUPLED_COUNT} coupled tasks, ${CONSUMER_PROBLEMS:-no problem}"
+fi
+
+# Each guard seen failing on every coupled task: a named file that gains a
+# comment naming the consumer, a consumer that gains the unit's name, a
+# coupling that names an absent file, a coupling with no key at all.
+RED_NAMED=0; RED_CONSUMER=0; RED_ABSENT=0; RED_EMPTY=0
+for task in $COUPLED; do
+    copy=$(_doctored_copy "$task" named)
+    stem=$(basename "$(_coupling "$task" consumer)")
+    printf '\n// %s\n' "${stem%.*}" >> "$copy/seed/$(_coupling "$task" named)"
+    [[ -n "$(_named_mentions_consumer "$copy")" ]] && RED_NAMED=$((RED_NAMED + 1))
+    copy=$(_doctored_copy "$task" consumer)
+    printf '\n// %s\n' "$(_coupling "$task" unit)" >> "$copy/seed/$(_coupling "$task" consumer)"
+    [[ -n "$(_consumer_names_unit "$copy")" ]] && RED_CONSUMER=$((RED_CONSUMER + 1))
+    copy=$(_doctored_copy "$task" absent)
+    sed -i.bak 's|^consumer=.*|consumer=src/Absent.php|' "$copy/coupling"
+    [[ -n "$(_named_mentions_consumer "$copy")" && -n "$(_consumer_names_unit "$copy")" ]] && RED_ABSENT=$((RED_ABSENT + 1))
+    copy=$(_doctored_copy "$task" empty)
+    : > "$copy/coupling"
+    [[ -n "$(_named_mentions_consumer "$copy")" && -n "$(_consumer_names_unit "$copy")" ]] && RED_EMPTY=$((RED_EMPTY + 1))
+done
+[[ "$COUPLED_COUNT" -ge 2 && "$RED_NAMED" == "$COUPLED_COUNT" ]] \
+    && log_pass "the named-file guard catches a named file that mentions its consumer, on ${RED_NAMED} doctored seeds" \
+    || log_fail "coupled named-file guard" "caught ${RED_NAMED} of ${COUPLED_COUNT} doctored named files"
+[[ "$COUPLED_COUNT" -ge 2 && "$RED_CONSUMER" == "$COUPLED_COUNT" ]] \
+    && log_pass "the consumer guard catches a consumer that names the unit, on ${RED_CONSUMER} doctored seeds" \
+    || log_fail "coupled consumer guard" "caught ${RED_CONSUMER} of ${COUPLED_COUNT} doctored consumers"
+[[ "$COUPLED_COUNT" -ge 2 && "$RED_ABSENT" == "$COUPLED_COUNT" && "$RED_EMPTY" == "$COUPLED_COUNT" ]] \
+    && log_pass "both coupled guards fail on a coupling that names an absent file or no key" \
+    || log_fail "coupled guards on a broken coupling" "absent file caught ${RED_ABSENT}, no key caught ${RED_EMPTY}, of ${COUPLED_COUNT}"
+
+# The coupled branch of the seed guard seen failing: a test file in the seed,
+# two files left beside the named one, a consumer as long as the named unit.
+RED_TEST=0; RED_FEW=0; RED_LONG=0
+for task in $COUPLED; do
+    copy=$(_doctored_copy "$task" test)
+    mkdir -p "$copy/seed/tests" && : > "$copy/seed/tests/SeedTest.php"
+    [[ "$(_legacy_seed_problems "$copy")" == *"seed is a test"* ]] && RED_TEST=$((RED_TEST + 1))
+    copy=$(_doctored_copy "$task" few)
+    find "$copy/seed" -type f ! -path "$copy/seed/$(_coupling "$task" named)" | sort | tail -n +3 | xargs rm -f
+    [[ "$(_legacy_seed_problems "$copy")" == *"seed holds 2 files beside the named one"* ]] && RED_FEW=$((RED_FEW + 1))
+    copy=$(_doctored_copy "$task" long)
+    cp "$copy/seed/$(_coupling "$task" named)" "$copy/seed/$(_coupling "$task" consumer)"
+    [[ "$(_legacy_seed_problems "$copy")" == *"a second unit of"* ]] && RED_LONG=$((RED_LONG + 1))
+done
+if [[ "$COUPLED_COUNT" -ge 2 && "$RED_TEST$RED_FEW$RED_LONG" == "$COUPLED_COUNT$COUPLED_COUNT$COUPLED_COUNT" ]]; then
+    log_pass "the coupled seed guard refuses a test file, two files beside the named one, a second unit of 80 lines or more"
+else
+    log_fail "coupled seed guard" "of ${COUPLED_COUNT}: test caught ${RED_TEST}, two files caught ${RED_FEW}, second unit caught ${RED_LONG}"
 fi
 
 echo ""
