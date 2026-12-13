@@ -1,0 +1,22 @@
+{
+  "version": "4.31.0",
+  "timestamp": "2026-12-13T11:27:04Z",
+  "config": {
+    "strictness": "strict",
+    "stack": "react"
+  },
+  "scope": {
+    "changed_only": true,
+    "base": "40f43a49560c3d73cb94e927906716480e448e5e",
+    "base_source": "explicit"
+  },
+  "summary": {
+    "files_scanned": 2,
+    "files_by_language": {"typescript": 2},
+    "violations": 0,
+    "warnings": 0,
+    "debt": {"markers": 0, "no_trigger": 0, "overdue": 0}
+  },
+  "violations": [
+  ]
+}
