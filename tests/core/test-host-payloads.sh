@@ -691,6 +691,113 @@ LEAKED=$(find "$OUTSIDE" -type f)
 [[ -z "$LEAKED" ]] && log_pass "nothing reached the directory outside the mirror" || log_fail "mirror escape" "$LEAKED"
 rm -rf "$M" "$OUTSIDE"
 
+# --- one helper start makes, fills and drops the mirror (CR-472) ----------
+# The pre-write gate started write_mirror.py three times for one mirror:
+# --make, the placement, --drop. --hold does the three in one process: it
+# makes a private mirror under TMPDIR, lays the would-be file in it, prints
+# `HOLD <pid> <mirror>`, the placement lines and `END`, then holds the mirror
+# until SIGTERM (the gate's verdict is in) or until the process it was given
+# ends, and removes it, printing DROPPED.
+HOLD_TMP=$(mktemp -d "${TMPDIR:-/tmp}/hold-tmp.XXXXXX")
+HOLD_OUT="$HOLD_TMP.out"
+_hold_start() { # <pid to outlive>: starts a holder in the background, its output in HOLD_OUT
+    jq -n --arg f "$WORK/src/Held.php" --arg cwd "$WORK" \
+        '{tool_name: "Write", cwd: $cwd, tool_input: {file_path: $f, content: "<?php\n"}}' \
+        | TMPDIR="$HOLD_TMP" python3 "$ROOT_DIR/hooks/lib/write_mirror.py" --hold "$1" > "$HOLD_OUT" 2>/dev/null &
+    HOLDER_JOB=$!
+}
+_hold_wait_end() { # waits until the holder printed END, five seconds at most
+    local tries=0
+    until grep -qx END "$HOLD_OUT" 2>/dev/null || [[ "$tries" -ge 50 ]]; do
+        sleep 0.1; tries=$((tries + 1))
+    done
+}
+_hold_mirror() { awk '/^HOLD /{sub(/^HOLD [0-9]+ /, ""); print; exit}' "$HOLD_OUT"; }
+_hold_pid() { awk '/^HOLD /{print $2; exit}' "$HOLD_OUT"; }
+
+sleep 30 &
+WATCHED=$!
+_hold_start "$WATCHED"
+_hold_wait_end
+HELD=$(_hold_mirror)
+if [[ -n "$HELD" && "${HELD%/*}" -ef "$HOLD_TMP" && "${HELD##*/}" == craftsman-pre-write.* && -f "$HELD/src/Held.php" ]] \
+    && grep -qx "MIRROR src/Held.php" "$HOLD_OUT"; then
+    log_pass "--hold makes the mirror under TMPDIR, lays the file in it, and prints HOLD, MIRROR and END"
+else
+    log_fail "--hold placement" "mirror=$HELD out=$(tr '\n' '|' < "$HOLD_OUT")"
+fi
+HELD_MODE=$(python3 -c 'import os, sys; print("%o" % (os.stat(sys.argv[1]).st_mode & 0o777))' "$HELD" 2>/dev/null)
+[[ "$HELD_MODE" == 700 ]] && log_pass "the held mirror is readable by its owner only (700)" \
+    || log_fail "held mirror mode" "got $HELD_MODE"
+[[ "$(_hold_pid)" == "$HOLDER_JOB" ]] && log_pass "HOLD names the holder's own process id" \
+    || log_fail "HOLD pid" "printed $(_hold_pid), holder is $HOLDER_JOB"
+kill -TERM "$(_hold_pid)" 2>/dev/null
+wait "$HOLDER_JOB" 2>/dev/null; HOLD_RC=$?
+if [[ ! -e "$HELD" && "$HOLD_RC" == 0 ]] && [[ "$(tail -1 "$HOLD_OUT")" == DROPPED ]]; then
+    log_pass "SIGTERM drops the held mirror, prints DROPPED and exits 0"
+else
+    log_fail "--hold release" "exists=$([[ -e "$HELD" ]] && echo yes || echo no) rc=$HOLD_RC last=$(tail -1 "$HOLD_OUT")"
+fi
+[[ -z "$(ls -A "$HOLD_TMP")" ]] && log_pass "the drop leaves nothing else in TMPDIR" \
+    || log_fail "--hold leftovers" "$(ls -A "$HOLD_TMP" | tr '\n' ' ')"
+
+_hold_start "$WATCHED"
+_hold_wait_end
+HELD=$(_hold_mirror)
+kill "$WATCHED" 2>/dev/null; wait "$WATCHED" 2>/dev/null
+wait "$HOLDER_JOB" 2>/dev/null
+if [[ -n "$HELD" && ! -e "$HELD" ]]; then
+    log_pass "a holder whose watched process ends unsignalled drops the mirror and ends"
+else
+    log_fail "--hold abandoned" "mirror=$HELD still there: $([[ -e "$HELD" ]] && echo yes || echo no)"
+fi
+
+R=$(printf '{}' | TMPDIR="$HOLD_TMP" python3 "$ROOT_DIR/hooks/lib/write_mirror.py" --hold not-a-pid 2>/dev/null); HOLD_RC=$?
+if [[ "$HOLD_RC" == 2 && -z "$R" && -z "$(ls -A "$HOLD_TMP")" ]]; then
+    log_pass "--hold refuses a process id that is not one (exit 2, nothing made)"
+else
+    log_fail "--hold bad pid" "rc=$HOLD_RC out=$R left=$(ls -A "$HOLD_TMP" | tr '\n' ' ')"
+fi
+rm -rf "$HOLD_TMP" "$HOLD_OUT"
+
+# The holder asks whether the gate still runs, and never with a signal. On
+# Windows, CPython's os.kill(pid, 0) does not probe: any signal but the two
+# console events ends the target through TerminateProcess, and the pid the
+# hook passes is bash's own, which names some other Windows process. So
+# os.kill is a recorder here, and Windows is played by its os module: no
+# getpgid, os.name "nt", sys.platform "win32". There the holder cannot ask
+# without a signal, so it does not ask, and holds until the gate releases it.
+# On POSIX it asks through getpgid, which sends nothing.
+HOLD_PROBE=$(cd "$ROOT_DIR/hooks/lib" && python3 - <<'PYPROBE' 2>&1
+import os
+import subprocess
+import sys
+
+import write_mirror
+
+signalled = []
+real_kill, real_getpgid = os.kill, os.getpgid
+os.kill = lambda pid, sig: signalled.append((pid, sig))
+child = subprocess.Popen([sys.executable, "-c", "pass"])
+child.wait()
+posix = (write_mirror._alive(os.getpid()), write_mirror._alive(child.pid))
+real_name, real_platform = os.name, sys.platform
+del os.getpgid
+os.name, sys.platform = "nt", "win32"
+try:
+    windows = write_mirror._alive(424242)
+finally:
+    os.name, sys.platform, os.getpgid = real_name, real_platform, real_getpgid
+    os.kill = real_kill
+print(f"posix={posix} windows={windows} signalled={signalled}")
+PYPROBE
+)
+if [[ "$HOLD_PROBE" == "posix=(True, False) windows=True signalled=[]" ]]; then
+    log_pass "the holder tells a live gate from an ended one without a signal, and on Windows signals nothing and holds"
+else
+    log_fail "the holder never signals a process it did not start" "$HOLD_PROBE"
+fi
+
 # =============================================================================
 # Independent review of the first cut (Codex, read-only): seven ways a patch
 # could pass unjudged. Each one is a case here, so the fix has a witness.

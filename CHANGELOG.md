@@ -24,6 +24,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`advisory_said`, `session_state.py take-advisory-news`). With no session id
   or no python3, every line is sent, and `ci/craftsman-ci.sh` still reports
   every finding (`tests/core/test-advisory-once.sh`).
+- The pre-write gate starts python3 three times for one write, not five
+  (CR-472, #337). `hooks/pre-write-check.sh` started `write_mirror.py` three
+  times for one mirror: `--make` to create the directory, once to lay the
+  would-be file in it, `--drop` to remove it. `write_mirror.py --hold <pid>`
+  does the three in one process: it makes the private mirror under TMPDIR,
+  lays the file in it, answers on a pipe, and holds the mirror until the hook
+  sends SIGTERM at exit, then removes it and nothing else and says DROPPED,
+  which the hook waits for. The holder never signals a process it did not
+  start: it learns that a hook killed before its exit actions has ended
+  through `os.getpgid`, which sends nothing, and never through
+  `os.kill(pid, 0)`, which on Windows ends the target through
+  TerminateProcess. Where `getpgid` does not exist (Windows), it does not ask
+  and holds until the hook releases it. `--make` and `--drop` are gone, the
+  Hermes write gate's placement call does not change. The hold was verified
+  on macOS (Darwin 27.2, arm64, bash 3.2.57, Python 3.15.2 and 3.9.6) and on
+  Linux (Ubuntu 24.04 in the `craftsman-suite-ubuntu` container, aarch64, bash
+  5.2.21, Python 3.12.3). It was not run on Windows: there, only the absence
+  of a signal is tested, with the platform simulated
+  (`tests/core/test-host-payloads.sh`).
+  Measured with `bash tests/perf/test-hook-latency.sh --report` on one laptop,
+  same session: pre-write 527.7 ms to 450.2 ms fastest of 7, 2.88x to 2.52x
+  the calibration. The report now prints the `python3` starts and the
+  external commands of `pre-write-check.sh` and `post-write-check.sh` by name,
+  counted with a stand-in for every command on PATH
+  (`tests/perf/command-count.sh`), and the test fails when either hook starts
+  python3 more than 3 times on its smallest input, a guard it watches refuse
+  4 starts in the same run.
 
 ## [4.31.0] - 2026-12-12
 

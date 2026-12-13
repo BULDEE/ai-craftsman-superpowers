@@ -35,11 +35,15 @@ the patch, since the host applies it atomically).
            written, 1 refused because the path would land outside the mirror
            (an absolute path, a `..` component, a link out of it). What the
            pre-write gate lays a fixer's content down with (CR-419).
-  --make   create a private mirror directory and print its path.
-  --drop <mirror>
-           remove a mirror `--make` created, and nothing else: a path that
-           is a link, or whose name is not a mirror's, is left alone (exit 1).
-           The gate's shell half writes no file itself (CR-422).
+  --hold <pid>
+           create a private mirror under TMPDIR, lay the would-be file in
+           it, print `HOLD <own pid> <mirror>`, the lines above and `END`,
+           then hold the mirror until SIGTERM (the gate's verdict is in) or
+           until process <pid> ends, remove it and print DROPPED. One
+           interpreter start where the pre-write gate made three, to make,
+           fill and drop one mirror (CR-472). The removal takes the mirror
+           and nothing else: a link, or a name that is not a mirror's, is
+           left alone. The gate's shell half writes no file itself (CR-422).
 
 Every file this helper writes lands inside the mirror it was given, checked on
 the resolved paths before anything is written (`_inside`).
@@ -58,8 +62,10 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import signal
 import sys
 import tempfile
+import time
 
 # Every host tool this gate judges, and the kind of write it is: `write`
 # carries the whole file (`content`), `edit` carries `old_string`/`new_string`
@@ -518,21 +524,82 @@ def _listing(payload: dict) -> str:
 MIRROR_PREFIX = "craftsman-pre-write."
 
 
-def _make() -> int:
-    print(tempfile.mkdtemp(prefix=MIRROR_PREFIX))
-    return 0
+# How often a holder looks whether the process it outlives is still there,
+# for the one case no SIGTERM comes: a gate killed before its exit actions.
+HOLD_POLL_SECONDS = 0.1
 
 
-def _drop(mirror: str) -> int:
+class _Released(Exception):
+    """SIGTERM: the gate's verdict is in, the mirror can go."""
+
+
+def _release(_signum, _frame) -> None:
+    raise _Released
+
+
+def _drop(mirror: str) -> None:
     if os.path.islink(mirror) or not os.path.basename(mirror).startswith(MIRROR_PREFIX):
-        return 1
+        return
     shutil.rmtree(mirror, ignore_errors=True)
+
+
+def _alive(pid: int) -> bool:
+    """Whether the gate still runs, asked without a signal.
+
+    Never os.kill(pid, 0): on Windows it does not probe, it ends the target
+    through TerminateProcess, and the pid is bash's own, which names some other
+    Windows process. getpgid sends nothing. Where it does not exist (Windows)
+    the holder cannot ask, so it holds until the gate releases it.
+    """
+    probe = getattr(os, "getpgid", None)
+    if probe is None:
+        return True
+    try:
+        probe(pid)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        pass
+    return True
+
+
+def _place_and_hold(mirror: str, pid: int) -> None:
+    lines = _placement(_payload(), mirror)
+    print(f"HOLD {os.getpid()} {mirror}")
+    if lines:
+        print(lines)
+    print("END", flush=True)
+    while _alive(pid):
+        time.sleep(HOLD_POLL_SECONDS)
+
+
+def _say_dropped() -> None:
+    try:
+        print("DROPPED", flush=True)
+    except BrokenPipeError:
+        pass
+
+
+def _hold(pid_text: str) -> int:
+    if not pid_text.isdigit() or int(pid_text) < 2:
+        return 2
+    signal.signal(signal.SIGTERM, _release)
+    mirror = ""
+    try:
+        mirror = tempfile.mkdtemp(prefix=MIRROR_PREFIX)
+        _place_and_hold(mirror, int(pid_text))
+    except _Released:
+        pass
+    finally:
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        _drop(mirror)
+    _say_dropped()
     return 0
 
 
 # The commands that answer with their exit code alone, and how many arguments
 # each takes after its flag. A wrong count exits 2.
-_ACTIONS = {"--make": (_make, 0), "--drop": (_drop, 1), "--rewrite": (_rewrite, 2)}
+_ACTIONS = {"--hold": (_hold, 1), "--rewrite": (_rewrite, 2)}
 
 
 def _answer(args: list) -> str:
