@@ -760,6 +760,44 @@ else
 fi
 rm -rf "$HOLD_TMP" "$HOLD_OUT"
 
+# The holder asks whether the gate still runs, and never with a signal. On
+# Windows, CPython's os.kill(pid, 0) does not probe: any signal but the two
+# console events ends the target through TerminateProcess, and the pid the
+# hook passes is bash's own, which names some other Windows process. So
+# os.kill is a recorder here, and Windows is played by its os module: no
+# getpgid, os.name "nt", sys.platform "win32". There the holder cannot ask
+# without a signal, so it does not ask, and holds until the gate releases it.
+# On POSIX it asks through getpgid, which sends nothing.
+HOLD_PROBE=$(cd "$ROOT_DIR/hooks/lib" && python3 - <<'PYPROBE' 2>&1
+import os
+import subprocess
+import sys
+
+import write_mirror
+
+signalled = []
+real_kill, real_getpgid = os.kill, os.getpgid
+os.kill = lambda pid, sig: signalled.append((pid, sig))
+child = subprocess.Popen([sys.executable, "-c", "pass"])
+child.wait()
+posix = (write_mirror._alive(os.getpid()), write_mirror._alive(child.pid))
+real_name, real_platform = os.name, sys.platform
+del os.getpgid
+os.name, sys.platform = "nt", "win32"
+try:
+    windows = write_mirror._alive(424242)
+finally:
+    os.name, sys.platform, os.getpgid = real_name, real_platform, real_getpgid
+    os.kill = real_kill
+print(f"posix={posix} windows={windows} signalled={signalled}")
+PYPROBE
+)
+if [[ "$HOLD_PROBE" == "posix=(True, False) windows=True signalled=[]" ]]; then
+    log_pass "the holder tells a live gate from an ended one without a signal, and on Windows signals nothing and holds"
+else
+    log_fail "the holder never signals a process it did not start" "$HOLD_PROBE"
+fi
+
 # =============================================================================
 # Independent review of the first cut (Codex, read-only): seven ways a patch
 # could pass unjudged. Each one is a case here, so the fix has a witness.

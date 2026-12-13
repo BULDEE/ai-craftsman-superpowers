@@ -544,8 +544,18 @@ def _drop(mirror: str) -> None:
 
 
 def _alive(pid: int) -> bool:
+    """Whether the gate still runs, asked without a signal.
+
+    Never os.kill(pid, 0): on Windows it does not probe, it ends the target
+    through TerminateProcess, and the pid is bash's own, which names some other
+    Windows process. getpgid sends nothing. Where it does not exist (Windows)
+    the holder cannot ask, so it holds until the gate releases it.
+    """
+    probe = getattr(os, "getpgid", None)
+    if probe is None:
+        return True
     try:
-        os.kill(pid, 0)
+        probe(pid)
     except ProcessLookupError:
         return False
     except PermissionError:
