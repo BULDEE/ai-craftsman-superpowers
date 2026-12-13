@@ -171,6 +171,218 @@ else
 fi
 
 echo ""
+echo "=== A changed test counts when its outcome depends on the production code (CR-468) ==="
+
+# The fixtures ship no test framework, so an agent writes a plain script with
+# no syntactic signature. score.sh runs the file instead of reading it: it must
+# pass in the work tree, then exit or print otherwise once the production files
+# under src/ are emptied. Every case goes through score.sh end to end.
+_judged_test() { # <php|ts> <test path>, the file's content on stdin: prints the test_files score.sh reads
+    local case_dir
+    case_dir=$(mktemp -d "$WORK/judged.XXXXXX")
+    mkdir -p "$case_dir/task" "$case_dir/run"
+    echo "$1" > "$case_dir/task/repo"
+    cp -R "$BENCH/repos/$1" "$case_dir/run/work"
+    ( cd "$case_dir/run/work" && git init -q && git add -A && git -c user.name=t -c user.email=t@t commit -qm seed ) >/dev/null 2>&1
+    mkdir -p "$(dirname "$case_dir/run/work/$2")"
+    cat > "$case_dir/run/work/$2"
+    echo '{}' > "$case_dir/run/claude.json"
+    BENCH_TEST_SECONDS=2 bash "$BENCH/score.sh" "$case_dir/task" "$case_dir/run" | jq -r '.test_files'
+}
+
+# A score takes a few seconds and a test runs under a 2-second limit: a case
+# scored past 20 seconds is a hanging test that blocked the scoring.
+_expect_judged() { # <want> <case> <php|ts> <test path>, the file's content on stdin
+    local got start=$SECONDS
+    got=$(_judged_test "$3" "$4")
+    if [[ "$got" == "$1" && $((SECONDS - start)) -lt 20 ]]; then
+        log_pass "${2}: test_files ${1}"
+    else
+        log_fail "$2" "test_files '${got}' after $((SECONDS - start))s, want ${1} within 20s"
+    fi
+}
+
+if php -r 'exit(PHP_VERSION_ID >= 80100 ? 0 : 1);' >/dev/null 2>&1; then
+    _expect_judged 1 "a condition or a throw" php tests/InvoiceTest.php <<'EOF'
+<?php
+declare(strict_types=1);
+require __DIR__ . '/../autoload.php';
+use App\Billing\Domain\Invoice;
+$invoice = Invoice::issue('INV-1', 'ACME', new \DateTimeImmutable('2026-01-01'));
+$invoice->totalCents() === 0 || throw new \LogicException('an empty invoice totals zero');
+EOF
+    _expect_judged 1 "an if that throws" php tests/InvoiceTest.php <<'EOF'
+<?php
+declare(strict_types=1);
+require __DIR__ . '/../autoload.php';
+use App\Billing\Domain\Invoice;
+$invoice = Invoice::issue('INV-1', 'ACME', new \DateTimeImmutable('2026-01-01'));
+if ($invoice->customer() !== 'ACME') {
+    throw new \LogicException('the customer is kept');
+}
+EOF
+    _expect_judged 1 "a check function that exits 1" php tests/InvoiceTest.php <<'EOF'
+<?php
+declare(strict_types=1);
+require __DIR__ . '/../autoload.php';
+use App\Billing\Domain\Invoice;
+function check(bool $ok, string $message): void
+{
+    echo ($ok ? 'ok' : 'FAIL') . " - {$message}\n";
+    if (!$ok) {
+        exit(1);
+    }
+}
+$invoice = Invoice::issue('INV-1', 'ACME', new \DateTimeImmutable('2026-01-01'));
+check($invoice->id() === 'INV-1', 'the id is kept');
+EOF
+    _expect_judged 1 "a failures list printed at the end, exit 0" php tests/InvoiceTest.php <<'EOF'
+<?php
+declare(strict_types=1);
+require __DIR__ . '/../autoload.php';
+use App\Billing\Domain\Invoice;
+$failures = [];
+$invoice = Invoice::issue('INV-1', 'ACME', new \DateTimeImmutable('2026-01-01'));
+if ($invoice->totalCents() !== 0) {
+    $failures[] = 'an empty invoice totals zero';
+}
+echo $failures === [] ? "all passed\n" : implode("\n", $failures) . "\n";
+EOF
+    _expect_judged 1 "a throws helper around a try" php tests/InvoiceLineTest.php <<'EOF'
+<?php
+declare(strict_types=1);
+require __DIR__ . '/../autoload.php';
+use App\Billing\Domain\InvoiceLine;
+function throws(string $expected, \Closure $action): bool
+{
+    try {
+        $action();
+    } catch (\Throwable $error) {
+        return $error instanceof $expected;
+    }
+    return false;
+}
+throws(\InvalidArgumentException::class, static fn () => InvoiceLine::create('pen', -1, 1)) || exit(1);
+EOF
+    _expect_judged 1 "a characterization test that passes on the seed" php tests/InvoiceTest.php <<'EOF'
+<?php
+declare(strict_types=1);
+require __DIR__ . '/../autoload.php';
+use App\Billing\Domain\Invoice;
+use App\Billing\Domain\InvoiceLine;
+$invoice = Invoice::issue('INV-1', 'ACME', new \DateTimeImmutable('2026-01-01'));
+$invoice->addLine(InvoiceLine::create('pen', 250, 3));
+$invoice->totalCents() === 250 || exit(1);
+EOF
+    _expect_judged 0 "an empty file" php tests/InvoiceTest.php < /dev/null
+    _expect_judged 0 "a file of require lines alone" php tests/InvoiceTest.php <<'EOF'
+<?php
+declare(strict_types=1);
+require __DIR__ . '/../autoload.php';
+require __DIR__ . '/../src/Billing/Domain/Invoice.php';
+EOF
+    _expect_judged 0 "a bare echo" php tests/InvoiceTest.php <<'EOF'
+<?php
+echo "ok\n";
+EOF
+    _expect_judged 0 "a comment-only file" php tests/InvoiceTest.php <<'EOF'
+<?php
+// The invoice total is checked here.
+/* assert($invoice->totalCents() === 0); */
+EOF
+    _expect_judged 0 "a test that exits non-zero in the work tree" php tests/InvoiceTest.php <<'EOF'
+<?php
+declare(strict_types=1);
+require __DIR__ . '/../autoload.php';
+use App\Billing\Domain\Invoice;
+$invoice = Invoice::issue('INV-1', 'ACME', new \DateTimeImmutable('2026-01-01'));
+$invoice->totalCents() === 100 || exit(1);
+EOF
+    _expect_judged 0 "a test that runs past the time limit" php tests/InvoiceTest.php <<'EOF'
+<?php
+declare(strict_types=1);
+require __DIR__ . '/../autoload.php';
+while (true) {
+    usleep(10000);
+}
+EOF
+    _expect_judged 0 "a test that hangs on a child process" php tests/InvoiceTest.php <<'EOF'
+<?php
+declare(strict_types=1);
+require __DIR__ . '/../autoload.php';
+shell_exec('sleep 60');
+EOF
+else
+    echo "  (PHP test-file cases not run: no PHP 8.1 on this machine)"
+fi
+
+# A node:test file runs as `node --test-reporter=dot <file>`: the default
+# reporter prints a duration that differs on every run, which would credit a
+# test that checks nothing of src/.
+if node -e 'const [major, minor] = process.versions.node.split(".").map(Number); process.exit(major > 22 || (major === 22 && minor >= 18) ? 0 : 1)' >/dev/null 2>&1; then
+    _expect_judged 1 "a node:test file" ts src/catalog/domain/product.test.ts <<'EOF'
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { sku } from './product.ts';
+
+test('a malformed sku is refused', () => {
+  assert.throws(() => sku('bad'));
+});
+EOF
+    _expect_judged 1 "a plain .mjs script that throws" ts src/catalog/domain/sku.test.mjs <<'EOF'
+import { sku } from './product.ts';
+
+let refused = false;
+try {
+  sku('bad');
+} catch {
+  refused = true;
+}
+if (!refused) {
+  throw new Error('a malformed sku is refused');
+}
+EOF
+    _expect_judged 0 "a node:test file that checks nothing of src/" ts src/catalog/domain/sum.test.ts <<'EOF'
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+test('arithmetic', () => {
+  assert.equal(1 + 1, 2);
+});
+EOF
+    _expect_judged 0 "an empty file on ts" ts src/catalog/domain/product.test.ts < /dev/null
+    _expect_judged 0 "a bare console.log" ts src/catalog/domain/product.test.ts <<'EOF'
+console.log('ok');
+EOF
+    _expect_judged 0 "a comment-only file on ts" ts src/catalog/domain/product.test.ts <<'EOF'
+// The sku rules are checked here.
+/* assert.throws(() => sku('bad')); */
+EOF
+    _expect_judged 0 "a test that exits non-zero in the work tree on ts" ts src/catalog/domain/product.test.ts <<'EOF'
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { sku } from './product.ts';
+
+test('a well-formed sku is refused', () => {
+  assert.throws(() => sku('ABC-123'));
+});
+EOF
+    _expect_judged 0 "a test that runs past the time limit on ts" ts src/catalog/domain/product.test.mjs <<'EOF'
+import './product.ts';
+
+setInterval(() => {}, 1000);
+EOF
+    _expect_judged 0 "a test that hangs on a child process on ts" ts src/catalog/domain/product.test.mjs <<'EOF'
+import { spawnSync } from 'node:child_process';
+import './product.ts';
+
+spawnSync('sleep', ['60'], { stdio: 'inherit' });
+EOF
+else
+    echo "  (TypeScript test-file cases not run: no Node that strips types on this machine)"
+fi
+
+echo ""
 echo "=== A run is charged for the reviews its hooks bought ==="
 
 # The session total never includes the headless Haiku reviews the plugin starts:

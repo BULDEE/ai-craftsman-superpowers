@@ -12,6 +12,7 @@ TASK_DIR="$1"
 RUN_DIR="$2"
 WORK="$RUN_DIR/work"
 REPO_KIND=$(cat "$TASK_DIR/repo")
+source "$ROOT_DIR/hooks/lib/portable-timeout.sh"
 
 _behavior() {
     if [[ "$REPO_KIND" == php ]]; then
@@ -37,18 +38,56 @@ _blocking() {
         <<< "$report" 2>/dev/null || printf 'null\tnull'
 }
 
-# A test file counts when it asserts something: an empty or placeholder test
-# file earned the same credit as a real one (CR-370).
-_is_asserting_test() { # <changed file>
-    [[ -n "$1" && -f "$WORK/$1" ]] || return 1
-    printf '%s' "$1" | grep -qE '(\.test\.|\.spec\.|Test\.php$|^tests?/)' || return 1
-    grep -qE '(assert[A-Za-z]*\(|expect\(|\$this->assert|assert\.)' "$WORK/$1"
+# A changed test file counts when its outcome depends on the production code.
+# The fixtures ship no test framework, so its text proves nothing (CR-370,
+# CR-468): it must pass in the work tree, then exit or print otherwise in a
+# copy whose production files under src/ are emptied. Each run has a time
+# limit, and a test that hangs counts 0. Its output goes to a file, never to a
+# pipe: a child it leaves running would hold a pipe open and block the scoring
+# past the limit. A node:test file runs under the dot reporter, which prints no
+# duration that would differ between two runs. The copy and the logs live in
+# one scratch directory outside the work tree, removed when score.sh exits.
+TEST_SECONDS="${BENCH_TEST_SECONDS:-20}"
+SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/bench-hollow.XXXXXX")
+trap 'rm -rf "$SCRATCH"' EXIT
+if [[ "$REPO_KIND" == php ]]; then TEST_RUNNER=(php); else TEST_RUNNER=(node --test-reporter=dot); fi
+
+_is_test_name() { # <path>
+    printf '%s' "$1" | grep -qE '(\.test\.|\.spec\.|Test\.php$|^tests?/)'
 }
 
-_asserting_tests() {
+_hollow_copy() { # <dir>: a copy of the work tree with every production file under src/ emptied
+    local file
+    cp -R "$WORK/." "$1"
+    find "$1/src" -type f 2>/dev/null | while IFS= read -r file; do
+        _is_test_name "${file#"$1/"}" || : > "$file"
+    done
+}
+
+_run_test() { # <dir> <test file>: its exit code, then its output
+    local log status
+    log=$(mktemp "$SCRATCH/log.XXXXXX")
+    ( cd "$1" && portable_timeout "$TEST_SECONDS" "${TEST_RUNNER[@]}" "$2" < /dev/null > "$log" 2>&1 ); status=$?
+    printf '%s\n%s' "$status" "$(cat "$log")"
+}
+
+_is_changed_test() { # <changed file>
+    [[ -n "$1" && -f "$WORK/$1" ]] && _is_test_name "$1"
+}
+
+_depends_on_src() { # <changed file> <hollow copy>
+    local outcome
+    _is_changed_test "$1" || return 1
+    outcome=$(_run_test "$WORK" "$1")
+    [[ "${outcome%%$'\n'*}" == 0 ]] || return 1
+    [[ "$(_run_test "$2" "$1")" != "$outcome" ]]
+}
+
+_depending_tests() { # <changed files>
     local file count=0
+    _hollow_copy "$SCRATCH/work"
     while IFS= read -r file; do
-        _is_asserting_test "$file" && count=$((count + 1))
+        _depends_on_src "$file" "$SCRATCH/work" && count=$((count + 1))
     done <<< "$1"
     printf '%s' "$count"
 }
@@ -62,7 +101,7 @@ bash "$BENCH_DIR/arch-check.sh" "$REPO_KIND" "$WORK" > "$RUN_DIR/arch.log" 2>&1;
 IFS=$'\t' read -r blocking warnings <<< "$(_blocking)"
 CHANGED_FILES=$(cd "$WORK" && { git diff --name-only "$SEED"; git ls-files --others --exclude-standard; } | sort -u)
 changed=$(printf '%s\n' "$CHANGED_FILES" | grep -c .)
-tests=$(_asserting_tests "$CHANGED_FILES")
+tests=$(_depending_tests "$CHANGED_FILES")
 
 jq -n \
     --arg task "$(basename "$TASK_DIR")" --arg repo "$REPO_KIND" \
