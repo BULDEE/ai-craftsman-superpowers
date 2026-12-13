@@ -1056,4 +1056,120 @@ else
 fi
 rm -rf "$ONEDIR" "$LEGACYCOL"
 
+echo ""
+echo "=== Approved lines (CR-475) ==="
+
+# An approved instinct reached no session: SessionStart counted the candidates
+# and said nothing of what the user had approved. `approved-lines` prints one
+# line per live approved instinct, in its rule's words, for SessionStart to put
+# in the context. Live means approved and its learned skill still on disk, for
+# the current host: deleting the skill is how an instinct is retired.
+AL_DIR="$TEST_DIR/approved-lines"
+AL_HOME="$AL_DIR/home"
+AL_PROJECT="$AL_DIR/project"
+AL_DB="$AL_DIR/m.db"
+mkdir -p "$AL_HOME" "$AL_PROJECT/.claude/skills"
+python3 "$INSTINCTS" list "$AL_DB" none >/dev/null 2>&1
+cat > "$AL_DIR/registry.tsv" <<'TSV'
+TS001	Types	error	react	no any - use a precise type or unknown	no	no
+CORE9	Core	error	core	a core wording	no	no
+PY001	Naming	error	python	no one or two character names, use descriptive ones	no	no
+TSV
+AL_LONG=$(printf 'x%.0s' $(seq 1 120))
+printf 'LONG001\tLong\terror\ttest\tuse `eval` never %s%s\tno\tno\n' "$AL_LONG" "$AL_LONG" >> "$AL_DIR/registry.tsv"
+
+# approved_run <project hash>: the subcommand as SessionStart runs it, from the
+# project, under the test HOME, with the fixture registry. Exit code appended.
+approved_run() {
+    (cd "$AL_PROJECT" && HOME="$AL_HOME" CRAFTSMAN_SESSION_HOST=claude-code \
+        CRAFTSMAN_RULE_REGISTRY="$AL_DIR/registry.tsv" \
+        python3 "$INSTINCTS" approved-lines "$AL_DB" "$1" 2>&1; echo "rc=$?")
+}
+
+# approved_row <project hash> <rule> <reviewed_at> [status]
+approved_row() {
+    sqlite3 "$AL_DB" "INSERT INTO instincts (project_hash, rule, status, reviewed_at)
+                      VALUES ('$1', '$2', '${4:-approved}', '$3');"
+}
+
+# approved_skill <skills dir> <name>: a learned skill on disk.
+approved_skill() {
+    mkdir -p "$1/$2" && printf -- '---\nname: %s\n---\n' "$2" > "$1/$2/SKILL.md"
+}
+
+AL_OUT=$(approved_run al-empty)
+if [[ "$AL_OUT" == "rc=0" ]]; then
+    log_pass "approved-lines prints nothing when no approved instinct is live"
+else
+    log_fail "approved-lines with nothing live" "got: $AL_OUT"
+fi
+
+approved_row al-format TS001 '2026-12-10 09:30:00'
+approved_skill "$AL_PROJECT/.claude/skills" learned-ts001
+AL_OUT=$(approved_run al-format)
+if [[ "$AL_OUT" == "Learned, approved 2026-12-10: TS001, no any - use a precise type or unknown (react pack).
+rc=0" ]]; then
+    log_pass "a project instinct prints its code, its wording, its pack and its approval date"
+else
+    log_fail "project instinct line" "got: $AL_OUT"
+fi
+
+approved_row al-bare CORE9 '2026-12-09 09:30:00'
+approved_row al-bare ZZZ001 '2026-12-08 09:30:00'
+approved_skill "$AL_PROJECT/.claude/skills" learned-core9
+approved_skill "$AL_PROJECT/.claude/skills" learned-zzz001
+AL_OUT=$(approved_run al-bare)
+if [[ "$AL_OUT" == "Learned, approved 2026-12-09: CORE9, a core wording.
+Learned, approved 2026-12-08: ZZZ001.
+rc=0" ]]; then
+    log_pass "a core rule names no pack, and a rule the registry does not know prints its code alone"
+else
+    log_fail "core and unknown rule lines" "got: $AL_OUT"
+fi
+
+approved_row al-date TS001 'yesterday'
+AL_OUT=$(approved_run al-date)
+if [[ "$AL_OUT" == "Learned, approved: TS001, no any - use a precise type or unknown (react pack).
+rc=0" ]]; then
+    log_pass "an approval date that is not YYYY-MM-DD is left out"
+else
+    log_fail "malformed approval date" "got: $AL_OUT"
+fi
+
+approved_row al-long LONG001 '2026-12-07 09:30:00'
+approved_skill "$AL_PROJECT/.claude/skills" learned-long001
+AL_OUT=$(approved_run al-long)
+AL_LINE=$(printf '%s\n' "$AL_OUT" | grep '^Learned')
+AL_WORDING="${AL_LINE#*LONG001, }"
+AL_WORDING="${AL_WORDING% (test pack).}"
+if [[ "$AL_LINE" != *'`'* && "$AL_WORDING" == *... && "${#AL_WORDING}" -eq 203 ]]; then
+    log_pass "pack wording reaches the line without a backtick, cut at 200 characters"
+else
+    log_fail "wording filtered and capped" "length ${#AL_WORDING}: $AL_LINE"
+fi
+
+approved_row al-badid 'bad id;' '2026-12-11 09:30:00'
+approved_row al-badid TS001 '2026-12-10 09:30:00'
+AL_OUT=$(approved_run al-badid)
+if [[ "$AL_OUT" == "Learned, approved 2026-12-10: TS001, no any - use a precise type or unknown (react pack).
+rc=0" ]]; then
+    log_pass "a malformed rule id is skipped and the other lines still print"
+else
+    log_fail "malformed rule id" "got: $AL_OUT"
+fi
+
+# Global last: a promoted rule is listed in every project hash.
+approved_row al-both PY001 '2026-12-05 09:30:00'
+approved_row al-elsewhere PY001 '2026-12-06 09:30:00'
+approved_skill "$AL_PROJECT/.claude/skills" learned-py001
+approved_skill "$AL_HOME/.claude/skills" learned-global-py001
+AL_OUT=$(approved_run al-both)
+if [[ "$AL_OUT" == "Learned (global), approved 2026-12-06: PY001, no one or two character names, use descriptive ones (python pack).
+rc=0" ]]; then
+    log_pass "a rule both approved here and promoted prints once, global, dated by its latest approval"
+else
+    log_fail "project and global rule printed once" "got: $AL_OUT"
+fi
+rm -rf "$AL_DIR"
+
 test_summary

@@ -14,6 +14,8 @@ Subcommands:
   refresh-skills <db> <project_hash> [skills_dir]
                                             rewrite the approved skills still on disk under
                                             their readable names (never automatic)
+  approved-lines <db> <project_hash>        print one line per live approved instinct, in its
+                                            rule's words, for SessionStart (reads only)
 
 A skills_dir left out is the current host's, from hooks/host-capabilities.json.
 
@@ -34,7 +36,9 @@ import sys
 # Loaded by path as well as run as a script (the 3.9 floor job imports every
 # hook library by file): the sibling module is found from here, not from cwd.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from instinct_skills import approve, global_candidates, promote, refresh_skills, rule_label  # noqa: E402
+from instinct_skills import (  # noqa: E402
+    approve, approved_lines, global_candidates, promote, refresh_skills, rule_label,
+)
 
 MIN_OCCURRENCES = 3
 MIN_DISTINCT_FILES = 3
@@ -334,6 +338,12 @@ def _cmd_refresh_skills(conn: sqlite3.Connection, args: list[str]) -> None:
     refresh_skills(conn, args[0], args[1] if len(args) > 1 else None)
 
 
+def _cmd_approved_lines(conn: sqlite3.Connection, args: list[str]) -> None:
+    lines = approved_lines(conn, args[0])
+    if lines:
+        print("\n".join(lines))
+
+
 COMMANDS = {
     "candidates": (_cmd_candidates, 1),
     "pending-count": (_cmd_pending_count, 1),
@@ -345,6 +355,7 @@ COMMANDS = {
     "global-candidates": (_cmd_global_candidates, 0),
     "promote": (_cmd_promote, 1),
     "refresh-skills": (_cmd_refresh_skills, 1),
+    "approved-lines": (_cmd_approved_lines, 1),
 }
 
 

@@ -148,6 +148,14 @@ def default_skills_dir(scope: str) -> str:
     return chosen
 
 
+def _host_skill_dirs() -> tuple[Path | None, Path | None]:
+    """The current host's project and user skills directories, None for one
+    the matrix does not declare. Never exits: SessionStart reads it."""
+    skills_dir, user_dir = _host_dirs().get(runtime_paths.host(), (None, None))
+    return (Path.cwd() / skills_dir if skills_dir else None,
+            Path(user_dir).expanduser() if user_dir else None)
+
+
 def _resolve_skills_dir(skills_dir: str | None, scope: str = "project") -> Path:
     target = Path(skills_dir or default_skills_dir(scope)).expanduser().resolve()
     # Exactly the declared directories, not "anything named .claude/skills": a
@@ -395,6 +403,82 @@ def promote(conn: sqlite3.Connection, rule: str, skills_dir: str | None = None) 
     (skill_dir / "SKILL.md").write_text(_render_global(match[0]))
     print(f"promoted: {skill_dir / 'SKILL.md'}")
     _retire_code_only(root, rule, "global")
+
+
+# The approved instincts SessionStart puts in the context (CR-475), one line
+# each, in their rule's words. Live means approved and its skill still on disk
+# for the current host, as refresh_skills judges it: deleting the skill retires
+# the instinct. Promotion is recorded by its skill file alone, so a global
+# instinct is a rule approved somewhere whose learned-global skill exists.
+# A row with a malformed rule is skipped here, never fatal: this runs at the
+# start of every session, so nothing in it may exit.
+APPROVED_LINES_MAX = 5
+
+_PROJECT_APPROVALS = ("SELECT rule, COALESCE(reviewed_at, '') FROM instincts"
+                      " WHERE project_hash = ? AND status = 'approved'")
+_LATEST_APPROVALS = ("SELECT rule, MAX(COALESCE(reviewed_at, '')) FROM instincts"
+                     " WHERE status = 'approved' GROUP BY rule")
+_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def _valid_rule(rule: object) -> bool:
+    return bool(_RULE_RE.match(str(rule or "")))
+
+
+def _is_global(user_dir: Path | None, rule: str) -> bool:
+    names = (skill_name(rule, "global"), _code_only_name(rule, "global"))
+    return user_dir is not None and any(os.path.lexists(user_dir / name) for name in names)
+
+
+def _in_project(project_dir: Path | None, rule: str) -> bool:
+    return project_dir is not None and _on_disk(project_dir, rule)
+
+
+def _project_instincts(conn: sqlite3.Connection, project_hash: str, project_dir: Path | None) -> dict:
+    rows = conn.execute(_PROJECT_APPROVALS, (project_hash,)).fetchall()
+    return {rule: (reviewed[:10], "project") for rule, reviewed in rows
+            if _valid_rule(rule) and _in_project(project_dir, rule)}
+
+
+def _global_instincts(conn: sqlite3.Connection, user_dir: Path | None) -> dict:
+    rows = conn.execute(_LATEST_APPROVALS).fetchall()
+    return {rule: (latest[:10], "global") for rule, latest in rows
+            if _valid_rule(rule) and _is_global(user_dir, rule)}
+
+
+def _live_instincts(conn: sqlite3.Connection, project_hash: str) -> dict:
+    """rule -> (approval date, scope), the global form winning."""
+    project_dir, user_dir = _host_skill_dirs()
+    live = _project_instincts(conn, project_hash, project_dir)
+    live.update(_global_instincts(conn, user_dir))
+    return live
+
+
+def _pack_suffix(owner: str) -> str:
+    return f" ({owner} pack)" if owner and owner != "core" else ""
+
+
+def _instinct_line(rule: str, date: str, scope: str) -> str:
+    info = _rule_info(rule)
+    date = _untrusted(date, 10)
+    wording = _untrusted(info["rule_text"], _UNTRUSTED_MAX)
+    head = "Learned (global)" if scope == "global" else "Learned"
+    approved = f"approved {date}" if _DATE_RE.match(date) else "approved"
+    text = f", {wording}" if wording else ""
+    return f"{head}, {approved}: {rule}{text}{_pack_suffix(_untrusted(info['rule_owner'], 40))}."
+
+
+def approved_lines(conn: sqlite3.Connection, project_hash: str) -> list[str]:
+    """At most APPROVED_LINES_MAX lines, newest approval first, then the count
+    left out."""
+    live = sorted(_live_instincts(conn, project_hash).items())
+    live.sort(key=lambda item: item[1][0], reverse=True)
+    lines = [_instinct_line(rule, date, scope) for rule, (date, scope) in live[:APPROVED_LINES_MAX]]
+    left_out = len(live) - APPROVED_LINES_MAX
+    if left_out > 0:
+        lines.append(f"Learned: {left_out} more approved instinct(s) not listed"
+                     " - the user can run /craftsman:metrics to see them.")
+    return lines
 
 
 def _render_global(candidate: tuple) -> str:
