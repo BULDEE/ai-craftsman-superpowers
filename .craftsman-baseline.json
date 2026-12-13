@@ -12,6 +12,7 @@
 {"complexity":6,"ignores":0,"instrument":3,"max_fn_lines":20,"path":"adapters/hermes/report_check.py","reason":"Strix review of #109: every gated call of a compound command is judged, a commit next to a push is refused, a missing ref is named, and an unreadable language registry fails closed"},
 {"complexity":7,"ignores":0,"instrument":3,"max_fn_lines":22,"path":"adapters/hermes/terminal_gate.py","reason":"Strix review of #109: every gated call of a compound command is judged, a commit next to a push is refused, a missing ref is named, and an unreadable language registry fails closed"},
 {"complexity":1,"ignores":0,"instrument":3,"max_fn_lines":6,"path":"benchmarks/outcome/arch-check.sh","reason":"CR-348 outcome benchmark, new files"},
+{"complexity":2,"ignores":0,"instrument":3,"max_fn_lines":9,"path":"benchmarks/outcome/position.sh"},
 {"complexity":2,"ignores":0,"instrument":3,"max_fn_lines":13,"path":"benchmarks/outcome/repos/php/autoload.php"},
 {"complexity":1,"ignores":0,"instrument":3,"max_fn_lines":9,"path":"benchmarks/outcome/repos/php/src/Billing/Application/IssueInvoice.php"},
 {"complexity":1,"ignores":0,"instrument":3,"max_fn_lines":8,"path":"benchmarks/outcome/repos/php/src/Billing/Domain/Invoice.php"},
