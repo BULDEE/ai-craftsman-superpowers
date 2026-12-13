@@ -1,0 +1,3 @@
+named=src/catalog/domain/shipping.ts
+unit=shippingQuote
+consumer=src/catalog/presentation/delivery-invoice.ts

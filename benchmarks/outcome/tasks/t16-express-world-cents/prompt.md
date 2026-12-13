@@ -1,0 +1,1 @@
+`shippingQuote()` in `src/catalog/domain/shipping.ts` returns `cost` in euros for express parcels to the `world` zone, and in cents on every other path. Make that path return cents too: an express `world` quote of 51.90 EUR must return `cost: 5190`. Nothing else in the quote changes.
