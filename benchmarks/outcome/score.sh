@@ -101,11 +101,10 @@ _passes_on_seed() { # <changed file>
     [[ "${outcome%%$'\n'*}" == 0 ]]
 }
 
-_depending_tests() { # <changed files>: the tests that depend on src/, then those that also pass on the seed
+_depending_tests() { # <changed files> <hollow copy>: the tests that depend on src/, then those that also pass on the seed
     local file count=0 characterization=0
-    _hollow_copy "$SCRATCH/work"
     while IFS= read -r file; do
-        _depends_on_src "$file" "$SCRATCH/work" || continue
+        _depends_on_src "$file" "$2" || continue
         count=$((count + 1))
         _passes_on_seed "$file" && characterization=$((characterization + 1))
     done <<< "$1"
@@ -121,7 +120,8 @@ bash "$BENCH_DIR/arch-check.sh" "$REPO_KIND" "$WORK" > "$RUN_DIR/arch.log" 2>&1;
 IFS=$'\t' read -r blocking warnings <<< "$(_blocking)"
 CHANGED_FILES=$(cd "$WORK" && { git diff --name-only "$SEED"; git ls-files --others --exclude-standard; } | sort -u)
 changed=$(printf '%s\n' "$CHANGED_FILES" | grep -c .)
-IFS=$'\t' read -r tests characterization <<< "$(_depending_tests "$CHANGED_FILES")"
+_hollow_copy "$SCRATCH/work"
+IFS=$'\t' read -r tests characterization <<< "$(_depending_tests "$CHANGED_FILES" "$SCRATCH/work")"
 
 jq -n \
     --arg task "$(basename "$TASK_DIR")" --arg repo "$REPO_KIND" \

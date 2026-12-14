@@ -18,9 +18,9 @@ for arm_dir in "$OUT"/*/; do
         def characterization:
             map(select(has("characterization"))) as $held
             | ($held | map(select(.characterization > 0)) | length) as $count
-            | if ($held | length) == length then "\($count)"
-              elif ($held | length) == 0 then "not measured"
-              else "\($count) (\(length - ($held | length)) not measured)" end;
+            | (length - ($held | length)) as $missing
+            | first((select($missing == length) | "not measured"), (select($missing == 0) | "\($count)"),
+                "\($count) (\($missing) not measured)");
         if length == 0 then empty else
         "| \($arm) | \(length) | \(map(select(.behavior)) | length) | \(map(select(.arch)) | length) | \(map(select(.behavior and .arch)) | length) | \(map(.blocking // 0) | add) | \(map(select((.blocking // 0) > 0)) | length) | \(map(.warnings // 0) | add) | \(map(select(.blocking == null)) | length) | \(map(select((.test_files // 0) > 0)) | length) | \(characterization) | \(map(.cost) | add | . * 100 | round / 100) | \(map(.turns) | add) |"
         end'
