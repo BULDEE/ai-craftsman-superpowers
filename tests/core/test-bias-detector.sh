@@ -214,6 +214,62 @@ else
 fi
 
 # =============================================================================
+# French acceleration and the product name (CR-477). "Claude Code directement"
+# compares the plugin with the bare host and asks for no shortcut, yet the
+# alternative `[Cc]ode direct` matched inside it. Each phrase below is checked
+# for its lexeme, not only its slug: "on code direct, pas le temps" also hits
+# through "pas le temps", which would prove nothing about "code direct".
+# =============================================================================
+echo ""
+echo "--- French acceleration: the product name (CR-477) ---"
+
+PRODUCT_NAME_PROMPTS=(
+    "Claude Code directement"
+    "Claude Code direct"
+    "que le plugin sait mieux que Claude Code directement agir dans du legacy code"
+)
+
+# Red control: the alternative this CR replaced fires on the product name, so
+# the silent assertions below can fail.
+OLD_FR_DIR=$(mktemp -d "${TMPDIR:-/tmp}/bias-fr-old.XXXXXX")
+cat > "$OLD_FR_DIR/fr.conf" <<'EOF'
+BIAS_REGISTERED_LANGS+=("fr")
+BIAS_FR_MODE="signal"
+BIAS_FR_ACCELERATION="[Cc]ode direct"
+EOF
+result=$(echo '{"prompt":"Claude Code directement"}' \
+    | CRAFTSMAN_BIAS_PATTERNS_DIR="$OLD_FR_DIR" bash "$ROOT_DIR/hooks/bias-detector.sh" 2>/dev/null)
+rm -rf "$OLD_FR_DIR"
+if echo "$result" | grep -q 'Bias signal (acceleration): lexeme "Code direct"'; then
+    log_pass "red control: the former [Cc]ode direct fires on 'Claude Code directement'"
+else
+    log_fail "red control: the former pattern should fire on the product name" "output=$result"
+fi
+
+for prompt in "${PRODUCT_NAME_PROMPTS[@]}"; do
+    assert_silent_case "$prompt" "fr product name"
+done
+
+assert_code_direct_signal() {
+    local prompt="$1" lexeme="$2" result exit_code output
+    result=$(run_bias "$prompt")
+    exit_code="${result%%|*}"
+    output="${result#*|}"
+    if [[ "$exit_code" == "0" ]] \
+        && echo "$output" | grep -q "Bias signal (acceleration): lexeme \"${lexeme}\""; then
+        log_pass "fr acceleration on '${lexeme}': '$prompt'"
+    else
+        log_fail "fr acceleration on '${lexeme}': '$prompt'" "exit=$exit_code output=$output"
+    fi
+}
+
+assert_code_direct_signal "code direct" "code direct"
+assert_code_direct_signal "on code direct, pas le temps" "code direct"
+assert_code_direct_signal "code direct sans tests" "code direct"
+assert_code_direct_signal "le code direct" "code direct"
+assert_code_direct_signal "Code direct sans tests" "Code direct"
+
+# =============================================================================
 # Profile filter (CR-447): `profile: biases` in the global file selects the
 # categories. Each silent case has its listed twin, so the filter is seen
 # both ways.
