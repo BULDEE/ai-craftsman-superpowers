@@ -253,13 +253,19 @@ def _load_candidate(conn: sqlite3.Connection, instinct_id: int) -> tuple:
     return row
 
 
+# The fixes a skill and the review pane show, on project paths only (CR-479):
+# the displayed glob folded out of a worktree, and a row whose counted path is
+# no evidence left out, as the counts leave it out.
+_EVIDENCE_CONTEXTS = (
+    "SELECT DISTINCT COALESCE(context, ''), evidence_path(file_pattern) FROM corrections"
+    " WHERE project_hash = ? AND rule = ? AND action = 'fixed'"
+    " AND evidence_path({files}) IS NOT NULL AND evidence_path(file_pattern) IS NOT NULL"
+    " ORDER BY timestamp DESC LIMIT 3"
+)
+
+
 def _evidence_contexts(conn: sqlite3.Connection, project_hash: str, rule: str) -> list[tuple]:
-    return conn.execute(
-        "SELECT DISTINCT COALESCE(context, ''), file_pattern FROM corrections"
-        " WHERE project_hash = ? AND rule = ? AND action = 'fixed'"
-        " ORDER BY timestamp DESC LIMIT 3",
-        (project_hash, rule),
-    ).fetchall()
+    return conn.execute(_EVIDENCE_CONTEXTS.format(files=counted_path(conn)), (project_hash, rule)).fetchall()
 
 
 def approve(conn: sqlite3.Connection, instinct_id: int, skills_dir: str | None = None) -> None:
@@ -528,6 +534,53 @@ def informative_context(context: str) -> str:
     """The recorded context, or "" when it says nothing about the fix."""
     text = str(context or "")
     return "" if " ".join(text.split()) in _UNINFORMATIVE_CONTEXTS else text
+
+
+# What a recorded path is worth as evidence (CR-479): the project path it
+# stands for, or None. metrics-db.sh writes `<outside-project>` for a file
+# outside the project, and an absolute value can only be a row written before
+# its containment check, so neither names a file of the project: that one rule
+# covers /tmp, /private/tmp and $TMPDIR without a list of temporary roots. A
+# factory worktree sits inside the main checkout, which metrics-db.sh matches
+# first, so its files carry the `.craftsman-factory/worktrees/<job>/` prefix
+# and counted as other files than the main checkout's: the prefix is folded.
+# A path with no rule here is returned as it is. Registered as an SQLite
+# function by instincts._connect, so every count filters through one policy.
+_OUTSIDE_PROJECT = "<outside-project>"
+_WORKTREES = ".craftsman-factory/worktrees/"
+
+
+def evidence_path(path: str | None) -> str | None:
+    if not (path or "").strip() or path == _OUTSIDE_PROJECT or path.startswith("/"):
+        return None
+    if not path.startswith(_WORKTREES):
+        return path
+    job, _sep, remainder = path[len(_WORKTREES):].partition("/")
+    if not job:
+        return path
+    return remainder or None
+
+
+# What "across files" counts. `file_path` is the exact file, `file_pattern` a
+# directory glob (src/Domain/**/*.php) the trends group by. ADR-0020 says
+# files, and counting the glob made MIN_DISTINCT_FILES a count of DIRECTORIES:
+# a rule fixed in twenty files of one directory counted as one and could never
+# become a candidate. Measured on a real database, 23 PHP001 fixes under one
+# glob, zero candidates. A database written before the exact file was recorded
+# has no `file_path` column at all, and a crash here would read as "no
+# candidate" through session-start.sh, so the column is detected rather than
+# assumed. Rows with a NULL value fall back to the glob they have always
+# counted. A fixed expression, never data: it is formatted into the queries.
+_FILES_COUNTED = "COALESCE(NULLIF(file_path, ''), file_pattern)"
+_FILES_COUNTED_LEGACY = "file_pattern"
+
+
+def counted_path(conn: sqlite3.Connection) -> str:
+    try:
+        columns = [row[1] for row in conn.execute("PRAGMA table_info(corrections)")]
+    except sqlite3.Error:
+        columns = []
+    return _FILES_COUNTED if "file_path" in columns else _FILES_COUNTED_LEGACY
 
 
 # The `## Pattern` body of every learned skill, project or global: the rule's

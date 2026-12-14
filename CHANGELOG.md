@@ -8,6 +8,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- An instinct counts the files of your project, and only them (CR-479, #347).
+  A fix made in a factory worktree was filed under the main checkout with its
+  `.craftsman-factory/worktrees/<job>/` prefix, so one file fixed in the main
+  checkout and in two worktrees counted as three files: `NEST001` read 5 files
+  where the project has 3. A fix outside the project (`<outside-project>`, or
+  a legacy row with an absolute path such as `/private/tmp/...`) counted as
+  one more correction and one more file, and raised the confidence. The counts
+  `/craftsman:metrics` shows now fold a worktree copy onto its project file
+  and leave outside and absolute paths out of every number: corrections,
+  files, rejections, the confidence and the review pane's ignored and scoped
+  breakdown. The evidence a learned skill and the review pane list shows
+  project paths only, with no worktree prefix. A candidate whose evidence was
+  all outside the project is withdrawn on the next refresh. An approved
+  instinct keeps its status and its approval date: run
+  `instincts.py refresh-skills` to recount it and rewrite its skill on project
+  evidence, which nothing else does. A rejected instinct keeps its stored
+  counts, so it comes back only on new project evidence. Nothing recorded
+  changes and no database is migrated (`evidence_path` in
+  `hooks/lib/instinct_skills.py`, `tests/core/test-instincts.sh`,
+  `tests/core/test-instincts-review.sh`).
 - An instinct you approve now reaches the model (CR-475, #343). Approving one
   in `/craftsman:metrics` wrote a learned skill and changed nothing a session
   saw: the skill loads only when the model picks it from the skill listing,

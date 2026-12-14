@@ -1172,4 +1172,270 @@ else
 fi
 rm -rf "$AL_DIR"
 
+echo ""
+echo "=== Evidence is a project path (CR-479) ==="
+
+# metrics-db.sh files a fix made in a factory worktree under the main checkout,
+# so .craftsman-factory/worktrees/<job>/hooks/lib/a.py counted as one more file
+# than hooks/lib/a.py, and a fix outside the project (<outside-project>, or an
+# absolute path a legacy row holds) counted as evidence too. NEST001 read 5
+# files where the project has 3. A path is evidence only once it names a file
+# of the project: worktree copies fold onto it, the rest leaves every count.
+EV_LIB="$ROOT_DIR/hooks/lib"
+EV_WT1=".craftsman-factory/worktrees/083-x"
+EV_WT2=".craftsman-factory/worktrees/084-y"
+
+# evidence_of <value>: evidence_path(<value>) as Python's repr, <None> for None.
+evidence_of() {
+    python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); from instinct_skills import evidence_path
+print(repr(evidence_path(None if sys.argv[2] == "<None>" else sys.argv[2])))' "$EV_LIB" "$1" 2>&1
+}
+
+for EV_INPUT in "<None>" "" "  " "<outside-project>" "/private/tmp/x/a.py" "/tmp/a.py" \
+    "/var/folders/ab/cd/T/a.py" "$EV_WT1/" "$EV_WT1"; do
+    EV_OUT=$(evidence_of "$EV_INPUT")
+    if [[ "$EV_OUT" == "None" ]]; then
+        log_pass "evidence_path('$EV_INPUT') is no evidence"
+    else
+        log_fail "evidence_path('$EV_INPUT') is no evidence" "got: $EV_OUT"
+    fi
+done
+
+# assert_evidence_path <value> <expected path>
+assert_evidence_path() {
+    local actual
+    actual=$(evidence_of "$1")
+    if [[ "$actual" == "'$2'" ]]; then
+        log_pass "evidence_path('$1') is '$2'"
+    else
+        log_fail "evidence_path('$1') is '$2'" "got: $actual"
+    fi
+}
+assert_evidence_path "$EV_WT1/hooks/lib/a.py" "hooks/lib/a.py"
+assert_evidence_path "$EV_WT1/hooks/lib/**/*.py" "hooks/lib/**/*.py"
+assert_evidence_path "hooks/lib/a.py" "hooks/lib/a.py"
+
+# ev_dir: a fixture directory with a skills directory, an empty registry and a
+# corrections table that records the exact file.
+ev_dir() {
+    local dir
+    dir=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-instinct-evidence.XXXXXX")
+    mkdir -p "$dir/.claude/skills"
+    : > "$dir/registry.tsv"
+    sqlite3 "$dir/m.db" "CREATE TABLE corrections(id INTEGER PRIMARY KEY, timestamp TEXT DEFAULT (datetime('now')),
+      project_hash TEXT, rule TEXT, file_pattern TEXT, file_path TEXT, action TEXT, context TEXT);"
+    printf '%s' "$dir"
+}
+
+# ev_insert <dir> <values>: rows of (timestamp, project, rule, file_pattern,
+# file_path, action, context). The rows that must not be evidence are the most
+# recent, so a listing that keeps them shows them first.
+ev_insert() {
+    python3 "$INSTINCTS" list "$1/m.db" none >/dev/null 2>&1
+    sqlite3 "$1/m.db" "INSERT INTO corrections (timestamp, project_hash, rule, file_pattern, file_path, action, context)
+      VALUES $2;"
+}
+
+# ev_evidence <skill file>: its `## Evidence` section.
+ev_evidence() {
+    awk '/^## Evidence/{f=1;next} /^## Provenance/{f=0} f' "$1"
+}
+
+# ev_row <dir> <project> <rule>: the stored instinct row.
+ev_row() {
+    sqlite3 "$1/m.db" "SELECT occurrences, distinct_files, ignored, confidence, status, COALESCE(reviewed_at, ''),
+      COALESCE(pattern_summary, '') FROM instincts WHERE project_hash = '$2' AND rule = '$3';"
+}
+
+# ev_expect <name> <expected> <actual>
+ev_expect() {
+    if [[ "$3" == "$2" ]]; then
+        log_pass "$1"
+    else
+        log_fail "$1" "expected [$2], got [$3]"
+    fi
+}
+
+# One file fixed in the main checkout and in two worktrees is one file.
+EV=$(ev_dir)
+ev_insert "$EV" "
+  ('2026-12-01 10:00:00','p1','NEST001','hooks/lib/a.py','hooks/lib/a.py','fixed','nested'),
+  ('2026-12-03 10:00:00','p1','NEST001','$EV_WT1/hooks/lib/a.py','$EV_WT1/hooks/lib/a.py','fixed','nested'),
+  ('2026-12-03 10:00:00','p1','NEST001','$EV_WT2/hooks/lib/a.py','$EV_WT2/hooks/lib/a.py','fixed','nested'),
+  ('2026-12-01 10:00:00','p1','NEST001','tests/packs/b.py','tests/packs/b.py','fixed','nested'),
+  ('2026-12-01 10:00:00','p1','NEST001','tests/perf/c.py','tests/perf/c.py','fixed','nested'),
+  ('2026-12-01 10:00:00','p1c','NEST001','hooks/lib/a.py','hooks/lib/a.py','fixed','nested'),
+  ('2026-12-03 10:00:00','p1c','NEST001','$EV_WT1/hooks/lib/a.py','$EV_WT1/hooks/lib/a.py','fixed','nested'),
+  ('2026-12-03 10:00:00','p1c','NEST001','hooks/lib/z.py','hooks/lib/z.py','fixed','nested'),
+  ('2026-12-01 10:00:00','p1c','NEST001','tests/packs/b.py','tests/packs/b.py','fixed','nested'),
+  ('2026-12-01 10:00:00','p1c','NEST001','tests/perf/c.py','tests/perf/c.py','fixed','nested')"
+EV_OUT=$(wording_run "$EV" candidates "$EV/m.db" p1)
+assert_contains "a file fixed in the main checkout and in two worktrees counts once (files=3, not 5)" \
+    "$EV_OUT" "NEST001 \\[candidate\\].* files=3 "
+EV_OUT=$(wording_run "$EV" candidates "$EV/m.db" p1c)
+assert_contains "control: a second project file in place of one worktree copy counts (files=4)" \
+    "$EV_OUT" "NEST001 \\[candidate\\].* files=4 "
+
+wording_run "$EV" approve "$EV/m.db" "$(wording_id "$EV" NEST001 p1)" "$EV/.claude/skills" >/dev/null
+EV_SECTION=$(ev_evidence "$EV/.claude/skills/learned-nest001/SKILL.md" 2>&1)
+assert_contains "the approved skill lists the folded project path" "$EV_SECTION" '^- `hooks/lib/a.py`'
+assert_not_contains "the approved skill lists no worktree prefix" "$EV_SECTION" ".craftsman-factory/worktrees/"
+rm -rf "$EV"
+
+# Folded copies are under the bar alone: one distinct file.
+EV=$(ev_dir)
+ev_insert "$EV" "
+  ('2026-12-01 10:00:00','p1','NEST001','hooks/lib/a.py','hooks/lib/a.py','fixed','nested'),
+  ('2026-12-03 10:00:00','p1','NEST001','$EV_WT1/hooks/lib/a.py','$EV_WT1/hooks/lib/a.py','fixed','nested'),
+  ('2026-12-03 10:00:00','p1','NEST001','$EV_WT2/hooks/lib/a.py','$EV_WT2/hooks/lib/a.py','fixed','nested'),
+  ('2026-12-01 10:00:00','p2','NEST001','hooks/lib/a.py','hooks/lib/a.py','fixed','nested'),
+  ('2026-12-03 10:00:00','p2','NEST001','hooks/lib/b.py','hooks/lib/b.py','fixed','nested'),
+  ('2026-12-03 10:00:00','p2','NEST001','hooks/lib/c.py','hooks/lib/c.py','fixed','nested')"
+EV_OUT=$(wording_run "$EV" candidates "$EV/m.db" p1)
+assert_not_contains "one file fixed in the main checkout and two worktrees is not a candidate" "$EV_OUT" "NEST001"
+EV_OUT=$(wording_run "$EV" candidates "$EV/m.db" p2)
+assert_contains "control: three project files in place of the worktree copies are a candidate" \
+    "$EV_OUT" "NEST001 \\[candidate\\]"
+rm -rf "$EV"
+
+# Outside and temporary fixes are no evidence, in the counts or in the skill.
+EV=$(ev_dir)
+ev_insert "$EV" "
+  ('2026-12-03 10:00:00','p1','PY001','<outside-project>','','fixed','outside'),
+  ('2026-12-03 10:00:00','p1','PY001','<outside-project>','','fixed','outside'),
+  ('2026-12-03 10:00:00','p1','PY001','<outside-project>','','fixed','outside'),
+  ('2026-12-03 10:00:00','p1','PY001','/private/tmp/x/**/*.py','/private/tmp/x/a.py','fixed','temporary'),
+  ('2026-12-03 10:00:00','p1','PY001','/private/tmp/y/**/*.py','/private/tmp/y/b.py','fixed','temporary'),
+  ('2026-12-01 10:00:00','p1','PY001','src/a/**/*.py','src/a/a.py','fixed','renamed'),
+  ('2026-12-01 10:00:00','p1','PY001','src/b/**/*.py','src/b/b.py','fixed','renamed'),
+  ('2026-12-01 10:00:00','p1','PY001','src/c/**/*.py','src/c/c.py','fixed','renamed')"
+EV_OUT=$(wording_run "$EV" candidates "$EV/m.db" p1)
+assert_contains "outside and temporary fixes leave the counts (corrections=3, files=3)" \
+    "$EV_OUT" "PY001 \\[candidate\\].* corrections=3 ignored=0 files=3 "
+wording_run "$EV" approve "$EV/m.db" "$(wording_id "$EV" PY001 p1)" "$EV/.claude/skills" >/dev/null
+EV_SECTION=$(ev_evidence "$EV/.claude/skills/learned-py001/SKILL.md" 2>&1)
+assert_contains "the approved skill lists the project fixes" "$EV_SECTION" '^- `src/a/\*\*/\*.py`'
+for EV_NEEDLE in "<outside-project>" "/private/tmp" ".craftsman-factory/worktrees/"; do
+    assert_not_contains "the approved skill lists no $EV_NEEDLE evidence" "$EV_SECTION" "$EV_NEEDLE"
+done
+rm -rf "$EV"
+
+# A rule fixed only outside the project is no candidate, and one listed before
+# the change is withdrawn.
+EV=$(ev_dir)
+for EV_PROJECT in p7 p7b; do
+    ev_insert "$EV" "
+      ('2026-12-03 10:00:00','$EV_PROJECT','OUT001','<outside-project>','','fixed','outside'),
+      ('2026-12-03 10:00:00','$EV_PROJECT','OUT001','/private/tmp/x/**/*.py','/private/tmp/x/a.py','fixed','temporary'),
+      ('2026-12-03 10:00:00','$EV_PROJECT','OUT001','/private/tmp/y/**/*.py','/private/tmp/y/b.py','fixed','temporary')"
+done
+EV_OUT=$(wording_run "$EV" candidates "$EV/m.db" p7)
+assert_not_contains "a rule fixed only outside the project is not a candidate" "$EV_OUT" "OUT001"
+sqlite3 "$EV/m.db" "INSERT INTO instincts (project_hash, rule, occurrences, distinct_files, confidence, status)
+                    VALUES ('p7b', 'OUT001', 3, 3, 0.44, 'candidate');"
+wording_run "$EV" candidates "$EV/m.db" p7b >/dev/null
+ev_expect "a candidate whose only evidence was outside is withdrawn on the next refresh" "0" \
+    "$(sqlite3 "$EV/m.db" "SELECT COUNT(*) FROM instincts WHERE rule = 'OUT001' AND project_hash = 'p7b';")"
+rm -rf "$EV"
+
+# A rejection recorded outside the project is no rejection of the rule here.
+EV=$(ev_dir)
+for EV_PROJECT in p8 p8b; do
+    ev_insert "$EV" "
+      ('2026-12-01 10:00:00','$EV_PROJECT','SH001','src/a/**/*.sh','src/a/a.sh','fixed','quoted'),
+      ('2026-12-01 10:00:00','$EV_PROJECT','SH001','src/b/**/*.sh','src/b/b.sh','fixed','quoted'),
+      ('2026-12-01 10:00:00','$EV_PROJECT','SH001','src/c/**/*.sh','src/c/c.sh','fixed','quoted')"
+done
+ev_insert "$EV" "
+  ('2026-12-02 10:00:00','p8','SH001','<outside-project>','','ignored','kept'),
+  ('2026-12-02 10:00:00','p8','SH001','<outside-project>','','ignored','kept'),
+  ('2026-12-02 10:00:00','p8b','SH001','src/a/**/*.sh','src/a/a.sh','ignored','kept'),
+  ('2026-12-02 10:00:00','p8b','SH001','src/a/**/*.sh','src/a/a.sh','ignored','kept')"
+EV_OUT=$(wording_run "$EV" candidates "$EV/m.db" p8)
+assert_contains "rejections recorded outside the project are not counted (ignored=0)" \
+    "$EV_OUT" "SH001 \\[candidate\\].* ignored=0 "
+EV_OUT=$(wording_run "$EV" candidates "$EV/m.db" p8b)
+assert_contains "control: the same rejections on a project path are counted (ignored=2)" \
+    "$EV_OUT" "SH001 \\[candidate\\].* ignored=2 "
+rm -rf "$EV"
+
+# refresh-skills recounts an approved row before it rewrites its skill, and
+# nothing else does: an approval is a decision, its counts are statistics.
+EV=$(ev_dir)
+ev_insert "$EV" "
+  ('2026-12-01 10:00:00','p1','RC001','src/a/**/*.py','src/a/a.py','fixed','renamed'),
+  ('2026-12-01 10:00:00','p1','RC001','src/a/**/*.py','src/a/a.py','fixed','renamed'),
+  ('2026-12-01 10:00:00','p1','RC001','src/b/**/*.py','src/b/b.py','fixed','renamed'),
+  ('2026-12-03 10:00:00','p1','RC001','<outside-project>','','fixed','outside'),
+  ('2026-12-03 10:00:00','p1','RC001','/private/tmp/x/**/*.py','/private/tmp/x/a.py','fixed','temporary'),
+  ('2026-12-03 10:00:00','p1','RO001','<outside-project>','','fixed','outside'),
+  ('2026-12-03 10:00:00','p1','RO001','/private/tmp/x/**/*.py','/private/tmp/x/a.py','fixed','temporary'),
+  ('2026-12-03 10:00:00','p1','RO001','/private/tmp/y/**/*.py','/private/tmp/y/b.py','fixed','temporary'),
+  ('2026-12-01 10:00:00','p11','SA001','src/a/**/*.py','src/a/a.py','fixed','renamed'),
+  ('2026-12-01 10:00:00','p11','SA001','src/b/**/*.py','src/b/b.py','fixed','renamed'),
+  ('2026-12-01 10:00:00','p11','SA001','src/c/**/*.py','src/c/c.py','fixed','renamed'),
+  ('2026-12-03 10:00:00','p11','SA001','<outside-project>','','fixed','outside'),
+  ('2026-12-01 10:00:00','p12','RJ001','src/a/**/*.py','src/a/a.py','fixed','renamed'),
+  ('2026-12-01 10:00:00','p12','RJ001','src/b/**/*.py','src/b/b.py','fixed','renamed'),
+  ('2026-12-01 10:00:00','p12','RJ001','src/c/**/*.py','src/c/c.py','fixed','renamed'),
+  ('2026-12-03 10:00:00','p12','RJ001','<outside-project>','','fixed','outside'),
+  ('2026-12-03 10:00:00','p12','RJ001','/private/tmp/x/**/*.py','/private/tmp/x/a.py','fixed','temporary'),
+  ('2026-12-03 10:00:00','p12','RJ001','/private/tmp/y/**/*.py','/private/tmp/y/b.py','fixed','temporary')"
+sqlite3 "$EV/m.db" "
+INSERT INTO instincts (project_hash, rule, pattern_summary, occurrences, distinct_files, ignored, confidence, status, reviewed_at) VALUES
+  ('p1', 'RC001', 'kept summary', 5, 5, 0, 0.57, 'approved', '2026-11-02 08:00:00'),
+  ('p1', 'RO001', 'outside summary', 3, 3, 0, 0.44, 'approved', '2026-11-03 08:00:00'),
+  ('p11', 'SA001', 'stale summary', 5, 5, 0, 0.57, 'approved', '2026-11-04 08:00:00'),
+  ('p12', 'RJ001', 'rejected summary', 3, 3, 0, 0.44, 'rejected', '2026-11-05 08:00:00');"
+approved_skill "$EV/.claude/skills" learned-rc001
+approved_skill "$EV/.claude/skills" learned-ro001
+
+for EV_COMMAND in candidates pending-count pending-summary; do
+    wording_run "$EV" "$EV_COMMAND" "$EV/m.db" p11 >/dev/null
+    wording_run "$EV" "$EV_COMMAND" "$EV/m.db" p12 >/dev/null
+done
+ev_expect "candidates, pending-count and pending-summary leave an approved row's counts as stored" \
+    "5|5|0|0.57|approved|2026-11-04 08:00:00|stale summary" "$(ev_row "$EV" p11 SA001)"
+
+EV_OUT=$(wording_run "$EV" refresh-skills "$EV/m.db" p1 "$EV/.claude/skills")
+EV_CONFIDENCE=$(python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); from instincts import _confidence; print(_confidence(3, 0))' "$EV_LIB")
+ev_expect "refresh-skills recounts an approved row on project evidence and keeps its decision" \
+    "3|2|0|$EV_CONFIDENCE|approved|2026-11-02 08:00:00|kept summary" "$(ev_row "$EV" p1 RC001)"
+EV_SKILL="$EV/.claude/skills/learned-rc001/SKILL.md"
+assert_contains "the rewritten skill states the recounted Provenance" "$(cat "$EV_SKILL" 2>&1)" \
+    "Source: 3 recorded corrections across 2 files (confidence $EV_CONFIDENCE)"
+EV_SECTION=$(ev_evidence "$EV_SKILL" 2>&1)
+assert_contains "the rewritten skill lists the project fixes" "$EV_SECTION" '^- `src/a/\*\*/\*.py`'
+assert_not_contains "the rewritten skill lists no outside evidence" "$EV_SECTION" "<outside-project>\\|/private/tmp"
+
+ev_expect "an approved rule left with no evidence stays approved, with zero counts" \
+    "0|0|0|0.0|approved|2026-11-03 08:00:00|outside summary" "$(ev_row "$EV" p1 RO001)"
+assert_contains "its rewritten skill records no context" \
+    "$(ev_evidence "$EV/.claude/skills/learned-ro001/SKILL.md" 2>&1)" "^- (contexts not recorded)$"
+
+wording_run "$EV" refresh-skills "$EV/m.db" p12 "$EV/.claude/skills" >/dev/null
+ev_expect "a rejected row keeps its stored count, the baseline a revival is measured from" \
+    "3|3|0|0.44|rejected|2026-11-05 08:00:00|rejected summary" "$(ev_row "$EV" p12 RJ001)"
+rm -rf "$EV"
+
+# A database from before file_path: the policy reads the glob.
+EV=$(mktemp -d "${TMPDIR:-/tmp}/craftsman-instinct-evidence.XXXXXX")
+sqlite3 "$EV/m.db" "
+CREATE TABLE corrections(id INTEGER PRIMARY KEY, timestamp TEXT DEFAULT (datetime('now')),
+  project_hash TEXT, rule TEXT, file_pattern TEXT, action TEXT, context TEXT);
+INSERT INTO corrections (project_hash, rule, file_pattern, action, context) VALUES
+  ('p1','TS001','src/a/**/*.ts','fixed','any removed'),
+  ('p1','TS001','src/b/**/*.ts','fixed','any removed'),
+  ('p1','TS001','src/c/**/*.ts','fixed','any removed'),
+  ('p1','TS001','<outside-project>','fixed','any removed');"
+EV_OUT=$(python3 "$INSTINCTS" candidates "$EV/m.db" p1 2>&1); EV_RC=$?
+EV_COUNT=$(python3 "$INSTINCTS" pending-count "$EV/m.db" p1 2>&1); EV_COUNT_RC=$?
+if [[ "$EV_RC" == "0" && "$EV_COUNT_RC" == "0" && "$EV_COUNT" == "1" ]] && grep -q "TS001 \[candidate\].* files=3 " <<<"$EV_OUT"; then
+    log_pass "a corrections table with no file_path column applies the policy to its globs (files=3)"
+else
+    log_fail "a corrections table with no file_path column applies the policy" \
+        "rc=$EV_RC count_rc=$EV_COUNT_RC count=$EV_COUNT: $EV_OUT"
+fi
+rm -rf "$EV"
+
 test_summary

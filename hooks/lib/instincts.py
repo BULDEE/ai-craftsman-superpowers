@@ -37,7 +37,8 @@ import sys
 # hook library by file): the sibling module is found from here, not from cwd.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from instinct_skills import (  # noqa: E402
-    approve, approved_lines, global_candidates, promote, refresh_skills, rule_label,
+    approve, approved_lines, counted_path, evidence_path, global_candidates, promote,
+    refresh_skills, rule_label,
 )
 
 MIN_OCCURRENCES = 3
@@ -75,39 +76,33 @@ CREATE TABLE IF NOT EXISTS instincts (
 # rejections. `ignored` and `scoped` are both rejections of the finding, the
 # second the deliberate kind (the rule is wrong in that context); `overridden`
 # and `open` say nothing about whether the developer agreed.
-# What "across files" counts. `file_path` is the exact file, `file_pattern` a
-# directory glob (src/Domain/**/*.php) the trends group by. ADR-0020 says
-# files, and counting the glob made MIN_DISTINCT_FILES a count of DIRECTORIES:
-# a rule fixed in twenty files of one directory counted as one and could never
-# become a candidate. Measured on a real database, 23 PHP001 fixes under one
-# glob, zero candidates. A database written before the exact file was recorded
-# has no `file_path` column at all, and a crash here would read as "no
-# candidate" through session-start.sh, so the column is detected rather than
-# assumed; rows with a NULL value fall back to the glob they have always
-# counted.
-_FILES_COUNTED = "COALESCE(NULLIF(file_path, ''), file_pattern)"
-_FILES_COUNTED_LEGACY = "file_pattern"
-
-CANDIDATE_QUERY = """
+# Every count reads evidence rows only (CR-479): `evidence_path` folds a
+# worktree copy onto its project file and turns an outside or absolute path
+# into NULL, so a fix in three worktrees is one file and a fix outside the
+# project is neither an occurrence nor a rejection. `{files}` is the counted
+# path `counted_path` chooses (instinct_skills.py). The body counts every rule
+# of a project, the bar below decides which are candidates, and
+# `recount_approved` reuses the body without the bar.
+EVIDENCE_COUNTS = """
 SELECT rule,
        SUM(CASE WHEN action = 'fixed' THEN 1 ELSE 0 END) AS occurrences,
-       COUNT(DISTINCT CASE WHEN action = 'fixed' THEN {files} END) AS distinct_files,
+       COUNT(DISTINCT CASE WHEN action = 'fixed' THEN evidence_path({files}) END) AS distinct_files,
        SUM(CASE WHEN action IN ('ignored', 'scoped') THEN 1 ELSE 0 END) AS ignored,
        MAX(CASE WHEN action = 'fixed' THEN COALESCE(context, '') END) AS sample_context
 FROM corrections
 WHERE project_hash = ? AND action IN ('fixed', 'ignored', 'scoped')
+  AND evidence_path({files}) IS NOT NULL
 GROUP BY rule
-HAVING occurrences >= ? AND distinct_files >= ? AND occurrences > ignored
 """
+CANDIDACY_BAR = "HAVING occurrences >= ? AND distinct_files >= ? AND occurrences > ignored\n"
+
+
+def _counts_query(conn: sqlite3.Connection) -> str:
+    return EVIDENCE_COUNTS.format(files=counted_path(conn))
 
 
 def _candidate_query(conn: sqlite3.Connection) -> str:
-    try:
-        columns = [row[1] for row in conn.execute("PRAGMA table_info(corrections)")]
-    except sqlite3.Error:
-        columns = []
-    files = _FILES_COUNTED if "file_path" in columns else _FILES_COUNTED_LEGACY
-    return CANDIDATE_QUERY.format(files=files)
+    return _counts_query(conn) + CANDIDACY_BAR
 
 # A column the first schema did not have, added in place on a database created
 # before it. Guarded by the table's own catalogue, the way metrics-db.sh guards
@@ -124,6 +119,7 @@ def _has_column(conn: sqlite3.Connection, column: str) -> bool:
 
 def _connect(db_path: str) -> sqlite3.Connection:
     conn = sqlite3.connect(db_path)
+    conn.create_function("evidence_path", 1, evidence_path, deterministic=True)
     conn.execute(SCHEMA)
     for column, statement in MIGRATIONS:
         if not _has_column(conn, column):
@@ -132,7 +128,7 @@ def _connect(db_path: str) -> sqlite3.Connection:
     return conn
 
 
-# Two statistics on purpose. The candidacy bar in CANDIDATE_QUERY is the point
+# Two statistics on purpose. The candidacy bar in CANDIDACY_BAR is the point
 # estimate (more fixes than rejections): it states what a candidate IS, and a
 # human can check it by counting. The bound below states how much evidence
 # sits behind it and is only an ORDER: it must not be read as a bar, because
@@ -243,6 +239,33 @@ def refresh_candidates(conn: sqlite3.Connection, project_hash: str) -> None:
     conn.commit()
 
 
+_RECOUNT_APPROVED = (
+    "UPDATE instincts SET occurrences = ?, distinct_files = ?, ignored = ?, confidence = ?"
+    " WHERE project_hash = ? AND rule = ? AND status = 'approved'"
+)
+
+
+def recount_approved(conn: sqlite3.Connection, project_hash: str) -> None:
+    """Recount the project's approved rows on evidence rows, before
+    refresh-skills rewrites their skills (CR-479).
+
+    An approval is a decision and its counts are statistics: the status, the
+    approval date and the summary stay, and a rule with no evidence left is
+    still approved, with zero counts. Only refresh-skills calls this, a command
+    a human runs (ADR-0020): refresh_candidates runs at every session start and
+    never changes an approved row.
+    """
+    counts = {row[0]: row[1:4] for row in conn.execute(_counts_query(conn), (project_hash,))}
+    approved = conn.execute(
+        "SELECT rule FROM instincts WHERE project_hash = ? AND status = 'approved'", (project_hash,)
+    ).fetchall()
+    for (rule,) in approved:
+        occurrences, distinct_files, ignored = counts.get(rule, (0, 0, 0))
+        confidence = _confidence(occurrences, ignored)
+        conn.execute(_RECOUNT_APPROVED, (occurrences, distinct_files, ignored, confidence, project_hash, rule))
+    conn.commit()
+
+
 def list_instincts(conn: sqlite3.Connection, project_hash: str, status: str | None) -> None:
     query = (
         "SELECT id, rule, occurrences, distinct_files, ignored, confidence, status, pattern_summary "
@@ -335,6 +358,7 @@ def _cmd_reject(conn: sqlite3.Connection, args: list[str]) -> None:
 
 
 def _cmd_refresh_skills(conn: sqlite3.Connection, args: list[str]) -> None:
+    recount_approved(conn, args[0])
     refresh_skills(conn, args[0], args[1] if len(args) > 1 else None)
 
 

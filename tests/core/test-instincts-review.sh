@@ -157,6 +157,36 @@ else
     log_fail "the advisory sentinel is no recorded context" "$SENTINEL_CHECK"
 fi
 
+# The pane counts and lists project paths only (CR-479): a refusal recorded
+# outside the project is no refusal of the rule here, and a fix made in a
+# factory worktree is shown as the project file it stands for.
+sqlite3 "$REVIEW_DB" "
+INSERT INTO corrections (timestamp, project_hash, rule, file_pattern, file_path, action, context) VALUES
+  ('2026-12-01 10:00:00','p5','TS001','src/a/**/*.ts','src/a/a.ts','fixed','any removed'),
+  ('2026-12-01 10:00:00','p5','TS001','src/b/**/*.ts','src/b/b.ts','fixed','any removed'),
+  ('2026-12-01 10:00:00','p5','TS001','src/c/**/*.ts','src/c/c.ts','fixed','any removed'),
+  ('2026-12-03 10:00:00','p5','TS001','.craftsman-factory/worktrees/083-x/src/d/**/*.ts',
+   '.craftsman-factory/worktrees/083-x/src/d/d.ts','fixed','worktree fix'),
+  ('2026-12-03 10:00:00','p5','TS001','<outside-project>','','fixed','outside fix'),
+  ('2026-12-02 10:00:00','p5','TS001','<outside-project>','','ignored','kept'),
+  ('2026-12-02 10:00:00','p5','TS001','src/a/**/*.ts','src/a/a.ts','ignored','kept'),
+  ('2026-12-02 10:00:00','p5','TS001','<outside-project>','','scoped',''),
+  ('2026-12-02 10:00:00','p5','TS001','src/b/**/*.ts','src/b/b.ts','scoped','');"
+# project_paths_check <review json>: "ok", or what the p5 entry got wrong.
+project_paths_check() {
+    printf '%s' "$1" | python3 -c '
+import json, sys
+c = json.load(sys.stdin)["candidates"][0]
+files = [e["file"] for e in c["evidence"]]
+problems = []
+if (c.get("ignored"), c.get("scoped")) != (1, 1): problems.append("ignored/scoped=%r" % ((c.get("ignored"), c.get("scoped")),))
+if any("<outside-project>" in f or ".craftsman-factory/worktrees/" in f for f in files): problems.append("evidence=%r" % files)
+if "src/d/**/*.ts" not in files: problems.append("folded path missing from %r" % files)
+print("ok" if not problems else "; ".join(problems))' 2>&1
+}
+assert_contains "the pane counts refusals and lists evidence on project paths only" \
+    "$(project_paths_check "$(python3 "$REVIEW_PY" "$REVIEW_DB" p5 2>&1)")" "^ok$"
+
 # Without a registry the queue still answers, with the wording left empty.
 BARE=$(python3 "$REVIEW_PY" "$REVIEW_DB" p1 2>&1)
 if printf '%s' "$BARE" | python3 -c 'import json,sys; c=json.load(sys.stdin)["candidates"][0]; sys.exit(0 if c["rule_text"]=="" else 1)' 2>/dev/null; then
