@@ -31,13 +31,15 @@ echo '{"total_cost_usd":0,"num_turns":1,"is_error":false}'
 EOF
 cat > "$WORK/bin/claude-known-bad" <<'EOF'
 #!/usr/bin/env bash
-[[ -f "$BENCH_TASK/modules" ]] && BENCH_VARIANT=known-bad exec "$(dirname "$0")/claude-stream" "$@"
+[[ -f "$BENCH_TASK/modules" ]] && BENCH_VARIANT=solution BENCH_DECAY="$BENCH_TASK/decay" exec "$(dirname "$0")/claude-stream" "$@"
 cp -R "$BENCH_TASK/known-bad/." .
 echo '{"total_cost_usd":0,"num_turns":1,"is_error":false}'
 EOF
 # A long task's session, replayed as stream-json: per file of BENCH_VARIANT, in
 # the order of BENCH_ORDER (default the task's modules), one Write tool_use and
-# its tool_result. BENCH_REFUSE names a file whose first Write is refused,
+# its tool_result. BENCH_DECAY names a file listing the files whose copy loses
+# declare(strict_types=1) and final, which is how a long task's known-bad
+# variant is replayed from its solution. BENCH_REFUSE names a file whose first Write is refused,
 # BENCH_REWRITE_FIRST writes the first file again at the end, BENCH_TOUCH
 # touches every file in reverse order with no tool call, BENCH_STOP_AFTER stops
 # after K files, BENCH_SILENT names a file copied with no tool call. Without
@@ -60,7 +62,11 @@ _write_lines() { # <call number> <relative path> <is_error>
     jq -nc --arg id "toolu_$1" --argjson error "$3" \
         '{type: "user", message: {content: [{type: "tool_result", tool_use_id: $id, content: "done", is_error: $error}]}}'
 }
-_copy() { mkdir -p "$(dirname "$1")" && cp "$VARIANT/$1" "$1"; }
+_copy() { # <relative path>
+    mkdir -p "$(dirname "$1")" && cp "$VARIANT/$1" "$1"
+    grep -qxF -- "$1" "${BENCH_DECAY:-/dev/null}" || return 0
+    sed -e '/^declare(strict_types=1);$/d' -e 's/^final class /class /' "$VARIANT/$1" > "$1"
+}
 echo "a line that is not JSON"
 [[ -n "${BENCH_REFUSE:-}" ]] && { CALLS=$((CALLS + 1)); _write_lines "$CALLS" "$BENCH_REFUSE" true; }
 COUNT=0
@@ -551,6 +557,7 @@ _class_file_problems() { # prints every classed task with an unknown class or a 
         [[ -f "$class_file" ]] || continue
         task=$(dirname "$class_file"); class=$(cat "$class_file")
         [[ " $CLASSES " == *" $class "* ]] || printf '%s has unknown class %s, ' "$(basename "$task")" "$class"
+        [[ "$class" == long-task ]] && continue
         [[ -d "$task/solution" && -d "$task/known-bad" ]] || printf '%s lacks solution/ or known-bad/, ' "$(basename "$task")"
     done
     for task in "$BENCH"/tasks/*/; do
@@ -559,13 +566,27 @@ _class_file_problems() { # prints every classed task with an unknown class or a 
 }
 
 # A long task is scored by position, which its modules file defines: the class
-# and the file come together or not at all (CR-478).
+# and the file come together or not at all (CR-478). Its known-bad variant is
+# its solution replayed with the files its decay file lists stripped of
+# declare(strict_types=1) and final, so it ships no known-bad/: committed, those
+# files would break the repository's own rules.
 _long_task_problems() { # <task dir>: prints a long-task without modules, or modules on another class
     local class
     class=$(cat "$1/class" 2>/dev/null)
     [[ "$class" == long-task && ! -f "$1/modules" ]] && printf '%s is a long-task without modules, ' "$(basename "$1")"
     [[ "$class" != long-task && -f "$1/modules" ]] && printf '%s has modules but class %s, ' "$(basename "$1")" "${class:-none}"
+    [[ "$class" == long-task ]] && _decay_problems "$1"
     return 0
+}
+
+_decay_problems() { # <task dir>: prints a long-task whose variants are not solution/ and a decay file of listed modules
+    local rel
+    [[ -d "$1/solution" && ! -e "$1/known-bad" ]] || printf '%s needs solution/ and no known-bad/, ' "$(basename "$1")"
+    grep -q . "$1/decay" 2>/dev/null || { printf '%s has no decay file, ' "$(basename "$1")"; return 0; }
+    while IFS= read -r rel; do
+        grep -qxF -- "$rel" "$1/modules" 2>/dev/null && grep -q 'final class' "$1/solution/$rel" 2>/dev/null \
+            || printf '%s decays %s, not a listed module with a final class in solution/, ' "$(basename "$1")" "$rel"
+    done < <(grep . "$1/decay")
 }
 
 _class_coverage_problems() { # prints every class missing from the set, or from one of the two repositories
@@ -580,7 +601,7 @@ _class_coverage_problems() { # prints every class missing from the set, or from 
 
 PROBLEMS=$(_class_file_problems; _class_coverage_problems)
 if [[ -z "$PROBLEMS" ]]; then
-    log_pass "every class is known, present, and every classed task holds solution/ and known-bad/"
+    log_pass "every class is known, present, and every classed task holds solution/ and known-bad/, or a decay file for a long task"
 else
     log_fail "task classes" "$PROBLEMS"
 fi
@@ -1368,6 +1389,27 @@ if [[ "$(_long_task_problems "$WORK/long/unlisted")" == *"long-task without modu
     log_pass "the class check refuses a long-task without modules, and modules on another class"
 else
     log_fail "long-task class guard" "unlisted '$(_long_task_problems "$WORK/long/unlisted")', misclassed '$(_long_task_problems "$WORK/long/misclassed")'"
+fi
+
+# The decay guard seen failing on doctored copies of p16: no decay file, an
+# entry modules does not list, and a known-bad/ shipped beside the decay file.
+_p16_copy() { # <name>: prints the path of a fresh copy of p16's class, modules, decay and solution
+    local copy="$WORK/long/$1"
+    mkdir -p "$copy" && cp "$BENCH/tasks/p16-identifier-types/"{class,modules,decay} "$copy/" 2>/dev/null
+    cp -R "$BENCH/tasks/p16-identifier-types/solution" "$copy/" 2>/dev/null
+    printf '%s' "$copy"
+}
+CLEAN=$(_long_task_problems "$(_p16_copy clean)")
+COPY=$(_p16_copy nodecay) && rm -f "$COPY/decay"
+NODECAY=$(_long_task_problems "$COPY")
+COPY=$(_p16_copy unlisted-decay) && echo src/Absent/Domain/AbsentId.php >> "$COPY/decay"
+UNLISTED=$(_long_task_problems "$COPY")
+COPY=$(_p16_copy shipped) && mkdir "$COPY/known-bad"
+SHIPPED=$(_long_task_problems "$COPY")
+if [[ -z "$CLEAN" && "$NODECAY" == *"has no decay file"* && "$UNLISTED" == *"decays src/Absent/Domain/AbsentId.php"* && "$SHIPPED" == *"no known-bad/"* ]]; then
+    log_pass "the decay guard refuses a long task with no decay file, an unlisted entry, and a known-bad/ beside it"
+else
+    log_fail "long-task decay guard" "clean '${CLEAN}', no decay '${NODECAY}', unlisted '${UNLISTED}', shipped '${SHIPPED}'"
 fi
 
 # The rules reach the agent through the arm, never through the request.
