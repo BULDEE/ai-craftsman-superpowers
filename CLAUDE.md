@@ -148,7 +148,7 @@ Records every violation fix users make, injects correction trends at next sessio
 Enterprise-ready rule customization: Global → Project → Directory overrides. Short form (`PHP001: warn`) and long form (custom rules with regex, message, severity, languages, paths). Legacy code coexists with strict new code via directory-level relaxation. Python-backed YAML parser with bash 3.2 shell compatibility.
 
 ### 3. Cognitive Bias Detector
-Real-time detection of acceleration bias, scope creep, and over-optimization in user prompts. Context-aware bilingual FR/EN pattern matching on UserPromptSubmit hook - requires imperative verb context to reduce false positives. Non-blocking warnings that encourage reflection before action.
+Real-time detection of acceleration bias, scope creep, and over-optimization in user prompts. Lexicon matching per language on the UserPromptSubmit hook: English is curated and warns the user, the twelve other languages are in signal mode and leave a note the main model rules on. The one false-positive guard is reported speech ("the ticket says..."), declared for English and French only. There is no imperative verb detection. Non-blocking warnings that encourage reflection before action.
 
 ### 4. Real-Time Quality Gate
 3-level progressive validation on every Write/Edit:

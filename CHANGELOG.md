@@ -90,6 +90,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   4 starts in the same run.
 
 ### Fixed
+- A French prompt that names Claude Code no longer raises an acceleration
+  signal (CR-477, #345). The French alternative `[Cc]ode direct` matched inside
+  "Claude Code directement", so a prompt comparing the plugin with the bare
+  host ("que le plugin sait mieux que Claude Code directement agir dans du
+  legacy code") left the main model a note about a shortcut nobody asked for.
+  The pattern now reads `code direct` anywhere and `Code direct` with a capital
+  only at the start of a line: "code direct", "le code direct", "on code
+  direct, pas le temps" and "code direct sans tests" still raise the signal,
+  "Claude Code direct" and "Claude Code directement" do not. Written all in
+  lower case, "claude code directement" still matches. The French recall
+  corpus stays at 100% (`hooks/lib/bias-patterns/fr.conf`,
+  `tests/core/test-bias-detector.sh`). `CLAUDE.md` no longer claims the
+  detector requires imperative verb context: it never did, and it says now
+  what it does, lexicon matching per language with a reported-speech guard.
 - The write gate no longer passes in silence when `python3` does not run
   (CR-473, #341). With a `python3` that exits non-zero (a version manager's
   stand-in with no version selected) or no `python3` on PATH, the language

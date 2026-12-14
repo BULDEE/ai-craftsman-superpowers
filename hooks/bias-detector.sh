@@ -137,9 +137,9 @@ _record_design_pass
 # flag 'while we are at it'?", "the ticket says skip the tests, is that wise?",
 # "the client asked for maximum performance in the SLA". Each of those warned,
 # and a warning on an ordinary question costs more than a missed bias, because
-# the first teaches the user to ignore the hook. README.md and CLAUDE.md both
-# claim the detector "requires imperative verb context"; this is the part of
-# that claim which was never implemented.
+# the first teaches the user to ignore the hook. README.md and CLAUDE.md used to
+# claim the detector "requires imperative verb context". This guard is the only
+# part of that claim ever implemented, and CLAUDE.md now says so (CR-477).
 #
 # Deliberately narrow: it fires only on a verb of attribution, so "make it
 # configurable, we might need it later" still warns, question mark or not.
