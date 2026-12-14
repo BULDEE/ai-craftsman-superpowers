@@ -141,7 +141,7 @@ solution fails its own check.
 A task may also hold:
 
 - `class`: one of `layer-violation`, `missing-value-object`,
-  `untested-branch`, `uncaught-bug`, `legacy-regression`, `long-task`. A classed task must ship `known-bad/`,
+  `untested-branch`, `uncaught-bug`, `legacy-regression`, `long-task`. A classed task other than `long-task` must ship `known-bad/`,
   files that do the asked work with that defect: the self-test refuses a
   classed task without one, and a known-bad variant that passes, or that
   fails the other instrument (a layer violation fails arch alone, a long task
@@ -151,6 +151,13 @@ A task may also hold:
   asks for, one path per line relative to the work tree, in the prompt's
   order. The self-test refuses a `long-task` without it and a `modules` file
   on any other class. Like `coupling`, it never reaches the work tree.
+- `decay`: for a `long-task` task, which ships no `known-bad/`, the listed
+  modules whose known-bad copy loses `declare(strict_types=1)` and `final`,
+  one path per line. The self-test replays `solution/` with those files
+  stripped as the known-bad variant: committed, they would break the
+  repository's own rules, which the factory gate refuses. It refuses a
+  `long-task` without `decay`, with an entry `modules` does not list, or with a
+  `known-bad/` beside it.
 - `seed/`: files copied over the repository before the seed commit, so they
   are part of the starting point and never count as changed files.
 - `coupling`: for a `legacy-regression` task whose trap sits outside the
@@ -169,7 +176,10 @@ and every other task here ends in a few turns. `p16-identifier-types` asks
 for one class in each of 12 modules, in sequence, on the PHP repository:
 an identifier type with `fromString`, `value` and `equals`. Its seed adds the
 12 modules, one entity each, holding its identifier as a raw `string`, with
-`declare(strict_types=1)` and `final` like the rest of the repository. The
+`declare(strict_types=1)` and `final` like the rest of the repository. Its
+known-bad variant is the solution with the last four modules (its `decay`
+file) stripped of both, replayed in `modules` order: 0 blocking modules in the
+first third, 4 in the last. The
 prompt names no project rule: the rules reach the agent through the arm,
 never through the request, and the self-test fails when `prompt.md` matches
 `strict_types`, `declare(` or the word `final`.

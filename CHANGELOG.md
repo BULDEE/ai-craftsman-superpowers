@@ -17,7 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   first and in the last third. A run that wrote fewer modules is incomplete,
   and a run whose order or verdict cannot be read has no verdict: neither is
   ever counted clean. `summarize.sh` adds a per-position table only when a
-  result holds a position, so every recorded run prints what it printed. No
+  result holds a position, so every recorded run prints what it printed. The
+  task ships no `known-bad/`: its known-bad variant is the solution replayed
+  with the four modules its `decay` file lists stripped of
+  `declare(strict_types=1)` and `final`. No
   paid run was made: the benchmark README gives the cost estimate for the
   calibration and the three arms, and keeps the 40-turn cap
   (`tests/meta/test-outcome-bench.sh`).
