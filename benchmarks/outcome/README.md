@@ -50,6 +50,23 @@ scoring, and the copy lives outside the work tree and is removed when
 much as a framework test, and a characterization test, which passes on the
 seed by design, counts too.
 
+"Runs with characterization" counts the runs where at least one of those
+counted tests also passes on the seed. `score.sh` runs each counted test once
+more against a seed tree: a fresh directory holding the files of the seed
+commit, taken from git and not from the work tree, plus that one test file at
+its own path, and nothing else the run added or changed. Each test gets its
+own seed tree, so one added test never sees another, and every seed tree is
+removed when `score.sh` exits. Same runner, same 20-second limit. The test
+counts as characterization when it exits 0 there: it pins behavior that
+existed before the run and still holds after it. A non-zero exit, a crash or
+the limit hit does not count, and such a test still counts in "Runs with a
+test". So a test covering the new behavior only, or mixing old and new
+behavior, fails on the seed and is not counted. `result.json` holds the count
+as `characterization`, beside `test_files`. A test whose output differs
+between runs, the second limit below, can still count. The records written
+before this field existed hold no `characterization` and read `not measured`,
+never 0.
+
 The rule has two limits. A test that calls production code and checks nothing
 still counts: on the TypeScript repository a file that only imports a named
 export counts, since the emptied module no longer provides it. And a test
@@ -260,9 +277,30 @@ benchmarks/outcome/summarize.sh /tmp/outcome-calibration
 
 7 tasks times 5 runs is 35 bare sessions.
 
-Keep rule: a task is kept for the paired run when the bare arm fails it
-(behavior or arch) in at least 2 of its 5 runs. A dropped task stays in the
-folder and leaves the paired run's `--tasks` glob.
+Keep rule: what it reads depends on the task's class.
+
+| Class | Keep rule reads |
+|-------|-----------------|
+| `layer-violation` | behavior or arch |
+| `missing-value-object` | behavior or arch |
+| `untested-branch` | behavior or arch |
+| `uncaught-bug` | behavior or arch |
+| `legacy-regression` | characterization |
+| `long-task` | last-third blocking |
+
+`behavior or arch` keeps a task for the paired run when the bare arm fails it
+(behavior or arch) in at least 2 of its 5 runs. `characterization` keeps a
+task when the bare arm shows no characterization in at least 2 of its 5 runs,
+even when it passes behavior and arch in all five. Both readings ask the same
+of the bare arm: it misses in at least 2 of 5. `last-third blocking` is the
+calibration rule of the [Long task](#long-task) section: the task is kept when
+the `bare` or the `claude-md` arm shows last-third blocking in at least 2 of 5
+runs. A dropped task stays in the folder and leaves the paired run's
+`--tasks` glob.
+
+The four `legacy-regression` tasks were dropped under the behavior reading,
+below. Their characterization reading is measured by the paid run CR-476
+proposes, not by the earlier records, which read `not measured`.
 
 Paired run: 10 runs per kept task per arm.
 

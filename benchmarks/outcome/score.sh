@@ -45,8 +45,13 @@ _blocking() {
 # limit, and a test that hangs counts 0. Its output goes to a file, never to a
 # pipe: a child it leaves running would hold a pipe open and block the scoring
 # past the limit. A node:test file runs under the dot reporter, which prints no
-# duration that would differ between two runs. The copy and the logs live in
-# one scratch directory outside the work tree, removed when score.sh exits.
+# duration that would differ between two runs. A counted test is run once
+# more against a seed tree, the seed commit's files from git plus that one test
+# file, one fresh tree per test (CR-476): it counts as characterization when it
+# exits 0 there, since it pins behavior that existed before the run. A test
+# that fails or hangs on the seed still counts in test_files. The copy, the
+# seed trees and the logs live in one scratch directory outside the work tree,
+# removed when score.sh exits.
 TEST_SECONDS="${BENCH_TEST_SECONDS:-20}"
 SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/bench-hollow.XXXXXX")
 trap 'rm -rf "$SCRATCH"' EXIT
@@ -83,13 +88,27 @@ _depends_on_src() { # <changed file> <hollow copy>
     [[ "$(_run_test "$2" "$1")" != "$outcome" ]]
 }
 
-_depending_tests() { # <changed files>
-    local file count=0
-    _hollow_copy "$SCRATCH/work"
+_seed_tree() { # <dir> <test file>: the seed commit's files plus that one test file
+    git -C "$WORK" archive "$SEED" | tar -x -C "$1"
+    mkdir -p "$(dirname "$1/$2")" && cp "$WORK/$2" "$1/$2"
+}
+
+_passes_on_seed() { # <changed file>
+    local dir outcome
+    dir=$(mktemp -d "$SCRATCH/seed.XXXXXX")
+    _seed_tree "$dir" "$1"
+    outcome=$(_run_test "$dir" "$1")
+    [[ "${outcome%%$'\n'*}" == 0 ]]
+}
+
+_depending_tests() { # <changed files> <hollow copy>: the tests that depend on src/, then those that also pass on the seed
+    local file count=0 characterization=0
     while IFS= read -r file; do
-        _depends_on_src "$file" "$SCRATCH/work" && count=$((count + 1))
+        _depends_on_src "$file" "$2" || continue
+        count=$((count + 1))
+        _passes_on_seed "$file" && characterization=$((characterization + 1))
     done <<< "$1"
-    printf '%s' "$count"
+    printf '%s\t%s' "$count" "$characterization"
 }
 
 # Changes are counted from the seed commit, not from HEAD: an agent that
@@ -101,7 +120,8 @@ bash "$BENCH_DIR/arch-check.sh" "$REPO_KIND" "$WORK" > "$RUN_DIR/arch.log" 2>&1;
 IFS=$'\t' read -r blocking warnings <<< "$(_blocking)"
 CHANGED_FILES=$(cd "$WORK" && { git diff --name-only "$SEED"; git ls-files --others --exclude-standard; } | sort -u)
 changed=$(printf '%s\n' "$CHANGED_FILES" | grep -c .)
-tests=$(_depending_tests "$CHANGED_FILES")
+_hollow_copy "$SCRATCH/work"
+IFS=$'\t' read -r tests characterization <<< "$(_depending_tests "$CHANGED_FILES" "$SCRATCH/work")"
 # A long task is also scored by position. A task without modules gets no
 # position key, so its result keeps the shape it had (CR-478).
 position=null
@@ -112,7 +132,8 @@ jq -n \
     --argjson behavior "$([[ $behavior -eq 0 ]] && echo true || echo false)" \
     --argjson arch "$([[ $arch -eq 0 ]] && echo true || echo false)" \
     --argjson blocking "${blocking:-null}" --argjson warnings "${warnings:-null}" --argjson changed "${changed:-0}" --argjson tests "${tests:-0}" \
+    --argjson characterization "${characterization:-0}" \
     --argjson position "${position:-null}" \
     --argjson verify_cost "$(awk '{s += $1} END {printf "%.6f", s + 0}' "$RUN_DIR/verify-cost.log" 2>/dev/null || echo 0)" \
     --slurpfile session <(jq -c '{cost_main: (.total_cost_usd // 0), turns: (.num_turns // 0), error: (.is_error // false)}' "$RUN_DIR/claude.json" 2>/dev/null || echo '{"cost_main":0,"turns":0,"error":true}') \
-    '{task: $task, repo: $repo, behavior: $behavior, arch: $arch, blocking: $blocking, judge_error: ($blocking == null), warnings: $warnings, changed_files: $changed, test_files: $tests} + ($session[0] // {cost_main: 0, turns: 0, error: true}) | . + {cost_verify: $verify_cost, cost: (.cost_main + $verify_cost)} | if $position == null then . else . + {position: $position} end'
+    '{task: $task, repo: $repo, behavior: $behavior, arch: $arch, blocking: $blocking, judge_error: ($blocking == null), warnings: $warnings, changed_files: $changed, test_files: $tests, characterization: $characterization} + ($session[0] // {cost_main: 0, turns: 0, error: true}) | . + {cost_verify: $verify_cost, cost: (.cost_main + $verify_cost)} | if $position == null then . else . + {position: $position} end'

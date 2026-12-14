@@ -38,11 +38,11 @@ What `bash benchmarks/outcome/summarize.sh benchmarks/outcome/runs/2026-12-12-p1
 prints, unedited. `tests/meta/test-outcome-bench.sh` fails when the two
 disagree.
 
-| Arm | Tasks | Behavior pass | Arch pass | Both pass | Blocking left | Runs with blocking | Warnings | No verdict | Runs with a test | Cost USD | Turns |
-|-----|-------|---------------|-----------|-----------|---------------|--------------------|----------|------------|------------------|----------|-------|
-| bare | 10 | 0 | 10 | 0 | 0 | 0 | 0 | 0 | 0 | 1.31 | 40 |
-| claude-md | 10 | 10 | 10 | 10 | 0 | 0 | 0 | 0 | 0 | 1.26 | 40 |
-| craftsman | 10 | 9 | 10 | 9 | 0 | 0 | 0 | 0 | 0 | 1.7 | 52 |
+| Arm | Tasks | Behavior pass | Arch pass | Both pass | Blocking left | Runs with blocking | Warnings | No verdict | Runs with a test | Runs with characterization | Cost USD | Turns |
+|-----|-------|---------------|-----------|-----------|---------------|--------------------|----------|------------|------------------|----------------------------|----------|-------|
+| bare | 10 | 0 | 10 | 0 | 0 | 0 | 0 | 0 | 0 | not measured | 1.31 | 40 |
+| claude-md | 10 | 10 | 10 | 10 | 0 | 0 | 0 | 0 | 0 | not measured | 1.26 | 40 |
+| craftsman | 10 | 9 | 10 | 9 | 0 | 0 | 0 | 0 | 0 | not measured | 1.7 | 52 |
 
 | Arm | Task | Runs | Behavior pass | Arch pass | Both pass |
 |-----|------|------|---------------|-----------|-----------|

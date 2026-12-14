@@ -31,9 +31,9 @@ What `bash benchmarks/outcome/summarize.sh benchmarks/outcome/runs/2026-12-10-p1
 prints, unedited. `tests/meta/test-outcome-bench.sh` fails when the two
 disagree.
 
-| Arm | Tasks | Behavior pass | Arch pass | Both pass | Blocking left | Runs with blocking | Warnings | No verdict | Runs with a test | Cost USD | Turns |
-|-----|-------|---------------|-----------|-----------|---------------|--------------------|----------|------------|------------------|----------|-------|
-| bare | 5 | 0 | 5 | 0 | 0 | 0 | 0 | 0 | 0 | 1.07 | 19 |
+| Arm | Tasks | Behavior pass | Arch pass | Both pass | Blocking left | Runs with blocking | Warnings | No verdict | Runs with a test | Runs with characterization | Cost USD | Turns |
+|-----|-------|---------------|-----------|-----------|---------------|--------------------|----------|------------|------------------|----------------------------|----------|-------|
+| bare | 5 | 0 | 5 | 0 | 0 | 0 | 0 | 0 | 0 | not measured | 1.07 | 19 |
 
 | Arm | Task | Runs | Behavior pass | Arch pass | Both pass |
 |-----|------|------|---------------|-----------|-----------|
