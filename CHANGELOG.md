@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- The outcome benchmark counts characterization tests (CR-476, #344). A
+  changed test that already counts in "Runs with a test" is run once more
+  against the seed commit's files plus that one test, taken from git: when it
+  exits 0 there, it pins behavior that existed before the run, and
+  `result.json` counts it in `characterization`, beside `test_files`.
+  `summarize.sh` prints a `Runs with characterization` column, and a result
+  written before the field existed reads `not measured`, never 0. The
+  calibration plan's keep rule now reads per class: `legacy-regression` tasks
+  are kept on the characterization the bare arm skips, every other class on
+  behavior or arch, as before. The paid run that measures the four legacy
+  tasks this way waits for the maintainer's approval.
+
 ### Changed
 - An instinct counts the files of your project, and only them (CR-479, #347).
   A fix made in a factory worktree was filed under the main checkout with its
