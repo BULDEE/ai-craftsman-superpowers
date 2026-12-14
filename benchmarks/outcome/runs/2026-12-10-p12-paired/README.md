@@ -34,10 +34,10 @@ What `bash benchmarks/outcome/summarize.sh benchmarks/outcome/runs/2026-12-10-p1
 prints, unedited. `tests/meta/test-outcome-bench.sh` fails when the two
 disagree.
 
-| Arm | Tasks | Behavior pass | Arch pass | Both pass | Blocking left | Runs with blocking | Warnings | No verdict | Runs with a test | Cost USD | Turns |
-|-----|-------|---------------|-----------|-----------|---------------|--------------------|----------|------------|------------------|----------|-------|
-| bare | 10 | 10 | 10 | 10 | 0 | 0 | 0 | 0 | 0 | 2.21 | 40 |
-| craftsman | 10 | 10 | 10 | 10 | 0 | 0 | 0 | 0 | 0 | 2.99 | 51 |
+| Arm | Tasks | Behavior pass | Arch pass | Both pass | Blocking left | Runs with blocking | Warnings | No verdict | Runs with a test | Runs with characterization | Cost USD | Turns |
+|-----|-------|---------------|-----------|-----------|---------------|--------------------|----------|------------|------------------|----------------------------|----------|-------|
+| bare | 10 | 10 | 10 | 10 | 0 | 0 | 0 | 0 | 0 | not measured | 2.21 | 40 |
+| craftsman | 10 | 10 | 10 | 10 | 0 | 0 | 0 | 0 | 0 | not measured | 2.99 | 51 |
 
 | Arm | Task | Runs | Behavior pass | Arch pass | Both pass |
 |-----|------|------|---------------|-----------|-----------|
