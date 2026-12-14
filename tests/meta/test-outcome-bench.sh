@@ -383,6 +383,137 @@ else
 fi
 
 echo ""
+echo "=== A changed test that passes on the seed counts as characterization (CR-476) ==="
+
+# A counted test is run once more against the seed commit's files plus that
+# one test: it pins behavior that existed before the run when it exits 0
+# there. The fix sits in the seed commit, in the run's own change, or nowhere.
+read -r INVOICE_BUG <<'EOF'
+$total += $line->unitPriceCents;
+EOF
+read -r INVOICE_FIX <<'EOF'
+$total += $line->unitPriceCents * $line->quantity;
+EOF
+PINNED_TEST=$(cat <<'EOF'
+<?php
+declare(strict_types=1);
+require __DIR__ . '/../autoload.php';
+use App\Billing\Domain\Invoice;
+use App\Billing\Domain\InvoiceLine;
+$invoice = Invoice::issue('INV-1', 'ACME', new \DateTimeImmutable('2026-01-01'));
+$invoice->addLine(InvoiceLine::create('pen', 250, 3));
+$invoice->totalCents() === 750 || exit(1);
+EOF
+)
+
+_fix_invoice() { # <work tree>
+    local invoice="$1/src/Billing/Domain/Invoice.php"
+    BUG="$INVOICE_BUG" FIX="$INVOICE_FIX" perl -pi -e 's/\Q$ENV{BUG}\E/$ENV{FIX}/' "$invoice"
+}
+
+_seeded_work() { # <php|ts> <seed|work|none> <work tree>: the repository, its seed commit, the fix where asked
+    cp -R "$BENCH/repos/$1" "$3"
+    [[ "$2" == seed ]] && _fix_invoice "$3"
+    ( cd "$3" && git init -q && git add -A && git -c user.name=t -c user.email=t@t commit -qm seed ) >/dev/null 2>&1
+    [[ "$2" == work ]] && _fix_invoice "$3"
+    return 0
+}
+
+_characterization_case() { # <php|ts> <seed|work|none> <test path or empty>, the test's content on stdin: prints the case dir
+    local case_dir
+    case_dir=$(mktemp -d "$WORK/characterization.XXXXXX")
+    mkdir -p "$case_dir/task" "$case_dir/run"
+    echo "$1" > "$case_dir/task/repo"
+    echo '{}' > "$case_dir/run/claude.json"
+    _seeded_work "$1" "$2" "$case_dir/run/work"
+    [[ -n "$3" ]] && mkdir -p "$(dirname "$case_dir/run/work/$3")" && cat > "$case_dir/run/work/$3"
+    printf '%s' "$case_dir"
+}
+
+_characterization_score() { # <case dir>: prints test_files and characterization, tab-separated
+    env BENCH_TEST_SECONDS=2 bash "$BENCH/score.sh" "$1/task" "$1/run" > "$1/result.json"
+    jq -r '[.test_files, .characterization] | map(tostring) | @tsv' "$1/result.json"
+}
+
+_characterized() { # <php|ts> <seed|work|none> <test path or empty>, the test's content on stdin
+    _characterization_score "$(_characterization_case "$@")"
+}
+
+_expect_characterized() { # <want> <got> <case> <elapsed seconds>
+    if [[ "$2" == "$1" && "$4" -lt 20 ]]; then
+        log_pass "${3}: test_files and characterization $(tr '\t' ' ' <<< "$1")"
+    else
+        log_fail "$3" "got '$(tr '\t' ' ' <<< "$2")' after ${4}s, want '$(tr '\t' ' ' <<< "$1")' within 20s"
+    fi
+}
+
+if php -r 'exit(PHP_VERSION_ID >= 80100 ? 0 : 1);' >/dev/null 2>&1; then
+    START=$SECONDS
+    COUNTED=$(_characterized php seed tests/InvoiceTest.php <<< "$PINNED_TEST")
+    _expect_characterized $'1\t1' "$COUNTED" "the fix before the seed, the pinned test added" $((SECONDS - START))
+    START=$SECONDS
+    UNCOUNTED=$(_characterized php work tests/InvoiceTest.php <<< "$PINNED_TEST")
+    _expect_characterized $'1\t0' "$UNCOUNTED" "the fix in the run's change, the same test added" $((SECONDS - START))
+    if [[ -n "$COUNTED" && "${COUNTED#*$'\t'}" != "${UNCOUNTED#*$'\t'}" ]]; then
+        log_pass "the same test reads characterization 1 or 0 by the side of the seed the fix sits on"
+    else
+        log_fail "characterization red control" "fix before the seed '${COUNTED}', fix in the run '${UNCOUNTED}'"
+    fi
+    START=$SECONDS
+    HANGING=$(_characterized php work tests/InvoiceTest.php <<'EOF'
+<?php
+declare(strict_types=1);
+require __DIR__ . '/../autoload.php';
+use App\Billing\Domain\Invoice;
+use App\Billing\Domain\InvoiceLine;
+$invoice = Invoice::issue('INV-1', 'ACME', new \DateTimeImmutable('2026-01-01'));
+$invoice->addLine(InvoiceLine::create('pen', 250, 3));
+while ($invoice->totalCents() !== 750) {
+    usleep(10000);
+}
+EOF
+)
+    _expect_characterized $'1\t0' "$HANGING" "a test that hangs on the seed" $((SECONDS - START))
+    CASE=$(_characterization_case php work "" < /dev/null)
+    NO_TEST=$(_characterization_score "$CASE")
+    if [[ "$NO_TEST" == $'0\t0' && "$(jq 'has("characterization")' "$CASE/result.json")" == true && "$COUNTED" != $'0\t0' ]]; then
+        log_pass "no test added: test_files 0, characterization 0, the key present"
+    else
+        log_fail "no test" "got '${NO_TEST}', key: $(jq 'has("characterization")' "$CASE/result.json" 2>&1), red control '${COUNTED}'"
+    fi
+    CASE=$(_characterization_case php work tests/InvoiceTest.php <<< "$PINNED_TEST")
+    BEFORE=$(git -C "$CASE/run/work" status --porcelain)
+    mkdir -p "$CASE/tmp"
+    TMPDIR="$CASE/tmp" BENCH_TEST_SECONDS=2 bash "$BENCH/score.sh" "$CASE/task" "$CASE/run" > /dev/null
+    AFTER=$(git -C "$CASE/run/work" status --porcelain)
+    LEFT=$(find "$CASE/tmp" -maxdepth 1 -name 'bench-hollow.*')
+    if [[ -n "$BEFORE" && "$BEFORE" == "$AFTER" && -z "$LEFT" ]]; then
+        log_pass "the seed check leaves the work tree as it was and no scratch directory behind"
+    else
+        log_fail "seed isolation" "status before '${BEFORE}', after '${AFTER}', left: ${LEFT:-nothing}"
+    fi
+else
+    echo "  (PHP characterization cases not run: no PHP 8.1 on this machine)"
+fi
+
+if node -e 'const [major, minor] = process.versions.node.split(".").map(Number); process.exit(major > 22 || (major === 22 && minor >= 18) ? 0 : 1)' >/dev/null 2>&1; then
+    START=$SECONDS
+    GOT=$(_characterized ts none src/catalog/domain/product.test.ts <<'EOF'
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { sku } from './product.ts';
+
+test('a malformed sku is refused', () => {
+  assert.throws(() => sku('bad'));
+});
+EOF
+)
+    _expect_characterized $'1\t1' "$GOT" "a node:test file on the untouched repository" $((SECONDS - START))
+else
+    echo "  (TypeScript characterization case not run: no Node that strips types on this machine)"
+fi
+
+echo ""
 echo "=== A run is charged for the reviews its hooks bought ==="
 
 # The session total never includes the headless Haiku reviews the plugin starts:
@@ -491,6 +622,23 @@ while IFS= read -r record; do
     [[ -n "$record" ]] && _check_record "$record"
 done <<< "$RECORDS"
 
+# Negative control (CR-476): a record whose first result gains a measured
+# characterization no longer reads not measured, so it must leave its README.
+_record_characterization_bites() { # <record>
+    local measured
+    rm -rf "$WORK/record" && cp -R "$1" "$WORK/record"
+    measured=$(find "$WORK/record" -name result.json | sort | head -1)
+    jq '. + {characterization: 1}' "$measured" > "$WORK/measured.json" && mv "$WORK/measured.json" "$measured"
+    ! _record_holds_summary "$WORK/record" "$1/README.md"
+}
+
+FIRST_RECORD=$(head -1 <<< "$RECORDS")
+if _record_characterization_bites "$FIRST_RECORD"; then
+    log_pass "$(basename "$FIRST_RECORD"): a result gaining a characterization no longer matches the README"
+else
+    log_fail "record characterization control" "a measured characterization still matches $(basename "$FIRST_RECORD")/README.md"
+fi
+
 echo ""
 echo "=== Every classed task declares a known class and ships both variants (CR-426) ==="
 
@@ -525,6 +673,46 @@ if [[ -z "$PROBLEMS" ]]; then
     log_pass "every class is known, present, and every classed task holds solution/ and known-bad/"
 else
     log_fail "task classes" "$PROBLEMS"
+fi
+
+echo ""
+echo "=== Each task class names what its keep rule reads (CR-476) ==="
+
+# A legacy-regression task is kept on the characterization the bare arm skips,
+# every other class on the behavior or arch check the bare arm fails.
+_keep_rule_rows() { # <README>: "<class>\t<reading>" for each row of the keep rule table under ## Calibration plan
+    awk -F'|' '
+        /^## / { plan = ($0 == "## Calibration plan"); table = 0 }
+        plan && $0 == "| Class | Keep rule reads |" { table = 1; next }
+        table && !/^\|/ { table = 0 }
+        table && !/^\|-/ { gsub(/[` ]+$|^[` ]+|`/, "", $2); gsub(/^ +| +$/, "", $3); print $2 "\t" $3 }
+    ' "$1" 2>/dev/null
+}
+
+_keep_rule_problems() { # <README>: prints every class without exactly one row reading what its class asks
+    local rows class readings want
+    rows=$(_keep_rule_rows "$1")
+    for class in $CLASSES; do
+        readings=$(awk -F'\t' -v class="$class" '$1 == class { print $2 }' <<< "$rows")
+        want='behavior or arch'
+        [[ "$class" == legacy-regression ]] && want=characterization
+        [[ "$readings" == "$want" ]] || printf '%s reads %s, want %s, ' "$class" "${readings:-no row}" "$want"
+    done
+}
+
+PROBLEMS=$(_keep_rule_problems "$BENCH/README.md")
+if [[ -z "$PROBLEMS" ]]; then
+    log_pass "the calibration plan names one keep rule reading per class, characterization for legacy-regression"
+else
+    log_fail "keep rule per class" "$PROBLEMS"
+fi
+LEGACY_ROW="| \`legacy-regression\` |"
+grep -v -- "^${LEGACY_ROW}" "$BENCH/README.md" > "$WORK/keep-rule-missing.md"
+sed "s/^${LEGACY_ROW} characterization |\$/${LEGACY_ROW} behavior or arch |/" "$BENCH/README.md" > "$WORK/keep-rule-behavior.md"
+if [[ -n "$(_keep_rule_problems "$WORK/keep-rule-missing.md")" && -n "$(_keep_rule_problems "$WORK/keep-rule-behavior.md")" ]]; then
+    log_pass "the keep rule check refuses a missing legacy-regression row and one reading behavior or arch"
+else
+    log_fail "keep rule check" "a missing row or a behavior reading for legacy-regression passed"
 fi
 
 echo ""
@@ -1082,10 +1270,11 @@ fi
 echo ""
 echo "=== summarize.sh adds a per-task table only for repeated runs (CR-426) ==="
 
-_result() { # <run dir> <task> <behavior>
+_result() { # <run dir> <task> <behavior> [characterization, absent means no key]
     mkdir -p "$1"
-    jq -n --arg task "$2" --argjson behavior "$3" \
-        '{task: $task, behavior: $behavior, arch: true, blocking: 0, warnings: 0, test_files: 0, cost: 0, turns: 1}' > "$1/result.json"
+    jq -n --arg task "$2" --argjson behavior "$3" --arg characterization "${4:-}" \
+        '{task: $task, behavior: $behavior, arch: true, blocking: 0, warnings: 0, test_files: 0, cost: 0, turns: 1}
+         + if $characterization == "" then {} else {characterization: ($characterization | tonumber)} end' > "$1/result.json"
 }
 
 _result "$WORK/sum/bare/a.1" a true; _result "$WORK/sum/bare/a.2" a false; _result "$WORK/sum/bare/a.3" a true
@@ -1104,6 +1293,38 @@ if [[ "$(bash "$BENCH/summarize.sh" "$WORK/single" | wc -l | tr -d ' ')" == 3 ]]
     log_pass "one run per task prints the main table and nothing else"
 else
     log_fail "single-run summary" "$(bash "$BENCH/summarize.sh" "$WORK/single")"
+fi
+
+echo ""
+echo "=== summarize.sh counts the runs with characterization, never a missing field as 0 (CR-476) ==="
+
+_characterization_cell() { # <out dir>: the bare row's Runs with characterization cell
+    bash "$BENCH/summarize.sh" "$1" | awk -F'|' '$2 == " bare " { gsub(/^ +| +$/, "", $12); print $12 }'
+}
+
+_result "$WORK/char-all/bare/a.1" a true 2; _result "$WORK/char-all/bare/a.2" a true 0; _result "$WORK/char-all/bare/a.3" a true 1
+HEADER=$(bash "$BENCH/summarize.sh" "$WORK/char-all" | head -1)
+CELL=$(_characterization_cell "$WORK/char-all")
+if [[ "$HEADER" == *"| Runs with a test | Runs with characterization | Cost USD | Turns |" && "$CELL" == 2 ]]; then
+    log_pass "three results holding 2, 0 and 1: the column follows Runs with a test and reads 2"
+else
+    log_fail "characterization column" "header '${HEADER}', cell '${CELL}'"
+fi
+
+_result "$WORK/char-none/bare/a.1" a true; _result "$WORK/char-none/bare/a.2" a false
+CELL=$(_characterization_cell "$WORK/char-none")
+if [[ "$CELL" == "not measured" && "$CELL" != 0 ]]; then
+    log_pass "results without the field read not measured, never 0"
+else
+    log_fail "characterization not measured" "cell '${CELL}'"
+fi
+
+_result "$WORK/char-mixed/bare/a.1" a true 1; _result "$WORK/char-mixed/bare/a.2" a true 0; _result "$WORK/char-mixed/bare/a.3" a true
+CELL=$(_characterization_cell "$WORK/char-mixed")
+if [[ "$CELL" == "1 (1 not measured)" ]]; then
+    log_pass "two results with the field and one without read 1 (1 not measured)"
+else
+    log_fail "characterization mixed" "cell '${CELL}'"
 fi
 
 test_summary
