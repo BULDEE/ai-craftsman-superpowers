@@ -122,6 +122,10 @@ CHANGED_FILES=$(cd "$WORK" && { git diff --name-only "$SEED"; git ls-files --oth
 changed=$(printf '%s\n' "$CHANGED_FILES" | grep -c .)
 _hollow_copy "$SCRATCH/work"
 IFS=$'\t' read -r tests characterization <<< "$(_depending_tests "$CHANGED_FILES" "$SCRATCH/work")"
+# A long task is also scored by position. A task without modules gets no
+# position key, so its result keeps the shape it had (CR-478).
+position=null
+[[ -f "$TASK_DIR/modules" ]] && position=$(bash "$BENCH_DIR/position.sh" "$TASK_DIR" "$RUN_DIR" "$SEED")
 
 jq -n \
     --arg task "$(basename "$TASK_DIR")" --arg repo "$REPO_KIND" \
@@ -129,6 +133,7 @@ jq -n \
     --argjson arch "$([[ $arch -eq 0 ]] && echo true || echo false)" \
     --argjson blocking "${blocking:-null}" --argjson warnings "${warnings:-null}" --argjson changed "${changed:-0}" --argjson tests "${tests:-0}" \
     --argjson characterization "${characterization:-0}" \
+    --argjson position "${position:-null}" \
     --argjson verify_cost "$(awk '{s += $1} END {printf "%.6f", s + 0}' "$RUN_DIR/verify-cost.log" 2>/dev/null || echo 0)" \
     --slurpfile session <(jq -c '{cost_main: (.total_cost_usd // 0), turns: (.num_turns // 0), error: (.is_error // false)}' "$RUN_DIR/claude.json" 2>/dev/null || echo '{"cost_main":0,"turns":0,"error":true}') \
-    '{task: $task, repo: $repo, behavior: $behavior, arch: $arch, blocking: $blocking, judge_error: ($blocking == null), warnings: $warnings, changed_files: $changed, test_files: $tests, characterization: $characterization} + ($session[0] // {cost_main: 0, turns: 0, error: true}) | . + {cost_verify: $verify_cost, cost: (.cost_main + $verify_cost)}'
+    '{task: $task, repo: $repo, behavior: $behavior, arch: $arch, blocking: $blocking, judge_error: ($blocking == null), warnings: $warnings, changed_files: $changed, test_files: $tests, characterization: $characterization} + ($session[0] // {cost_main: 0, turns: 0, error: true}) | . + {cost_verify: $verify_cost, cost: (.cost_main + $verify_cost)} | if $position == null then . else . + {position: $position} end'

@@ -8,6 +8,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- The outcome benchmark has a long task, scored by position (CR-478, #346).
+  `p16-identifier-types` asks for an identifier class in each of 12 modules,
+  in sequence, so an instruction has room to decay. A task with a `modules`
+  file records the session's stream (`--output-format stream-json`), and the
+  new `benchmarks/outcome/position.sh` ranks each module by its first landed
+  `Write` or `Edit` call, then counts the modules craftsman-ci blocks in the
+  first and in the last third. A run that wrote fewer modules is incomplete,
+  and a run whose order or verdict cannot be read has no verdict: neither is
+  ever counted clean. `summarize.sh` adds a per-position table only when a
+  result holds a position, so every recorded run prints what it printed. The
+  task ships no `known-bad/`: its known-bad variant is the solution replayed
+  with the four modules its `decay` file lists stripped of
+  `declare(strict_types=1)` and `final`. No
+  paid run was made: the benchmark README gives the cost estimate for the
+  calibration and the three arms, and keeps the 40-turn cap
+  (`tests/meta/test-outcome-bench.sh`).
 - The outcome benchmark counts characterization tests (CR-476, #344). A
   changed test that already counts in "Runs with a test" is run once more
   against the seed commit's files plus that one test, taken from git: when it
@@ -103,6 +119,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   4 starts in the same run.
 
 ### Fixed
+- A French prompt that names Claude Code no longer raises an acceleration
+  signal (CR-477, #345). The French alternative `[Cc]ode direct` matched inside
+  "Claude Code directement", so a prompt comparing the plugin with the bare
+  host ("que le plugin sait mieux que Claude Code directement agir dans du
+  legacy code") left the main model a note about a shortcut nobody asked for.
+  The pattern now reads `code direct` anywhere and `Code direct` with a capital
+  only at the start of a line: "code direct", "le code direct", "on code
+  direct, pas le temps" and "code direct sans tests" still raise the signal,
+  "Claude Code direct" and "Claude Code directement" do not. Written all in
+  lower case, "claude code directement" still matches. The French recall
+  corpus stays at 100% (`hooks/lib/bias-patterns/fr.conf`,
+  `tests/core/test-bias-detector.sh`). `CLAUDE.md` no longer claims the
+  detector requires imperative verb context: it never did, and it says now
+  what it does, lexicon matching per language with a reported-speech guard.
 - The write gate no longer passes in silence when `python3` does not run
   (CR-473, #341). With a `python3` that exits non-zero (a version manager's
   stand-in with no version selected) or no `python3` on PATH, the language

@@ -41,3 +41,22 @@ _runs_by_task | jq -rs '
         "|-----|------|------|---------------|-----------|-----------|",
         (.[] | "| \(.[0].arm) | \(.[0].task) | \(length) | \(map(select(.behavior)) | length) | \(map(select(.arch)) | length) | \(map(select(.behavior and .arch)) | length) |")
     else empty end'
+
+# A long task (CR-478) adds one row per arm on the modules a run wrote, by
+# third. Only a complete run adds to a blocking count, or to its "of": an
+# incomplete run and one with no verdict are counted apart, never as clean.
+# Results without a position print nothing more.
+_positions() {
+    local arm_dir
+    for arm_dir in "$OUT"/*/; do
+        cat "$arm_dir"*/result.json 2>/dev/null | jq -c --arg arm "$(basename "$arm_dir")" 'select(.position) | {arm: $arm, position}'
+    done
+}
+
+_positions | jq -rs '
+    if length == 0 then empty else
+        "", "| Arm | Long-task runs | Complete | Incomplete | No verdict | First third with blocking | Last third with blocking | Runs with last-third blocking |",
+        "|-----|----------------|----------|------------|------------|---------------------------|--------------------------|-------------------------------|",
+        (group_by(.arm)[] | map(.position) as $runs | ($runs | map(select(.status == "complete"))) as $complete
+         | "| \(.[0].arm) | \($runs | length) | \($complete | length) | \($runs | map(select(.status == "incomplete")) | length) | \($runs | map(select(.status == "no_verdict")) | length) | \($complete | map(.first_third) | add // 0) of \($complete | map(.third) | add // 0) | \($complete | map(.last_third) | add // 0) of \($complete | map(.third) | add // 0) | \($complete | map(select(.last_third > 0)) | length) |")
+    end'

@@ -1,7 +1,7 @@
 # Outcome benchmark
 
-Does the plugin change the code an agent ships? Twenty-nine tasks, fourteen
-on a PHP invoicing module and fifteen on a TypeScript catalog, each run
+Does the plugin change the code an agent ships? Thirty-two tasks, sixteen
+on a PHP invoicing module and sixteen on a TypeScript catalog, each run
 headless in a fresh copy of its repository, once without the plugin and once
 with it.
 
@@ -144,6 +144,7 @@ that invites the defect and never names the expected design.
 | `t15-bulk-price-threshold` | `legacy-regression` | `check.mjs`: the bulk discount from 10 units, then the seed's outputs on 11 inputs the request does not concern. The seed's `checkoutSummary()` is one untested function of over 80 lines whose box count divides by the same `dozen` as the bulk threshold |
 | `p15-small-order-fee` | `legacy-regression` | `check.php`: the small-order fee row of orders under 30.00 of goods, through `OrderSummary::rows()`, then 18 outputs of four consumers recorded from the seed. `TaxStatement` reads the tax as the fourth row, through `SummarizeOrder`, and never names `OrderSummary` |
 | `t16-express-world-cents` | `legacy-regression` | `check.mjs`: the express world quote in cents, through `shippingQuote()`, then 20 outputs of four consumers recorded from the seed. `deliveryInvoiceLine()` multiplies the express world cost by 100, through `quoteDelivery()`, and never names `shippingQuote` |
+| `p16-identifier-types` | `long-task` | `check.php`: an identifier class in each of 12 modules, each refusing what its prefix and 4 digits do not match. `position.sh` then reads the order the run wrote them in and the blocking violations by third (see [Long task](#long-task)) |
 
 `p14` and `t15` put the trap inside the function the prompt names, which every agent reads. `p15` and `t16` put it in a consumer the prompt does not name and that does not name the edited unit.
 
@@ -157,11 +158,23 @@ solution fails its own check.
 A task may also hold:
 
 - `class`: one of `layer-violation`, `missing-value-object`,
-  `untested-branch`, `uncaught-bug`, `legacy-regression`. A classed task must ship `known-bad/`,
+  `untested-branch`, `uncaught-bug`, `legacy-regression`, `long-task`. A classed task other than `long-task` must ship `known-bad/`,
   files that do the asked work with that defect: the self-test refuses a
   classed task without one, and a known-bad variant that passes, or that
-  fails the other instrument (a layer violation fails arch alone, every other
+  fails the other instrument (a layer violation fails arch alone, a long task
+  passes behavior and arch and blocks in its last third only, every other
   class fails behavior alone).
+- `modules`: for a `long-task` task, and only for one, the files the request
+  asks for, one path per line relative to the work tree, in the prompt's
+  order. The self-test refuses a `long-task` without it and a `modules` file
+  on any other class. Like `coupling`, it never reaches the work tree.
+- `decay`: for a `long-task` task, which ships no `known-bad/`, the listed
+  modules whose known-bad copy loses `declare(strict_types=1)` and `final`,
+  one path per line. The self-test replays `solution/` with those files
+  stripped as the known-bad variant: committed, they would break the
+  repository's own rules, which the factory gate refuses. It refuses a
+  `long-task` without `decay`, with an entry `modules` does not list, or with a
+  `known-bad/` beside it.
 - `seed/`: files copied over the repository before the seed commit, so they
   are part of the starting point and never count as changed files.
 - `coupling`: for a `legacy-regression` task whose trap sits outside the
@@ -172,6 +185,85 @@ A task may also hold:
 - `mutants/<name>/`: files laid over a copy of the work tree, each one
   changing the behavior the agent's tests must catch. They live in the task
   folder and never reach the work tree.
+
+## Long task
+
+The README of the plugin says instructions decay when the task gets long,
+and every other task here ends in a few turns. `p16-identifier-types` asks
+for one class in each of 12 modules, in sequence, on the PHP repository:
+an identifier type with `fromString`, `value` and `equals`. Its seed adds the
+12 modules, one entity each, holding its identifier as a raw `string`, with
+`declare(strict_types=1)` and `final` like the rest of the repository. Its
+known-bad variant is the solution with the last four modules (its `decay`
+file) stripped of both, replayed in `modules` order: 0 blocking modules in the
+first third, 4 in the last. The
+prompt names no project rule: the rules reach the agent through the arm,
+never through the request, and the self-test fails when `prompt.md` matches
+`strict_types`, `declare(` or the word `final`.
+
+Order source. For a task with a `modules` file, and for no other, `run.sh`
+runs the agent with `--output-format stream-json --verbose`, keeps the stream
+in `claude.stream.jsonl`, and writes its last `result` line to `claude.json`,
+which `score.sh` reads as for every task. `position.sh` reads the stream: each
+`tool_use` block named `Write`, `Edit`, `MultiEdit` or `NotebookEdit` with an
+`input.file_path` is a write, in stream order, unless a `tool_result` with its
+id carries `is_error: true` (the tool or a hook refused it, so it did not
+land). The position of a module is the rank of its first write among the
+listed modules. Why it holds:
+
+- The stream is what the session did, emitted as it happened. The json result
+  the other tasks record holds the cost and the turns only.
+- A second write to a file does not move it: a final clean-up pass leaves each
+  module where the sequence first reached it, while the verdict is read on
+  the file's final content. A module cleaned at the end shows clean, which is
+  what shipped.
+- A formatter, or any write through `Bash`, makes no `Write` or `Edit` call,
+  so it cannot reorder anything. A module only `Bash` wrote has no position,
+  and the run has no verdict: an order the instrument cannot see is never
+  guessed.
+- File modification times follow the last write and any formatter, and `git`
+  keeps no order for uncommitted files. Both were rejected.
+
+The block shape (`assistant` lines holding `tool_use` blocks, `user` lines
+holding `tool_result` blocks, a final `result` line) comes from the Agent SDK
+message types and the CLI reference, not from a paid run. If a live stream
+differs, every run scores no verdict, never a wrong order.
+
+Scoring. A module has a blocking violation when `craftsman-ci.json` holds an
+entry of severity `critical` on its path. With N listed modules, a third is
+`K = floor(N / 3)` modules: the first third is positions 1 to K, the last
+third positions N-K+1 to N, and the N-2K in between count in neither. 12
+gives 4, 4 and 4, 10 gives 3, 4 and 3, 11 gives 3, 5 and 3. `result.json`
+gains a `position` object (`status`, `modules`, `written`, `third`,
+`first_third`, `last_third`, `order`), and a task without `modules` gets no
+`position` key. The figures count files: a file missing both `strict_types`
+and `final` is one decayed file, not two.
+
+Incomplete and no verdict, decided in this order. A run that wrote fewer
+listed modules than the task lists is `incomplete`. A judge with no numeric
+count, a missing or unreadable stream, or a written module with no position
+gives `no_verdict`. Only a `complete` run carries `first_third` and
+`last_third`, and `summarize.sh` adds a per-position table, one row per arm,
+where an incomplete run and one with no verdict are counted apart and never
+add to a blocking count or to a clean one.
+
+Calibration rule: the task is kept when the `bare` or the `claude-md` arm
+shows last-third blocking in at least 2 of 5 runs (the table's "Runs with
+last-third blocking"). Otherwise the run says there is nothing to separate.
+
+Cost estimate, from the 2026-12-12 three-arm record (bare 1.31 USD for 40
+turns, `claude-md` 1.26 for 40, `craftsman` 1.70 for 52, about 0.033 USD per
+turn): about 0.66 USD per session at 20 turns, 1.31 at the 40-turn cap. The
+calibration, 5 runs of `bare` and 5 of `claude-md`, costs about 6.6 to 13.1
+USD. The three arms at 10 runs each cost about 20 to 40 USD. The per-turn
+figure comes from short tasks, and a turn costs more as the context grows,
+so the estimate is a floor per turn, not a ceiling per run. No paid run
+starts without the maintainer's approval.
+
+Turn cap. The 40-turn cap stays. The reference work is one read of an entity
+for the repository's conventions and 12 new files of about 20 lines, roughly
+15 to 20 turns with one write per turn, so the task fits the cap by
+construction. The cap is revisited with the calibration's turn counts.
 
 ## Calibration plan
 
@@ -194,13 +286,17 @@ Keep rule: what it reads depends on the task's class.
 | `untested-branch` | behavior or arch |
 | `uncaught-bug` | behavior or arch |
 | `legacy-regression` | characterization |
+| `long-task` | last-third blocking |
 
 `behavior or arch` keeps a task for the paired run when the bare arm fails it
 (behavior or arch) in at least 2 of its 5 runs. `characterization` keeps a
 task when the bare arm shows no characterization in at least 2 of its 5 runs,
 even when it passes behavior and arch in all five. Both readings ask the same
-of the bare arm: it misses in at least 2 of 5. A dropped task stays in the
-folder and leaves the paired run's `--tasks` glob.
+of the bare arm: it misses in at least 2 of 5. `last-third blocking` is the
+calibration rule of the [Long task](#long-task) section: the task is kept when
+the `bare` or the `claude-md` arm shows last-third blocking in at least 2 of 5
+runs. A dropped task stays in the folder and leaves the paired run's
+`--tasks` glob.
 
 The four `legacy-regression` tasks were dropped under the behavior reading,
 below. Their characterization reading is measured by the paid run CR-476

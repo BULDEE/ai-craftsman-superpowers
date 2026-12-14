@@ -1,0 +1,12 @@
+src/Crm/Domain/CustomerId.php
+src/Purchasing/Domain/SupplierId.php
+src/Inventory/Domain/WarehouseId.php
+src/Shipping/Domain/CarrierId.php
+src/Catalog/Domain/ProductId.php
+src/Pricing/Domain/PriceListId.php
+src/Sales/Domain/QuoteId.php
+src/Support/Domain/TicketId.php
+src/Staff/Domain/EmployeeId.php
+src/Fleet/Domain/VehicleId.php
+src/Contracts/Domain/ContractId.php
+src/Payments/Domain/PayoutId.php
