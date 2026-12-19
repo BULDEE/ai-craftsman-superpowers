@@ -11,6 +11,8 @@ from structural_metrics import clean  # noqa: E402
 
 CLASS = re.compile(r"(?<![A-Za-z0-9_$:])class\s+([A-Za-z_][A-Za-z0-9_]*)")
 DATETIME = re.compile(r"\bnew\s+\\?DateTime\s*\(\s*\)", re.IGNORECASE)
+# The keyword that ends a run of source, read backwards from a `class`.
+TRAILING_WORD = re.compile(r"(?<![A-Za-z0-9_$\\])[A-Za-z_]+$")
 ENTITY = re.compile(r"#\[\s*ORM\\Entity|@ORM\\Entity")
 # A catch whose body holds nothing once comments are masked: a body with only
 # a comment is as empty as `{}`, and a one-line body that acts is not (#153).
@@ -21,8 +23,39 @@ def _declaration_start(source: str, position: int) -> int:
     return max(source.rfind(delimiter, 0, position) for delimiter in ";{}") + 1
 
 
+def _attribute_start(source: str, end: int) -> int:
+    """Start of the `#[...]` group whose `]` is `source[end - 1]`, or -1."""
+    depth = 0
+    for index in range(end - 1, 0, -1):
+        depth += {"]": 1, "[": -1}.get(source[index], 0)
+        if depth == 0:
+            return index - 1 if source[index - 1] == "#" else -1
+    return -1
+
+
+def _is_anonymous(source: str, position: int) -> bool:
+    """Whether `new` precedes the `class` at `position`, past attributes and
+    `readonly`: PHP refuses `final` on an anonymous class (`new final class`)."""
+    end = position
+    while end > 0:
+        while end > 0 and source[end - 1].isspace():
+            end -= 1
+        if source.endswith("]", 0, end):
+            end = _attribute_start(source, end)
+            continue
+        word = TRAILING_WORD.search(source, max(0, end - 16), end)
+        if not word or word.group() not in ("new", "readonly"):
+            return False
+        if word.group() == "new":
+            return True
+        end = word.start()
+    return False
+
+
 def php002(raw: str, masked: str) -> list:
     for match in CLASS.finditer(masked):
+        if _is_anonymous(masked, match.start()):
+            continue
         start = _declaration_start(masked, match.start())
         modifier = masked[start:match.start()]
         if re.search(r"\b(final|abstract)\s+(?:readonly\s+)?$", modifier):

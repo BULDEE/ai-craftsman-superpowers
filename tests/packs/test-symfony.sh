@@ -209,6 +209,61 @@ else
     log_fail "PHP002: Doctrine exemption scope" "got: $(echo -e "$VIOLATIONS")"
 fi
 
+# PHP forbids `final` on an anonymous class (`new final class` does not
+# parse), so PHP002 must never judge one, whatever stands between `new` and
+# `class`: attributes, `readonly`, arguments, line breaks.
+anonymous_forms=(
+    'return new class {};'
+    'return new class(1, 2) {};'
+    'return new class extends AbstractLogger {};'
+    'return new class implements Countable, IteratorAggregate {};'
+    'return new readonly class {};'
+    'return new #[Attr] class {};'
+    'return new #[A] #[B(1)] readonly class extends Base {};'
+    'return new #[A([1, 2])] class implements Countable {};'
+    $'return new\n            #[A]\n            readonly\n            class\n            extends Base\n        {};'
+    $'return new\n            class\n            implements Countable {};'
+)
+for form in "${anonymous_forms[@]}"; do
+    cat > "$tmpfile2" << PHP
+<?php
+declare(strict_types=1);
+final class AnonymousHolder
+{
+    public function make(): object
+    {
+        $form
+    }
+}
+PHP
+    VIOLATIONS=""
+    pack_validate_php "$tmpfile2"
+    if echo -e "$VIOLATIONS" | grep -q "PHP002"; then
+        log_fail "PHP002: anonymous class [${form//$'\n'/ }]" "got: $(echo -e "$VIOLATIONS")"
+    else
+        log_pass "PHP002: anonymous class is not judged [${form//$'\n'/ }]"
+    fi
+done
+
+# An anonymous class ahead of a non-final named class neither hides it nor
+# is reported in its place: PHP002 stops at its first finding.
+cat > "$tmpfile2" << 'PHP'
+<?php
+declare(strict_types=1);
+$logger = new class extends AbstractLogger {
+    public function log($level, $message, array $context = []): void {}
+};
+class Bar {}
+PHP
+VIOLATIONS=""
+pack_validate_php "$tmpfile2"
+if [[ "$(echo -e "$VIOLATIONS" | grep -c 'PHP002')" -eq 1 ]] \
+    && echo -e "$VIOLATIONS" | grep -q 'PHP002:line 6: Class Bar should be final'; then
+    log_pass "PHP002: a named class after an anonymous one is judged on its own line"
+else
+    log_fail "PHP002: named class after anonymous class" "got: $(echo -e "$VIOLATIONS")"
+fi
+
 # Test: pack_validate_php_layers detects domain→infra import
 tmpfile3=$(mktemp /tmp/test_php_XXXXXX)
 cat > "$tmpfile3" << 'PHP'
