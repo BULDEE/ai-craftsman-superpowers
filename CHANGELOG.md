@@ -119,6 +119,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   4 starts in the same run.
 
 ### Fixed
+- PHP002 no longer judges an anonymous class. Its pattern read the word after
+  `class` as a name, so `new class extends AbstractLogger {` and
+  `new class implements Countable {` blocked with "Class extends should be
+  final", a demand no code can meet: PHP refuses `final` on an anonymous
+  class. Only `new class(...)` escaped, by accident. PHP002 now looks back
+  from `class` past `readonly` and `#[...]` attributes, across line breaks,
+  and leaves the class alone when `new` stands there. A named class declared
+  after an anonymous one in the same file is judged and reported on its own
+  line, and `X::class` stays untouched.
 - A French prompt that names Claude Code no longer raises an acceleration
   signal (CR-477, #345). The French alternative `[Cc]ode direct` matched inside
   "Claude Code directement", so a prompt comparing the plugin with the bare
